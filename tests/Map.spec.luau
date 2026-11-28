@@ -150,8 +150,7 @@ return function(t)
 		local point = river.centreLine[3]
 		t.expect(MapRules.keepGrassGroundOff(Map, point[1], point[2]), "off the river")
 		local patch = Map.HidingGrass.circles[1]
-		local reach = patch.radius + river.groundHidingGrassMargin - 0.5
-		t.expect(MapRules.keepGrassGroundOff(Map, patch.x + reach, patch.z), "round a patch")
+		t.expect(not MapRules.keepGrassGroundOff(Map, patch.x, patch.z), "under the hiding grass")
 		local corner = Map.Marsh.outline[1]
 		t.expect(MapRules.keepGrassGroundOff(Map, corner[1] - 2, corner[2]), "off the marsh edge")
 		t.expect(not MapRules.keepGrassGroundOff(Map, -400, -20), "grass elsewhere")
@@ -251,15 +250,15 @@ return function(t)
 	t.test("grassland terrain grass stays off the grass circles and cow pens", function()
 		local land = Map.Grassland
 		for _, circle in land.grassCircles do
-			t.expect(not MapRules.grasslandGrassGround(Map, circle.x, circle.z), "off a circle")
-			local edge = circle.radius + land.groundCircleMargin - 0.5
-			t.expect(
-				not MapRules.grasslandGrassGround(Map, circle.x + edge, circle.z),
-				"off its edge"
-			)
+			t.expect(MapRules.grasslandGrassGround(Map, circle.x, circle.z), "under a circle")
 		end
 		for _, field in land.cowFields do
 			t.expect(not MapRules.grasslandGrassGround(Map, field.x, field.z), "off a pen")
+			local half = field.size / 2
+			t.expect(
+				MapRules.grasslandGrassGround(Map, field.x + half, field.z),
+				"right up to the fence"
+			)
 		end
 		t.expect(MapRules.grasslandGrassGround(Map, 300, 300), "grass elsewhere")
 	end)

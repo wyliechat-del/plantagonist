@@ -1413,7 +1413,8 @@ local function grassClump(parent: Instance, x: number, z: number)
 	local shape = grass.clumpShape
 	local height = grass.height * Util.between(grass.sizeRange[1], grass.sizeRange[2])
 	local scale = height / shape[2]
-	local base = CFrame.new(x, GROUND, z) * CFrame.Angles(0, Util.random() * math.pi * 2, 0)
+	local base = CFrame.new(x, GROUND + grass.clumpLift, z)
+		* CFrame.Angles(0, Util.random() * math.pi * 2, 0)
 	local clump = template:Clone()
 	clump.Name = "GrassClump"
 	clump.Color = Util.colour(Util.pick(grass.bladeColours))
@@ -1423,34 +1424,42 @@ local function grassClump(parent: Instance, x: number, z: number)
 	clump.Parent = parent
 end
 
--- Fills a hiding grass `circle` with grass clumps.
+-- Fills a hiding grass `circle` with grass clumps, with a soft shadow
+-- round its edge.
 local function fillGrassCircle(parent: Instance, circle: any)
+	local grass = Map.HidingGrass
+	local colour = Util.colour(grass.shadowColour)
+	for ring = 1, grass.shadowRings do
+		local radius = circle.radius + grass.shadowReach * ring / grass.shadowRings
+		Util.part({
+			Name = "GrassShadow",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(0.1, radius * 2, radius * 2),
+			CFrame = CFrame.new(circle.x, GROUND + grass.shadowLift - 0.05, circle.z)
+				* CFrame.Angles(0, 0, math.rad(90)),
+			Color = colour,
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = grass.shadowTransparency,
+			CastShadow = false,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			Parent = parent,
+		})
+	end
 	for _, spot in MapRules.grassClumpSpots(Map, circle, Util.random) do
 		grassClump(parent, spot[1], spot[2])
 	end
 end
 
--- Hiding grass: a pale patch filled with grass clumps, tall enough
+-- Hiding grass: circles filled with grass clumps, tall enough
 -- to hide a level 3 plant. Nothing in it blocks clicks or movement.
 local function buildHidingGrass(parent: Instance)
 	local grass = Map.HidingGrass
 	local model = Instance.new("Model")
 	model.Name = "HidingGrass"
 	model.Parent = parent
-	local colour = Util.colour(grass.colour)
 	for _, circle in grass.circles do
-		Util.part({
-			Name = "GrassPatch",
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(0.2, circle.radius * 2, circle.radius * 2),
-			CFrame = CFrame.new(circle.x, GROUND + 0.1, circle.z)
-				* CFrame.Angles(0, 0, math.rad(90)),
-			Color = colour,
-			Material = Enum.Material.Grass,
-			CanCollide = false,
-			CanQuery = false,
-			Parent = model,
-		})
 		fillGrassCircle(model, circle)
 	end
 end

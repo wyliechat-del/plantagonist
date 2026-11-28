@@ -110,10 +110,9 @@ Map.River = table.freeze({
 	groundMaterial = "LeafyGrass",
 	groundColour = table.freeze({ 108, 158, 66 }),
 	-- Studs of plain ground kept clear of terrain grass round the river
-	-- edge and round each hiding grass patch, so the terrain's own blades
-	-- don't grow through the water or hide the tall grass (build 14D).
+	-- edge, so the terrain's own blades don't grow through the water (build
+	-- 14D). Since build 16E the terrain runs under the hiding grass.
 	groundRiverMargin = 4,
-	groundHidingGrassMargin = 4,
 	-- And round the marsh, which keeps its mud (build 14E).
 	groundMarshMargin = 4,
 	-- Centre line, from the top edge to the left edge.
@@ -468,15 +467,15 @@ Map.HidingGrass = table.freeze({
 	ownTransparency = 0.5,
 	-- How often each client checks who is hiding (seconds).
 	checkSeconds = 0.2,
-	-- The pale patch under the grass.
-	colour = table.freeze({ 170, 200, 90 }),
 	-- The grass is clumps of Wylie's Creator Store grass mesh (build 16D):
 	-- one MeshPart per clump, no texture, so each takes one of
 	-- `bladeColours`. If ServerStorage holds a MeshPart named
 	-- `clumpTemplateName` it is used; otherwise the server makes one from
 	-- `clumpMeshId`. Every clump has the proportions `clumpShape` (the size
 	-- Wylie saved it at), is `height` studs tall times `sizeRange`, turned
-	-- any way and sunk `clumpSunk` studs into the ground. Clumps stand
+	-- any way, its foot `clumpLift` studs up (onto the terrain grass, which
+	-- shows about that much above the flat ground; build 16E) and sunk
+	-- `clumpSunk` studs into it. Clumps stand
 	-- `clumpSpacing` apart on a staggered grid, up to `clumpSpread` off it,
 	-- none closer than `clumpEdgeMargin` to the circle's edge.
 	clumpTemplateName = "Grass",
@@ -485,7 +484,18 @@ Map.HidingGrass = table.freeze({
 	clumpSpacing = 8,
 	clumpSpread = 2,
 	clumpEdgeMargin = 3,
+	clumpLift = 2,
 	clumpSunk = 0.3,
+	-- A soft shadow round each circle (build 16E): `shadowRings` flat,
+	-- partly see-through discs of `shadowColour`, one a little wider than
+	-- the next, from the circle's edge out to `shadowReach` studs past it.
+	-- They overlap, so the shadow is darkest at the grass and fades out.
+	-- Their tops sit `shadowLift` studs above the flat ground.
+	shadowRings = 3,
+	shadowReach = 4,
+	shadowColour = table.freeze({ 45, 75, 30 }),
+	shadowTransparency = 0.85,
+	shadowLift = 1.1,
 	sizeRange = table.freeze({ 0.9, 1.1 }),
 	bladeColours = table.freeze({
 		table.freeze({ 140, 198, 63 }), -- #8cc63f
@@ -773,10 +783,11 @@ Map.Grassland = table.freeze({
 		table.freeze({ x = 92, z = 284, radius = 43 }),
 	}),
 	-- The ground: terrain grass like the River quarter's (Map.River's
-	-- groundMaterial and colour; a terrain material has one colour), kept
-	-- this far off the grass circles and the cow pens (build 16C).
-	groundCircleMargin = 4,
-	groundPenMargin = 4,
+	-- groundMaterial and colour; a terrain material has one colour). It
+	-- runs under the grass circles and up to the pen fences: a terrain
+	-- cell is left out only when its middle is more than `groundPenMargin`
+	-- inside a pen (negative, so the grass reaches the fence; build 16E).
+	groundPenMargin = -1,
 	-- Cow pens have a dirt floor.
 	penDirtColour = table.freeze({ 115, 85, 55 }),
 	cowFields = table.freeze({

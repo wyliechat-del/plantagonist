@@ -642,16 +642,10 @@ function MapRules.grassClumpSpots(map: any, circle: any, random: () -> number): 
 	return spots
 end
 
--- Whether the Grassland's terrain grass may cover (x, z): not in or near
--- a grass circle or a cow pen (the safe field is the builder's to skip).
+-- Whether the Grassland's terrain grass may cover (x, z): everywhere but
+-- the cow pens (the safe field is the builder's to skip).
 function MapRules.grasslandGrassGround(map: any, x: number, z: number): boolean
 	local land = map.Grassland
-	for _, circle in land.grassCircles do
-		local reach = circle.radius + land.groundCircleMargin
-		if (x - circle.x) ^ 2 + (z - circle.z) ^ 2 <= reach * reach then
-			return false
-		end
-	end
 	for _, field in land.cowFields do
 		local half = field.size / 2 + land.groundPenMargin
 		if math.abs(x - field.x) <= half and math.abs(z - field.z) <= half then
@@ -688,12 +682,6 @@ function MapRules.keepGrassGroundOff(map: any, x: number, z: number): boolean
 	table.insert(closed, outline[1])
 	if MapRules.closestOnLine(closed, x, z) <= river.groundMarshMargin then
 		return true
-	end
-	local reach = river.groundHidingGrassMargin
-	for _, circle in map.HidingGrass.circles do
-		if (x - circle.x) ^ 2 + (z - circle.z) ^ 2 <= (circle.radius + reach) ^ 2 then
-			return true
-		end
 	end
 	return false
 end
