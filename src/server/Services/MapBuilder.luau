@@ -3080,11 +3080,12 @@ local function buildHayBales(parent: Instance)
 end
 
 -- The potting shed: sage green walls with cream trim, a shingle roof, a
--- plank floor, an open doorway in each end and an open window in the
--- middle of each long side. Walls and roof go in `ShedWalls` (they stop
--- shots and bites); invisible panes in the windows go in `ShedWindows`
--- (they stop bites only). Pots and grass stand on the north side, bushes
--- on the south.
+-- plank floor, a doorway with an open glazed door in each end and open
+-- windows with glazed panels swung out in each long side. Walls and roof
+-- go in `ShedWalls` (they stop shots and bites); invisible panes in the
+-- windows go in `ShedWindows` (they stop bites only). Invisible walls
+-- that only plants bump into keep plant bodies out of the walls. Pots,
+-- grass and a bush stand on the north side, bushes on the south.
 local function buildShed(parent: Instance)
 	local shed = Map.Grassland.shed
 	local model = Instance.new("Model")
@@ -3122,14 +3123,100 @@ local function buildShed(parent: Instance)
 		props.Position = Vector3.new((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
 		return block(props)
 	end
-	local function wall(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number)
+	-- A wall piece, and its plants-only wall `plantGap` thicker on each
+	-- face (`acrossX`: the wall's faces look along x, else along z).
+	local fence = Map.Grassland.penFence
+	ensureCollisionGroups()
+	local function wall(
+		x0: number,
+		y0: number,
+		z0: number,
+		x1: number,
+		y1: number,
+		z1: number,
+		acrossX: boolean
+	)
 		if math.abs(x1 - x0) > 0.01 and math.abs(y1 - y0) > 0.01 and math.abs(z1 - z0) > 0.01 then
 			box(x0, y0, z0, x1, y1, z1, {
 				Name = "ShedWall",
 				Color = wallColour,
 				Material = Enum.Material.WoodPlanks,
 			})
+			local gap = shed.plantGap
+			local gx, gz = if acrossX then gap else 0, if acrossX then 0 else gap
+			box(
+				math.min(x0, x1) - gx,
+				y0,
+				math.min(z0, z1) - gz,
+				math.max(x0, x1) + gx,
+				y1,
+				math.max(z0, z1) + gz,
+				{
+					Name = "ShedPlantWall",
+					Transparency = 1,
+					CanTouch = false,
+					CollisionGroup = fence.wallGroup,
+					Parent = model,
+				}
+			)
 		end
+	end
+	-- A glazed panel (window panel or door) hinged at `hinge` (its bottom
+	-- corner), `wide` across and `high` tall, lying along `direction`
+	-- from the hinge: a frame, an optional cross or solid lower part, glass.
+	local glassColour = Util.colour(shed.glassColour)
+	local function glazedPanel(
+		name: string,
+		hinge: Vector3,
+		direction: Vector3,
+		wide: number,
+		high: number,
+		thickness: number,
+		bar: number,
+		cross: number?,
+		solidShare: number?,
+		collide: boolean
+	)
+		local middle = hinge + direction * (wide / 2) + Vector3.new(0, high / 2, 0)
+		local frame = CFrame.lookAt(middle, middle + direction)
+		local function piece(size: Vector3, offset: Vector3, glass: boolean?)
+			Util.part({
+				Name = name,
+				Size = size,
+				CFrame = frame * CFrame.new(offset),
+				Color = if glass then glassColour else trimColour,
+				Material = if glass then Enum.Material.Glass else Enum.Material.SmoothPlastic,
+				Transparency = if glass then shed.glassTransparency else 0,
+				CanCollide = collide and not glass,
+				CanTouch = false,
+				Parent = model,
+			})
+		end
+		-- Local z runs along the panel, y up, x through it.
+		piece(Vector3.new(thickness, bar, wide), Vector3.new(0, (high - bar) / 2, 0))
+		piece(Vector3.new(thickness, bar, wide), Vector3.new(0, -(high - bar) / 2, 0))
+		piece(Vector3.new(thickness, high, bar), Vector3.new(0, 0, (wide - bar) / 2))
+		piece(Vector3.new(thickness, high, bar), Vector3.new(0, 0, -(wide - bar) / 2))
+		local glassBottom = -high / 2
+		if solidShare then
+			local solid = high * solidShare
+			piece(
+				Vector3.new(thickness * 0.8, solid, wide),
+				Vector3.new(0, -high / 2 + solid / 2, 0)
+			)
+			piece(Vector3.new(thickness, bar, wide), Vector3.new(0, -high / 2 + solid, 0))
+			glassBottom = -high / 2 + solid
+		end
+		if cross then
+			piece(Vector3.new(thickness * 0.8, high, cross), Vector3.new(0, 0, 0))
+			piece(Vector3.new(thickness * 0.8, cross, wide), Vector3.new(0, 0, 0))
+		end
+		local glassHigh = high / 2 - glassBottom
+		piece(
+			Vector3.new(thickness * 0.3, glassHigh, wide),
+			Vector3.new(0, glassBottom + glassHigh / 2, 0),
+			true
+		)
 	end
 	local function trim(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number)
 		box(x0, y0, z0, x1, y1, z1, {
@@ -3147,43 +3234,87 @@ local function buildShed(parent: Instance)
 		Parent = model,
 	})
 
-	-- Long walls (north z0, south z1) with a window in the middle.
+	-- Long walls (north z0, south z1) with windows.
 	local w = shed.windowWidth / 2
 	local sill, head = base + shed.windowSill, base + shed.windowSill + shed.windowHeight
+	local windowSpots = table.clone(shed.windows)
+	table.sort(windowSpots)
+	local panelOpen = math.rad(shed.panelOpen)
 	for _, z in { shed.z0, shed.z1 } do
 		local z0, z1 = z - thick / 2, z + thick / 2
-		wall(shed.x0, base, z0, cx - w, top, z1)
-		wall(cx + w, base, z0, shed.x1, top, z1)
-		wall(cx - w, base, z0, cx + w, sill, z1)
-		wall(cx - w, head, z0, cx + w, top, z1)
-		local t = shed.trimWidth
-		local o0, o1 = z0 - t / 2, z1 + t / 2
-		trim(cx - w - t, sill - t, o0, cx + w + t, sill, o1)
-		trim(cx - w - t, head, o0, cx + w + t, head + t, o1)
-		trim(cx - w - t, sill, o0, cx - w, head, o1)
-		trim(cx + w, sill, o0, cx + w + t, head, o1)
-		box(cx - w, sill, z0, cx + w, head, z1, {
-			Name = "ShedWindowPane",
-			Transparency = 1,
-			CanCollide = false,
-			CanTouch = false,
-			Parent = windows,
-		})
+		local outward = if z == shed.z0 then -1 else 1
+		local from = shed.x0
+		for _, along in windowSpots do
+			local wx = cx + along
+			wall(from, base, z0, wx - w, top, z1, false)
+			wall(wx - w, base, z0, wx + w, sill, z1, false)
+			wall(wx - w, head, z0, wx + w, top, z1, false)
+			from = wx + w
+			local t = shed.trimWidth
+			local o0, o1 = z0 - t / 2, z1 + t / 2
+			trim(wx - w - t, sill - t, o0, wx + w + t, sill, o1)
+			trim(wx - w - t, head, o0, wx + w + t, head + t, o1)
+			trim(wx - w - t, sill, o0, wx - w, head, o1)
+			trim(wx + w, sill, o0, wx + w + t, head, o1)
+			box(wx - w, sill, z0, wx + w, head, z1, {
+				Name = "ShedWindowPane",
+				Transparency = 1,
+				CanCollide = false,
+				CanTouch = false,
+				Parent = windows,
+			})
+			-- Two panels, hinged at the hole's sides, swung outward.
+			local face = z + outward * (thick / 2 + t / 2 + shed.panelThickness / 2)
+			for _, side in { -1, 1 } do
+				local direction =
+					Vector3.new(-side * math.cos(panelOpen), 0, outward * math.sin(panelOpen))
+				glazedPanel(
+					"ShedWindowPanel",
+					Vector3.new(wx + side * w, sill, face),
+					direction,
+					w,
+					shed.windowHeight,
+					shed.panelThickness,
+					shed.panelBar,
+					shed.panelCross,
+					nil,
+					false
+				)
+			end
+		end
+		wall(from, base, z0, shed.x1, top, z1, false)
 	end
 
 	-- End walls (west x0, east x1) with a doorway, and the gable above.
 	local d = shed.doorWidth / 2
 	local doorTop = base + shed.doorHeight
+	local doorOpen = math.rad(shed.doorOpen)
 	for _, x in { shed.x0, shed.x1 } do
 		local x0, x1 = x - thick / 2, x + thick / 2
-		wall(x0, base, shed.z0, x1, top, cz - d)
-		wall(x0, base, cz + d, x1, top, shed.z1)
-		wall(x0, doorTop, cz - d, x1, top, cz + d)
+		wall(x0, base, shed.z0, x1, top, cz - d, true)
+		wall(x0, base, cz + d, x1, top, shed.z1, true)
+		wall(x0, doorTop, cz - d, x1, top, cz + d, true)
 		local t = shed.trimWidth
 		local o0, o1 = x0 - t / 2, x1 + t / 2
 		trim(o0, doorTop, cz - d - t, o1, doorTop + t, cz + d + t)
 		trim(o0, base, cz - d - t, o1, doorTop, cz - d)
 		trim(o0, base, cz + d, o1, doorTop, cz + d + t)
+		-- The door, hinged at the doorway's north side (shut, it would run
+		-- south across it), swung outward most of the way to the wall.
+		local outward = if x == shed.x0 then -1 else 1
+		local face = x + outward * (thick / 2 + t / 2 + shed.doorThickness / 2)
+		glazedPanel(
+			"ShedDoor",
+			Vector3.new(face, base, cz - d),
+			Vector3.new(outward * math.sin(doorOpen), 0, math.cos(doorOpen)),
+			shed.doorWidth,
+			shed.doorHeight,
+			shed.doorThickness,
+			shed.doorBar,
+			nil,
+			shed.doorPanelShare,
+			true
+		)
 		-- The gable: two wedges, high edge (their +z) at the middle.
 		for _, side in { -1, 1 } do
 			local wedge = Instance.new("WedgePart")
@@ -3230,8 +3361,7 @@ local function buildShed(parent: Instance)
 	for _, pot in shed.pots do
 		local along, out, layer, tipped = pot[1], pot[2], pot[3], pot[4]
 		local h, r = shed.potHeight, shed.potRadius
-		local foot =
-			Vector3.new(cx + along, GROUND + shed.floorTop - 0.1 + layer * h, shed.z0 - out)
+		local foot = Vector3.new(cx + along, GROUND + shed.potLift + layer * h, shed.z0 - out)
 		local frame = if tipped
 			then CFrame.new(foot + Vector3.new(0, r, 0)) * CFrame.Angles(
 				0,
@@ -3262,12 +3392,15 @@ local function buildShed(parent: Instance)
 			Parent = model,
 		})
 	end
-	-- Grass along the north wall.
+	-- Grass along the north wall, and in among the pots.
 	for _, along in shed.northGrass do
 		grassClump(model, cx + along, shed.z0 - shed.grassOut, shed.grassScale)
 	end
-	-- Bushes along the south wall.
-	for _, along in shed.bushes do
+	for _, spot in shed.potGrass do
+		grassClump(model, cx + spot[1], shed.z0 - spot[2], shed.grassScale)
+	end
+	-- A bush of a few leafy balls centred at (x, z), up to `spread` off.
+	local function bush(x: number, z: number, spread: number)
 		for _ = 1, shed.bushBalls do
 			local size = Util.between(shed.bushBallSize[1], shed.bushBallSize[2])
 			Util.part({
@@ -3275,9 +3408,9 @@ local function buildShed(parent: Instance)
 				Shape = Enum.PartType.Ball,
 				Size = Vector3.new(size, size, size),
 				Position = Vector3.new(
-					cx + along + Util.between(-2, 2),
+					x + Util.between(-spread, spread),
 					GROUND + shed.floorTop + size * 0.35,
-					shed.z1 + shed.bushOut + Util.between(-1, 1)
+					z + Util.between(-spread / 2, spread / 2)
 				),
 				Color = Util.colour(Util.pick(shed.bushColours)),
 				Material = Enum.Material.Grass,
@@ -3285,6 +3418,11 @@ local function buildShed(parent: Instance)
 				Parent = model,
 			})
 		end
+	end
+	bush(cx + shed.potBush[1], shed.z0 - shed.potBush[2], shed.potBushSpread)
+	-- Bushes along the south wall.
+	for _, along in shed.bushes do
+		bush(cx + along, shed.z1 + shed.bushOut, 2)
 	end
 end
 

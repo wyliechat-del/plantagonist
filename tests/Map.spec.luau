@@ -701,4 +701,21 @@ return function(t)
 			"level 3 fits, level 4 doesn't"
 		)
 	end)
+
+	t.test("potting shed: windows fit the long walls, door folds back clear", function()
+		local shed = Map.Grassland.shed
+		local half = (shed.x1 - shed.x0) / 2
+		local w = shed.windowWidth / 2 + shed.trimWidth
+		local last = -half + shed.wallThickness
+		local spots = table.clone(shed.windows)
+		table.sort(spots)
+		for _, along in spots do
+			t.expect(along - w > last, "window clear of the one before or the corner")
+			last = along + w
+		end
+		t.expect(last < half - shed.wallThickness, "last window clear of the corner")
+		-- Swung open, the door must not reach past the end wall's corner.
+		local reach = shed.doorWidth * -math.cos(math.rad(shed.doorOpen))
+		t.expect(shed.doorWidth / 2 + reach < (shed.z1 - shed.z0) / 2, "door clear of the corner")
+	end)
 end

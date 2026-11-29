@@ -883,9 +883,10 @@ Map.Grassland = table.freeze({
 	-- by `doorHeight` in each end (west and east) lets them in, a level 4
 	-- (about 12 tall) is stopped by the top. Growing past `maxLevel`
 	-- inside puts a plant `exitMargin` studs outside the nearer door. An
-	-- open window in the middle of each long wall lets shots through;
-	-- bites can't pass walls or windows. Heights are from the floor, whose
-	-- top is `floorTop` above the flat ground (on the terrain grass).
+	-- open window in each long wall at each of `windows` (studs east of
+	-- the middle; two since build 16J) lets shots through; bites can't
+	-- pass walls or windows. Heights are from the floor, whose top is
+	-- `floorTop` above the flat ground (on the terrain grass).
 	shed = table.freeze({
 		x0 = 215,
 		z0 = 260,
@@ -901,10 +902,32 @@ Map.Grassland = table.freeze({
 		roofThickness = 0.6,
 		doorWidth = 8,
 		doorHeight = 10,
+		windows = table.freeze({ -16, 16 }),
 		windowWidth = 8,
 		windowHeight = 5,
 		windowSill = 4,
 		trimWidth = 0.6,
+		-- Plants only collide with their middle part, so their bodies
+		-- poked through the walls (build 16J). Invisible walls that only
+		-- plants bump into stand `plantGap` studs out from each face.
+		plantGap = 1.5,
+		-- Each window has two glazed panels, hinged at its sides and swung
+		-- `panelOpen` degrees outward (0 is shut): a frame of bars
+		-- `panelBar` wide, a cross of bars `panelCross` wide, glass.
+		panelOpen = 120,
+		panelThickness = 0.3,
+		panelBar = 0.4,
+		panelCross = 0.25,
+		glassColour = table.freeze({ 200, 225, 230 }),
+		glassTransparency = 0.6,
+		-- Each doorway has a door hinged at its north side, swung
+		-- `doorOpen` degrees outward (most of the way back to the wall):
+		-- a frame of bars `doorBar` wide, a solid lower part up to
+		-- `doorPanelShare` of its height, glass above.
+		doorOpen = 160,
+		doorThickness = 0.4,
+		doorBar = 0.6,
+		doorPanelShare = 0.45,
 		wallColour = table.freeze({ 170, 182, 150 }),
 		trimColour = table.freeze({ 235, 230, 210 }),
 		roofColour = table.freeze({ 180, 110, 70 }),
@@ -912,7 +935,9 @@ Map.Grassland = table.freeze({
 		-- Terracotta pots on the north side: each { along, out, layer,
 		-- tipped }: studs east of the shed's middle, studs north of the
 		-- wall, how many pots up (a pile), lying on its side or not. A pot
-		-- is a body `potHeight` tall, `potRadius` wide, and a rim.
+		-- is a body `potHeight` tall, `potRadius` wide, and a rim. The
+		-- bottom pots stand `potLift` above the flat ground (the top of
+		-- the terrain grass, like Map.HidingGrass.clumpLift).
 		pots = table.freeze({
 			table.freeze({ -20, 2.5, 0, false }),
 			table.freeze({ -17.6, 2.5, 0, false }),
@@ -928,9 +953,19 @@ Map.Grassland = table.freeze({
 		potHeight = 2,
 		potRadius = 1.1,
 		potColour = table.freeze({ 190, 95, 60 }),
+		potLift = 2,
 		-- Grass clumps (Map.HidingGrass) `grassScale` of their size along
-		-- the north wall, east of the window: studs east of the middle.
-		northGrass = table.freeze({ 8, 12, 15.5, 19, 22.5, 26, 29, 4.5 }),
+		-- the north wall, east of the pots: studs east of the middle.
+		northGrass = table.freeze({ 8, 12, 15.5, 19, 22.5 }),
+		-- Grass and a bush in among the pots, so the pile looks overgrown:
+		-- each { along, out } like the pots.
+		potGrass = table.freeze({
+			table.freeze({ -14.3, 4.4 }),
+			table.freeze({ -21.2, 4.6 }),
+			table.freeze({ -26.6, 3.6 }),
+		}),
+		potBush = table.freeze({ -22, 1.8 }),
+		potBushSpread = 1.2,
 		grassScale = 0.5,
 		grassOut = 2.5,
 		-- Bushes along the south wall: studs east of the middle; each is
