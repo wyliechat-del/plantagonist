@@ -884,7 +884,7 @@ Map.Grassland = table.freeze({
 	-- (about 12 tall) is stopped by the top. Growing past `maxLevel`
 	-- inside puts a plant `exitMargin` studs outside the nearer door. An
 	-- open window in each long wall at each of `windows` (studs east of
-	-- the middle; two since build 16J) lets shots through; bites can't
+	-- the middle; two since build 16J, spaced evenly in 16K) lets shots through; bites can't
 	-- pass walls or windows. Heights are from the floor, whose top is
 	-- `floorTop` above the flat ground (on the terrain grass).
 	shed = table.freeze({
@@ -894,7 +894,7 @@ Map.Grassland = table.freeze({
 		z1 = 293,
 		maxLevel = 3,
 		exitMargin = 6,
-		floorTop = 1.1,
+		floorTop = 2,
 		wallHeight = 14,
 		wallThickness = 1,
 		roofRise = 8,
@@ -902,10 +902,10 @@ Map.Grassland = table.freeze({
 		roofThickness = 0.6,
 		doorWidth = 8,
 		doorHeight = 10,
-		windows = table.freeze({ -16, 16 }),
+		windows = table.freeze({ -12.2, 12.2 }),
 		windowWidth = 8,
 		windowHeight = 5,
-		windowSill = 4,
+		windowSill = 4.5,
 		trimWidth = 0.6,
 		-- Plants only collide with their middle part, so their bodies
 		-- poked through the walls (build 16J). Invisible walls that only
@@ -918,6 +918,7 @@ Map.Grassland = table.freeze({
 		panelThickness = 0.3,
 		panelBar = 0.4,
 		panelCross = 0.25,
+		doorCross = 0.3,
 		glassColour = table.freeze({ 200, 225, 230 }),
 		glassTransparency = 0.6,
 		-- Each doorway has a door hinged at its north side, swung
@@ -930,8 +931,19 @@ Map.Grassland = table.freeze({
 		doorPanelShare = 0.45,
 		wallColour = table.freeze({ 170, 182, 150 }),
 		trimColour = table.freeze({ 235, 230, 210 }),
-		roofColour = table.freeze({ 180, 110, 70 }),
-		floorColour = table.freeze({ 190, 150, 105 }),
+		roofColour = table.freeze({ 190, 128, 85 }),
+		roofMaterial = "RoofShingles",
+		floorColour = table.freeze({ 95, 70, 45 }),
+		floorMaterial = "Mud",
+		-- A muddy stain on the grass outside each doorway (build 16K): a
+		-- half oval `mudAcross` wide reaching `mudOut` out, its soft edge
+		-- from `mudRings` stacked see-through ovals, each `mudShrink`
+		-- smaller than the one under it.
+		mudAcross = 14,
+		mudOut = 6,
+		mudRings = 3,
+		mudShrink = 0.75,
+		mudTransparency = 0.55,
 		-- Terracotta pots on the north side: each { along, out, layer,
 		-- tipped }: studs east of the shed's middle, studs north of the
 		-- wall, how many pots up (a pile), lying on its side or not. A pot
@@ -939,16 +951,16 @@ Map.Grassland = table.freeze({
 		-- bottom pots stand `potLift` above the flat ground (the top of
 		-- the terrain grass, like Map.HidingGrass.clumpLift).
 		pots = table.freeze({
-			table.freeze({ -20, 2.5, 0, false }),
-			table.freeze({ -17.6, 2.5, 0, false }),
-			table.freeze({ -15.2, 2.5, 0, false }),
-			table.freeze({ -18.8, 2.5, 1, false }),
-			table.freeze({ -16.4, 2.5, 1, false }),
-			table.freeze({ -17.6, 2.5, 2, false }),
-			table.freeze({ -12.5, 4, 0, true }),
-			table.freeze({ -23, 4.5, 0, true }),
-			table.freeze({ -10.5, 2.5, 0, false }),
-			table.freeze({ -25, 2.5, 0, false }),
+			table.freeze({ -23, 2.5, 0, false }),
+			table.freeze({ -20.6, 2.5, 0, false }),
+			table.freeze({ -18.2, 2.5, 0, false }),
+			table.freeze({ -21.8, 2.5, 1, false }),
+			table.freeze({ -19.4, 2.5, 1, false }),
+			table.freeze({ -20.6, 2.5, 2, false }),
+			table.freeze({ -15.5, 4, 0, true }),
+			table.freeze({ -26, 4.5, 0, true }),
+			table.freeze({ -13.5, 2.5, 0, false }),
+			table.freeze({ -28, 2.5, 0, false }),
 		}),
 		potHeight = 2,
 		potRadius = 1.1,
@@ -960,11 +972,11 @@ Map.Grassland = table.freeze({
 		-- Grass and a bush in among the pots, so the pile looks overgrown:
 		-- each { along, out } like the pots.
 		potGrass = table.freeze({
-			table.freeze({ -14.3, 4.4 }),
-			table.freeze({ -21.2, 4.6 }),
-			table.freeze({ -26.6, 3.6 }),
+			table.freeze({ -17.3, 4.4 }),
+			table.freeze({ -24.2, 4.6 }),
+			table.freeze({ -29.6, 3.6 }),
 		}),
-		potBush = table.freeze({ -22, 1.8 }),
+		potBush = table.freeze({ -25, 1.8 }),
 		potBushSpread = 1.2,
 		grassScale = 0.5,
 		grassOut = 2.5,

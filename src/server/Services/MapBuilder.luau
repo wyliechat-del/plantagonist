@@ -3207,11 +3207,12 @@ local function buildShed(parent: Instance)
 			piece(Vector3.new(thickness, bar, wide), Vector3.new(0, -high / 2 + solid, 0))
 			glassBottom = -high / 2 + solid
 		end
-		if cross then
-			piece(Vector3.new(thickness * 0.8, high, cross), Vector3.new(0, 0, 0))
-			piece(Vector3.new(thickness * 0.8, cross, wide), Vector3.new(0, 0, 0))
-		end
 		local glassHigh = high / 2 - glassBottom
+		if cross then
+			local glassMiddle = Vector3.new(0, glassBottom + glassHigh / 2, 0)
+			piece(Vector3.new(thickness * 0.8, glassHigh, cross), glassMiddle)
+			piece(Vector3.new(thickness * 0.8, cross, wide), glassMiddle)
+		end
 		piece(
 			Vector3.new(thickness * 0.3, glassHigh, wide),
 			Vector3.new(0, glassBottom + glassHigh / 2, 0),
@@ -3230,7 +3231,7 @@ local function buildShed(parent: Instance)
 	box(shed.x0, GROUND - 1, shed.z0, shed.x1, base, shed.z1, {
 		Name = "ShedFloor",
 		Color = Util.colour(shed.floorColour),
-		Material = Enum.Material.WoodPlanks,
+		Material = (Enum.Material :: any)[shed.floorMaterial],
 		Parent = model,
 	})
 
@@ -3311,10 +3312,43 @@ local function buildShed(parent: Instance)
 			shed.doorHeight,
 			shed.doorThickness,
 			shed.doorBar,
-			nil,
+			shed.doorCross,
 			shed.doorPanelShare,
 			true
 		)
+		-- Mud on the grass outside: ovals centred on the wall line, so only
+		-- their outer half shows (the floor covers the rest). Each sits on
+		-- the terrain grass, found with a ray down.
+		local mudParams = RaycastParams.new()
+		mudParams.FilterType = Enum.RaycastFilterType.Include
+		mudParams.FilterDescendantsInstances = { workspace.Terrain }
+		local probe = x + outward * shed.mudOut / 2
+		local hit = workspace:Raycast(
+			Vector3.new(probe, GROUND + 50, cz),
+			Vector3.new(0, -100, 0),
+			mudParams
+		)
+		local mudY = if hit then hit.Position.Y else GROUND + Map.HidingGrass.shadowLift
+		local size = 1
+		for ring = 1, shed.mudRings do
+			local mud = Util.part({
+				Name = "ShedMud",
+				Size = Vector3.new(0.1, shed.mudOut * 2 * size, shed.mudAcross * size),
+				CFrame = CFrame.new(x, mudY + 0.02 * ring, cz) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = Util.colour(shed.floorColour),
+				Material = (Enum.Material :: any)[shed.floorMaterial],
+				Transparency = shed.mudTransparency,
+				CastShadow = false,
+				CanCollide = false,
+				CanQuery = false,
+				CanTouch = false,
+				Parent = model,
+			})
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Cylinder
+			mesh.Parent = mud
+			size *= shed.mudShrink
+		end
 		-- The gable: two wedges, high edge (their +z) at the middle.
 		for _, side in { -1, 1 } do
 			local wedge = Instance.new("WedgePart")
@@ -3352,7 +3386,7 @@ local function buildShed(parent: Instance)
 			Size = Vector3.new(length + shed.roofOverhang * 2, shed.roofThickness, along),
 			CFrame = frame * CFrame.new(0, shed.roofThickness / 2, 0),
 			Color = Util.colour(shed.roofColour),
-			Material = Enum.Material.WoodPlanks,
+			Material = (Enum.Material :: any)[shed.roofMaterial],
 		})
 	end
 
