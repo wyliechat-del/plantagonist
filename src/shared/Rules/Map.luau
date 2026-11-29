@@ -773,13 +773,22 @@ function MapRules.hayBaleSpots(hay: any): { { number } }
 		local gap = row.length / hay.stacksPerRow
 		for stack = 1, hay.stacksPerRow do
 			local along = -row.length / 2 + gap * (stack - 0.5)
+			local pile = hay.piles[(stack - 1) % #hay.piles + 1]
+			local spin = math.rad(pile.spin)
 			for _, bale in hay.stack do
-				local a, c = along + bale.along, bale.across
+				local a, c, baleTurn = bale.along, bale.across, bale.turn
+				if pile.flip then
+					c, baleTurn = -c, -baleTurn
+				end
+				-- Clockwise from above: along turns towards across.
+				a, c =
+					a * math.cos(spin) - c * math.sin(spin), a * math.sin(spin) + c * math.cos(spin)
+				a += along
 				table.insert(spots, {
 					row.x + ax * a + cx * c,
 					high * (bale.layer + 0.5),
 					row.z + az * a + cz * c,
-					row.angle - bale.turn,
+					row.angle + pile.spin - baleTurn,
 				})
 			end
 		end

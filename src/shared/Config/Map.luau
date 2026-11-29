@@ -843,8 +843,11 @@ Map.Grassland = table.freeze({
 	-- `stacksPerRow` stacks in a line. Each stack copies the loose pile in
 	-- Wylie's Hay_Bales model: `stack` lists each bale's middle (studs
 	-- along the row, across it), layer (0 is the bottom) and turn
-	-- (degrees). A bale is `baleSize` (long side, width, height) of yellow
-	-- wood with a thin yellow grass cap `capThickness` on each end.
+	-- (degrees). `piles` varies each stack in a row so they don't match:
+	-- `spin` degrees clockwise seen from above, and `flip` mirrors it so
+	-- the loose bale sits on the other side (build 16H). A bale is
+	-- `baleSize` (long side, width, height; a real bale is 36 x 18 x 14)
+	-- of yellow wood with a thin yellow grass cap `capThickness` on each end.
 	hayBales = table.freeze({
 		rows = table.freeze({
 			table.freeze({ x = 233, z = 45, length = 44, width = 20, angle = -41.8 }),
@@ -859,7 +862,13 @@ Map.Grassland = table.freeze({
 			table.freeze({ along = -1, across = -1.5, layer = 1, turn = 90 }),
 			table.freeze({ along = 2, across = -1.5, layer = 1, turn = 90 }),
 		}),
-		baleSize = table.freeze({ 6, 3, 3 }),
+		piles = table.freeze({
+			table.freeze({ spin = 90, flip = false }),
+			table.freeze({ spin = 0, flip = false }),
+			table.freeze({ spin = 0, flip = true }),
+			table.freeze({ spin = -90, flip = false }),
+		}),
+		baleSize = table.freeze({ 6, 3, 14 / 18 * 3 }),
 		capThickness = 0.2,
 		-- The bottom layer sits this far above the flat ground, on the
 		-- terrain grass.
