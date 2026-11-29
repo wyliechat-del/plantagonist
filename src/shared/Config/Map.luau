@@ -844,8 +844,9 @@ Map.Grassland = table.freeze({
 	-- Wylie's Hay_Bales model: `stack` lists each bale's middle (studs
 	-- along the row, across it), layer (0 is the bottom) and turn
 	-- (degrees). `piles` varies each stack in a row so they don't match:
-	-- `spin` degrees clockwise seen from above, and `flip` mirrors it so
-	-- the loose bale sits on the other side (build 16H). A bale is
+	-- `spin` degrees clockwise seen from above, `flip` mirrors it so the
+	-- loose bale sits on the other side (build 16H), and `forward` moves it
+	-- that many studs out of line towards the map's middle (build 16I). A bale is
 	-- `baleSize` (long side, width, height; a real bale is 36 x 18 x 14)
 	-- of yellow wood with a thin yellow grass cap `capThickness` on each end.
 	hayBales = table.freeze({
@@ -865,7 +866,7 @@ Map.Grassland = table.freeze({
 		piles = table.freeze({
 			table.freeze({ spin = 90, flip = false }),
 			table.freeze({ spin = 0, flip = false }),
-			table.freeze({ spin = 0, flip = true }),
+			table.freeze({ spin = 0, flip = true, forward = 4 }),
 			table.freeze({ spin = -90, flip = false }),
 		}),
 		baleSize = table.freeze({ 6, 3, 14 / 18 * 3 }),
@@ -875,6 +876,74 @@ Map.Grassland = table.freeze({
 		baseLift = 0.6,
 		baleColour = table.freeze({ 222, 190, 95 }),
 		capColour = table.freeze({ 210, 180, 70 }),
+	}),
+	-- The potting shed (build 16I) on the brown box of Wylie's map: walls
+	-- from (x0, z0) to (x1, z1) (long sides north and south). Like the
+	-- cave it is for levels up to `maxLevel`: an open doorway `doorWidth`
+	-- by `doorHeight` in each end (west and east) lets them in, a level 4
+	-- (about 12 tall) is stopped by the top. Growing past `maxLevel`
+	-- inside puts a plant `exitMargin` studs outside the nearer door. An
+	-- open window in the middle of each long wall lets shots through;
+	-- bites can't pass walls or windows. Heights are from the floor, whose
+	-- top is `floorTop` above the flat ground (on the terrain grass).
+	shed = table.freeze({
+		x0 = 215,
+		z0 = 260,
+		x1 = 280,
+		z1 = 293,
+		maxLevel = 3,
+		exitMargin = 6,
+		floorTop = 1.1,
+		wallHeight = 14,
+		wallThickness = 1,
+		roofRise = 8,
+		roofOverhang = 1.5,
+		roofThickness = 0.6,
+		doorWidth = 8,
+		doorHeight = 10,
+		windowWidth = 8,
+		windowHeight = 5,
+		windowSill = 4,
+		trimWidth = 0.6,
+		wallColour = table.freeze({ 170, 182, 150 }),
+		trimColour = table.freeze({ 235, 230, 210 }),
+		roofColour = table.freeze({ 180, 110, 70 }),
+		floorColour = table.freeze({ 190, 150, 105 }),
+		-- Terracotta pots on the north side: each { along, out, layer,
+		-- tipped }: studs east of the shed's middle, studs north of the
+		-- wall, how many pots up (a pile), lying on its side or not. A pot
+		-- is a body `potHeight` tall, `potRadius` wide, and a rim.
+		pots = table.freeze({
+			table.freeze({ -20, 2.5, 0, false }),
+			table.freeze({ -17.6, 2.5, 0, false }),
+			table.freeze({ -15.2, 2.5, 0, false }),
+			table.freeze({ -18.8, 2.5, 1, false }),
+			table.freeze({ -16.4, 2.5, 1, false }),
+			table.freeze({ -17.6, 2.5, 2, false }),
+			table.freeze({ -12.5, 4, 0, true }),
+			table.freeze({ -23, 4.5, 0, true }),
+			table.freeze({ -10.5, 2.5, 0, false }),
+			table.freeze({ -25, 2.5, 0, false }),
+		}),
+		potHeight = 2,
+		potRadius = 1.1,
+		potColour = table.freeze({ 190, 95, 60 }),
+		-- Grass clumps (Map.HidingGrass) `grassScale` of their size along
+		-- the north wall, east of the window: studs east of the middle.
+		northGrass = table.freeze({ 8, 12, 15.5, 19, 22.5, 26, 29, 4.5 }),
+		grassScale = 0.5,
+		grassOut = 2.5,
+		-- Bushes along the south wall: studs east of the middle; each is
+		-- `bushBalls` leafy balls `bushBallSize` across, `bushOut` studs out.
+		bushes = table.freeze({ -26, -17, -9, 9, 17, 26 }),
+		bushBalls = 3,
+		bushBallSize = table.freeze({ 3.5, 5 }),
+		bushOut = 3,
+		bushColours = table.freeze({
+			table.freeze({ 60, 110, 45 }),
+			table.freeze({ 80, 135, 55 }),
+			table.freeze({ 45, 90, 40 }),
+		}),
 	}),
 	cowFields = table.freeze({
 		table.freeze({ x = 96, z = 180, size = 90 }),

@@ -27,6 +27,10 @@ local MapBuilder = {}
 
 local folder: Folder
 local rayParams = RaycastParams.new()
+-- What stops shots (ground and rock plus the shed's walls and roof) and
+-- what stops bites (that plus the shed's window openings).
+local shotParams = RaycastParams.new()
+local biteParams = RaycastParams.new()
 
 local GROUND = Map.groundY
 local BARK = Color3.fromRGB(110, 75, 45)
@@ -1405,14 +1409,16 @@ end
 -- One grass clump standing at (x, z): a copy of the grass mesh, turned any
 -- way, sized and coloured at random. It keeps its foot in a `BladeBase`
 -- attribute so clients can wave it.
-local function grassClump(parent: Instance, x: number, z: number)
+local function grassClump(parent: Instance, x: number, z: number, sizeScale: number?)
 	local template = grassClumpTemplate()
 	if template == nil then
 		return
 	end
 	local grass = Map.HidingGrass
 	local shape = grass.clumpShape
-	local height = grass.height * Util.between(grass.sizeRange[1], grass.sizeRange[2])
+	local height = grass.height
+		* Util.between(grass.sizeRange[1], grass.sizeRange[2])
+		* (sizeScale or 1)
 	local scale = height / shape[2]
 	local base = CFrame.new(x, GROUND + grass.clumpLift, z)
 		* CFrame.Angles(0, Util.random() * math.pi * 2, 0)
@@ -3073,6 +3079,215 @@ local function buildHayBales(parent: Instance)
 	end
 end
 
+-- The potting shed: sage green walls with cream trim, a shingle roof, a
+-- plank floor, an open doorway in each end and an open window in the
+-- middle of each long side. Walls and roof go in `ShedWalls` (they stop
+-- shots and bites); invisible panes in the windows go in `ShedWindows`
+-- (they stop bites only). Pots and grass stand on the north side, bushes
+-- on the south.
+local function buildShed(parent: Instance)
+	local shed = Map.Grassland.shed
+	local model = Instance.new("Model")
+	model.Name = "PottingShed"
+	model.Parent = parent
+	local walls = Instance.new("Folder")
+	walls.Name = "ShedWalls"
+	walls.Parent = folder
+	local windows = Instance.new("Folder")
+	windows.Name = "ShedWindows"
+	windows.Parent = folder
+	local wallColour = Util.colour(shed.wallColour)
+	local trimColour = Util.colour(shed.trimColour)
+	local base = GROUND + shed.floorTop
+	local top = base + shed.wallHeight
+	local thick = shed.wallThickness
+	local cx, cz = (shed.x0 + shed.x1) / 2, (shed.z0 + shed.z1) / 2
+	local length, width = shed.x1 - shed.x0, shed.z1 - shed.z0
+
+	local function block(props: { [string]: any }): Part
+		props.Parent = props.Parent or walls
+		return Util.part(props)
+	end
+	-- A box from (x0, y0, z0) to (x1, y1, z1).
+	local function box(
+		x0: number,
+		y0: number,
+		z0: number,
+		x1: number,
+		y1: number,
+		z1: number,
+		props: { [string]: any }
+	)
+		props.Size = Vector3.new(math.abs(x1 - x0), math.abs(y1 - y0), math.abs(z1 - z0))
+		props.Position = Vector3.new((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+		return block(props)
+	end
+	local function wall(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number)
+		if math.abs(x1 - x0) > 0.01 and math.abs(y1 - y0) > 0.01 and math.abs(z1 - z0) > 0.01 then
+			box(x0, y0, z0, x1, y1, z1, {
+				Name = "ShedWall",
+				Color = wallColour,
+				Material = Enum.Material.WoodPlanks,
+			})
+		end
+	end
+	local function trim(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number)
+		box(x0, y0, z0, x1, y1, z1, {
+			Name = "ShedTrim",
+			Color = trimColour,
+			Material = Enum.Material.SmoothPlastic,
+		})
+	end
+
+	-- Floor, under the walls.
+	box(shed.x0, GROUND - 1, shed.z0, shed.x1, base, shed.z1, {
+		Name = "ShedFloor",
+		Color = Util.colour(shed.floorColour),
+		Material = Enum.Material.WoodPlanks,
+		Parent = model,
+	})
+
+	-- Long walls (north z0, south z1) with a window in the middle.
+	local w = shed.windowWidth / 2
+	local sill, head = base + shed.windowSill, base + shed.windowSill + shed.windowHeight
+	for _, z in { shed.z0, shed.z1 } do
+		local z0, z1 = z - thick / 2, z + thick / 2
+		wall(shed.x0, base, z0, cx - w, top, z1)
+		wall(cx + w, base, z0, shed.x1, top, z1)
+		wall(cx - w, base, z0, cx + w, sill, z1)
+		wall(cx - w, head, z0, cx + w, top, z1)
+		local t = shed.trimWidth
+		local o0, o1 = z0 - t / 2, z1 + t / 2
+		trim(cx - w - t, sill - t, o0, cx + w + t, sill, o1)
+		trim(cx - w - t, head, o0, cx + w + t, head + t, o1)
+		trim(cx - w - t, sill, o0, cx - w, head, o1)
+		trim(cx + w, sill, o0, cx + w + t, head, o1)
+		box(cx - w, sill, z0, cx + w, head, z1, {
+			Name = "ShedWindowPane",
+			Transparency = 1,
+			CanCollide = false,
+			CanTouch = false,
+			Parent = windows,
+		})
+	end
+
+	-- End walls (west x0, east x1) with a doorway, and the gable above.
+	local d = shed.doorWidth / 2
+	local doorTop = base + shed.doorHeight
+	for _, x in { shed.x0, shed.x1 } do
+		local x0, x1 = x - thick / 2, x + thick / 2
+		wall(x0, base, shed.z0, x1, top, cz - d)
+		wall(x0, base, cz + d, x1, top, shed.z1)
+		wall(x0, doorTop, cz - d, x1, top, cz + d)
+		local t = shed.trimWidth
+		local o0, o1 = x0 - t / 2, x1 + t / 2
+		trim(o0, doorTop, cz - d - t, o1, doorTop + t, cz + d + t)
+		trim(o0, base, cz - d - t, o1, doorTop, cz - d)
+		trim(o0, base, cz + d, o1, doorTop, cz + d + t)
+		-- The gable: two wedges, high edge (their +z) at the middle.
+		for _, side in { -1, 1 } do
+			local wedge = Instance.new("WedgePart")
+			wedge.Name = "ShedGable"
+			wedge.Anchored = true
+			wedge.Size = Vector3.new(thick, shed.roofRise, width / 2)
+			wedge.CFrame = CFrame.new(x, top + shed.roofRise / 2, cz + side * width / 4)
+				* CFrame.Angles(0, if side < 0 then 0 else math.pi, 0)
+			wedge.Color = wallColour
+			wedge.Material = Enum.Material.WoodPlanks
+			wedge.TopSurface = Enum.SurfaceType.Smooth
+			wedge.BottomSurface = Enum.SurfaceType.Smooth
+			wedge.Parent = walls
+		end
+	end
+	-- Corner trim.
+	for _, x in { shed.x0, shed.x1 } do
+		for _, z in { shed.z0, shed.z1 } do
+			local t = thick / 2 + shed.trimWidth
+			trim(x - t, base, z - t, x + t, top, z + t)
+		end
+	end
+
+	-- Roof: two sloping slabs from the ridge out past the eaves.
+	local ridge = Vector3.new(cx, top + shed.roofRise, cz)
+	local slope = shed.roofRise / (width / 2)
+	for _, side in { -1, 1 } do
+		local out = width / 2 + shed.roofOverhang
+		local eave = Vector3.new(cx, ridge.Y - slope * out, cz + side * out)
+		local middle = (ridge + eave) / 2
+		local along = (ridge - eave).Magnitude
+		local frame = CFrame.lookAt(middle, ridge)
+		block({
+			Name = "ShedRoof",
+			Size = Vector3.new(length + shed.roofOverhang * 2, shed.roofThickness, along),
+			CFrame = frame * CFrame.new(0, shed.roofThickness / 2, 0),
+			Color = Util.colour(shed.roofColour),
+			Material = Enum.Material.WoodPlanks,
+		})
+	end
+
+	-- Pots on the north side, some piled up, some on their sides.
+	local potColour = Util.colour(shed.potColour)
+	for _, pot in shed.pots do
+		local along, out, layer, tipped = pot[1], pot[2], pot[3], pot[4]
+		local h, r = shed.potHeight, shed.potRadius
+		local foot =
+			Vector3.new(cx + along, GROUND + shed.floorTop - 0.1 + layer * h, shed.z0 - out)
+		local frame = if tipped
+			then CFrame.new(foot + Vector3.new(0, r, 0)) * CFrame.Angles(
+				0,
+				Util.random() * math.pi * 2,
+				0
+			)
+			else CFrame.new(foot + Vector3.new(0, h / 2, 0)) * CFrame.Angles(
+				0,
+				0,
+				math.rad(90)
+			)
+		Util.part({
+			Name = "Pot",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(h, r * 1.7, r * 1.7),
+			CFrame = frame,
+			Color = potColour,
+			Material = Enum.Material.Slate,
+			Parent = model,
+		})
+		Util.part({
+			Name = "PotRim",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(h * 0.25, r * 2, r * 2),
+			CFrame = frame * CFrame.new(h * 0.4, 0, 0),
+			Color = potColour,
+			Material = Enum.Material.Slate,
+			Parent = model,
+		})
+	end
+	-- Grass along the north wall.
+	for _, along in shed.northGrass do
+		grassClump(model, cx + along, shed.z0 - shed.grassOut, shed.grassScale)
+	end
+	-- Bushes along the south wall.
+	for _, along in shed.bushes do
+		for _ = 1, shed.bushBalls do
+			local size = Util.between(shed.bushBallSize[1], shed.bushBallSize[2])
+			Util.part({
+				Name = "Bush",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.new(size, size, size),
+				Position = Vector3.new(
+					cx + along + Util.between(-2, 2),
+					GROUND + shed.floorTop + size * 0.35,
+					shed.z1 + shed.bushOut + Util.between(-1, 1)
+				),
+				Color = Util.colour(Util.pick(shed.bushColours)),
+				Material = Enum.Material.Grass,
+				CanCollide = false,
+				Parent = model,
+			})
+		end
+	end
+end
+
 local function buildGrassland()
 	local grass = Instance.new("Folder")
 	grass.Name = "Grassland"
@@ -3099,6 +3314,7 @@ local function buildGrassland()
 		buildPenFence(grass, field)
 	end
 	buildHayBales(grass)
+	buildShed(grass)
 end
 
 -- The ground height at (x, z), found with a ray down onto the map.
@@ -3133,6 +3349,23 @@ function MapBuilder.raycastParams(): RaycastParams
 	return rayParams
 end
 
+function MapBuilder.shotParams(): RaycastParams
+	return shotParams
+end
+
+function MapBuilder.biteParams(): RaycastParams
+	return biteParams
+end
+
+-- Where a plant in the shed is put out (outside the nearer door), or nil.
+function MapBuilder.shedExit(position: Vector3): Vector3?
+	local x, z = MapRules.shedExit(Map, position.X, position.Z)
+	if x == nil or z == nil then
+		return nil
+	end
+	return Vector3.new(x, MapBuilder.groundY(x, z), z)
+end
+
 function MapBuilder.start()
 	local existing = workspace:FindFirstChild("Map")
 	if existing then
@@ -3159,6 +3392,16 @@ function MapBuilder.start()
 	buildConservatory()
 	buildForest()
 	buildGrassland()
+	local blockers = table.clone(rayParams.FilterDescendantsInstances)
+	table.insert(blockers, folder:FindFirstChild("ShedWalls") :: Instance)
+	for _, params in { shotParams, biteParams } do
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.IgnoreWater = true
+	end
+	shotParams.FilterDescendantsInstances = blockers
+	local biteBlockers = table.clone(blockers)
+	table.insert(biteBlockers, folder:FindFirstChild("ShedWindows") :: Instance)
+	biteParams.FilterDescendantsInstances = biteBlockers
 end
 
 return MapBuilder

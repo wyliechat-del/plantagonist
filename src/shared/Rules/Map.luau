@@ -775,6 +775,9 @@ function MapRules.hayBaleSpots(hay: any): { { number } }
 			local along = -row.length / 2 + gap * (stack - 0.5)
 			local pile = hay.piles[(stack - 1) % #hay.piles + 1]
 			local spin = math.rad(pile.spin)
+			-- Forward: out of line, on the side of the row nearer the middle.
+			local towardsMiddle = if cx * -row.x + cz * -row.z >= 0 then 1 else -1
+			local forward = (pile.forward or 0) * towardsMiddle
 			for _, bale in hay.stack do
 				local a, c, baleTurn = bale.along, bale.across, bale.turn
 				if pile.flip then
@@ -784,6 +787,7 @@ function MapRules.hayBaleSpots(hay: any): { { number } }
 				a, c =
 					a * math.cos(spin) - c * math.sin(spin), a * math.sin(spin) + c * math.cos(spin)
 				a += along
+				c += forward
 				table.insert(spots, {
 					row.x + ax * a + cx * c,
 					high * (bale.layer + 0.5),
@@ -794,6 +798,26 @@ function MapRules.hayBaleSpots(hay: any): { { number } }
 		end
 	end
 	return spots
+end
+
+-- Whether (x, z) is inside the potting shed's walls.
+function MapRules.inShed(map: any, x: number, z: number): boolean
+	local shed = map.Grassland.shed
+	return x > shed.x0 and x < shed.x1 and z > shed.z0 and z < shed.z1
+end
+
+-- Where a plant inside the shed is put out: `exitMargin` studs outside the
+-- nearer end doorway. nil when (x, z) isn't in the shed.
+function MapRules.shedExit(map: any, x: number, z: number): (number?, number?)
+	if not MapRules.inShed(map, x, z) then
+		return nil, nil
+	end
+	local shed = map.Grassland.shed
+	local middleZ = (shed.z0 + shed.z1) / 2
+	if x - shed.x0 <= shed.x1 - x then
+		return shed.x0 - shed.exitMargin, middleZ
+	end
+	return shed.x1 + shed.exitMargin, middleZ
 end
 
 function MapRules.inHidingGrass(map: any, x: number, z: number): boolean

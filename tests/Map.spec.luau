@@ -684,4 +684,21 @@ return function(t)
 			t.expect(not MapRules.inHidingGrass(Map, bale[1], bale[3]), "out of the grass")
 		end
 	end)
+
+	t.test("potting shed: inside or not, and put out of the nearer door", function()
+		local shed = Map.Grassland.shed
+		local cz = (shed.z0 + shed.z1) / 2
+		t.expect(MapRules.inShed(Map, shed.x0 + 3, cz), "inside")
+		t.expect(not MapRules.inShed(Map, shed.x0 - 3, cz), "outside")
+		local x, z = MapRules.shedExit(Map, shed.x0 + 3, cz)
+		t.expectEqual(x, shed.x0 - shed.exitMargin, "west door")
+		t.expectEqual(z, cz)
+		x = MapRules.shedExit(Map, shed.x1 - 3, cz)
+		t.expectEqual(x, shed.x1 + shed.exitMargin, "east door")
+		t.expectEqual(MapRules.shedExit(Map, 0, 0), nil, "not in the shed")
+		t.expect(
+			shed.doorHeight > 7.4 * 1.1 and shed.doorHeight < 7.4 * 1.6,
+			"level 3 fits, level 4 doesn't"
+		)
+	end)
 end

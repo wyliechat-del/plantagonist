@@ -54,23 +54,27 @@ end
 
 -- Is there rock (or other solid map) between two points? Bites and shots
 -- don't go through cliffs or cave walls.
-local function rockBetween(from: Vector3, to: Vector3): boolean
+-- Whether something blocks the way from `from` to `to`: rock and walls
+-- for shots, and the shed's window openings as well for bites.
+local function rockBetween(from: Vector3, to: Vector3, forShot: boolean?): boolean
 	local direction = to - from
 	if direction.Magnitude < 0.01 then
 		return false
 	end
-	return workspace:Raycast(from, direction, MapBuilder.raycastParams()) ~= nil
+	local params = if forShot then MapBuilder.shotParams() else MapBuilder.biteParams()
+	return workspace:Raycast(from, direction, params) ~= nil
 end
 
--- Out of reach: too far, or with rock in the way.
+-- Out of reach: too far, or with rock or a wall in the way.
 local function outOfReach(
 	attacker: Plant,
 	position: Vector3,
 	radius: number,
-	reach: number
+	reach: number,
+	forShot: boolean?
 ): boolean
 	return gapTo(attacker, position, radius) > reach
-		or rockBetween(attacker.root.Position, position)
+		or rockBetween(attacker.root.Position, position, forShot)
 end
 
 local function canAct(plant: Plant, now: number): boolean
@@ -467,7 +471,7 @@ local function stepProjectiles(dt: number)
 		end
 		local step = shot.velocity * dt
 		local position = shot.part.Position + step
-		local intoRock = rockBetween(shot.part.Position, position)
+		local intoRock = rockBetween(shot.part.Position, position, true)
 		shot.travelled += step.Magnitude
 		shot.part.CFrame = CFrame.new(position)
 		local hit: Plant? = nil
@@ -585,7 +589,9 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 		end
 	elseif kind == "range" then
 		local range = Bite.rangeStuds(CombatConfig, plant.level) + PlantsConfig.hitTolerance
-		if victim and outOfReach(plant, victim.root.Position, Plants.radius(victim), range) then
+		if
+			victim and outOfReach(plant, victim.root.Position, Plants.radius(victim), range, true)
+		then
 			victim = nil
 		end
 		fireProjectile(plant, id, victim, boost, point)
