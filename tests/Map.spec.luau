@@ -667,4 +667,21 @@ return function(t)
 			x, z = tx, tz
 		end
 	end)
+
+	t.test("hay bales: 4 stacks in each rectangle", function()
+		local hay = Map.Grassland.hayBales
+		local spots = MapRules.hayBaleSpots(hay)
+		t.expectEqual(#spots, #hay.rows * hay.stacksPerRow * #hay.stack)
+		local row = hay.rows[1]
+		for index = 1, hay.stacksPerRow * #hay.stack do
+			local spot = spots[index]
+			local distance = math.sqrt((spot[1] - row.x) ^ 2 + (spot[3] - row.z) ^ 2)
+			t.expect(distance <= row.length / 2 + row.width / 2, "inside its rectangle")
+			t.expect(spot[2] > 0, "above the ground")
+		end
+		for _, bale in spots do
+			t.expect(MapRules.cowPenAt(Map, bale[1], bale[3], 3) == nil, "out of the pens")
+			t.expect(not MapRules.inHidingGrass(Map, bale[1], bale[3]), "out of the grass")
+		end
+	end)
 end

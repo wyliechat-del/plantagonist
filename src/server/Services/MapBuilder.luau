@@ -2914,6 +2914,14 @@ local function penFencePieces(): { [string]: BasePart }?
 	return pieces
 end
 
+-- Height above the flat ground of the middle of the visible pen post: the
+-- rails, pickets and gate centre on it.
+local function penFenceMiddle(pieces: { [string]: BasePart }): number
+	local fence = Map.Grassland.penFence
+	local postTop = pieces.post.Size.Y * fence.heightScale
+	return (fence.groundShow + postTop) / 2
+end
+
 -- One straight run of pen fence from (x0, z0) to (x1, z1): posts with caps
 -- at each end of each section, two rails and pickets between, and an
 -- invisible wall the plants can't walk through.
@@ -2957,14 +2965,15 @@ local function penFenceRun(parent: Instance, run: { number }, pieces: { [string]
 		end
 		return
 	end
-	local function piece(kind: string, share: number, height: number, long: number?)
+	local function piece(kind: string, share: number, height: number, long: number?, lift: number?)
 		local source = pieces[kind]
 		local copy = source:Clone()
 		local size = source.Size
 		copy.Size = Vector3.new(long or size.X * thick, size.Y * up, size.Z * thick)
-		copy.CFrame = at(share, height * up)
+		copy.CFrame = at(share, height * up + (lift or 0))
 		copy.Parent = parent
 	end
+	local beamLift = penFenceMiddle(pieces) - fence.beamMiddle * up
 	local sections = math.max(1, math.round(length / fence.sectionLength))
 	local section = length / sections
 	for i = 0, sections do
@@ -2975,11 +2984,11 @@ local function penFenceRun(parent: Instance, run: { number }, pieces: { [string]
 	for i = 0, sections - 1 do
 		local middle = (i + 0.5) / sections
 		for _, height in fence.railHeights do
-			piece("rail", middle, height, section)
+			piece("rail", middle, height, section, beamLift)
 		end
 		for k = 1, fence.picketsPerSection do
 			local share = (i + (k - 0.5) / fence.picketsPerSection) / sections
-			piece("picket", share, fence.picketCentre)
+			piece("picket", share, fence.picketCentre, nil, beamLift)
 		end
 	end
 end
@@ -3009,7 +3018,7 @@ local function buildPenFence(parent: Instance, field: any)
 		-- Turn the gate so its long side runs along the fence.
 		local longAlongX = size.X >= size.Z
 		local spin = if longAlongX == alongX then 0 else math.rad(90)
-		local target = CFrame.new(middle[1], GROUND + size.Y / 2, middle[2])
+		local target = CFrame.new(middle[1], GROUND + penFenceMiddle(pieces :: any), middle[2])
 			* CFrame.Angles(0, spin, 0)
 		gate:PivotTo(target * box:ToObjectSpace(gate:GetPivot()))
 		gate.Name = "PenGate"
@@ -3025,6 +3034,42 @@ local function buildPenFence(parent: Instance, field: any)
 			CollisionGroup = fence.wallGroup,
 			Parent = model,
 		})
+	end
+end
+
+-- Hay bale stacks: each bale a block of yellow wood (its grain gives the
+-- sides stripes) with a yellow grass cap on each end.
+local function buildHayBales(parent: Instance)
+	local hay = Map.Grassland.hayBales
+	local model = Instance.new("Model")
+	model.Name = "HayBales"
+	model.Parent = parent
+	local long, wide, high = hay.baleSize[1], hay.baleSize[2], hay.baleSize[3]
+	local cap = hay.capThickness
+	local baleColour = Util.colour(hay.baleColour)
+	local capColour = Util.colour(hay.capColour)
+	for _, spot in MapRules.hayBaleSpots(hay) do
+		-- The bale's long side (its x) along the row.
+		local base = CFrame.new(spot[1], GROUND + hay.baseLift + spot[2], spot[3])
+			* CFrame.Angles(0, -math.rad(spot[4]), 0)
+		Util.part({
+			Name = "HayBale",
+			Size = Vector3.new(long - cap * 2, wide, high),
+			CFrame = base,
+			Color = baleColour,
+			Material = Enum.Material.Wood,
+			Parent = model,
+		})
+		for _, side in { -1, 1 } do
+			Util.part({
+				Name = "HayBaleEnd",
+				Size = Vector3.new(cap, wide, high),
+				CFrame = base * CFrame.new(side * (long - cap) / 2, 0, 0),
+				Color = capColour,
+				Material = Enum.Material.Grass,
+				Parent = model,
+			})
+		end
 	end
 end
 
@@ -3053,6 +3098,7 @@ local function buildGrassland()
 		})
 		buildPenFence(grass, field)
 	end
+	buildHayBales(grass)
 end
 
 -- The ground height at (x, z), found with a ray down onto the map.

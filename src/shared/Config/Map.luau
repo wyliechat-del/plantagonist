@@ -818,6 +818,13 @@ Map.Grassland = table.freeze({
 		picketCentre = 4.21,
 		capCentre = 10.12,
 		picketsPerSection = 4,
+		-- Rails, pickets and the gate are lifted so their middle is halfway
+		-- up the visible post: from `groundShow` (the terrain grass shows
+		-- about this far above the flat ground) to the post top. The rails
+		-- and pickets together span the model's studs around `beamMiddle`
+		-- (build 16G).
+		groundShow = 1,
+		beamMiddle = 4.4,
 		heightScale = 0.5,
 		thicknessScale = 0.7,
 		wallHeight = 5.5,
@@ -829,6 +836,36 @@ Map.Grassland = table.freeze({
 		-- ground rays (all in the Default group) pass through them.
 		wallGroup = "PenWall",
 		plantGroup = "Plants",
+	}),
+	-- Hay bale stacks (build 16G), from the yellow rectangles on Wylie's
+	-- map: each of `rows` is a rectangle (middle x, z; length, width;
+	-- `angle` degrees from the x axis towards z, along its length) holding
+	-- `stacksPerRow` stacks in a line. Each stack copies the loose pile in
+	-- Wylie's Hay_Bales model: `stack` lists each bale's middle (studs
+	-- along the row, across it), layer (0 is the bottom) and turn
+	-- (degrees). A bale is `baleSize` (long side, width, height) of yellow
+	-- wood with a thin yellow grass cap `capThickness` on each end.
+	hayBales = table.freeze({
+		rows = table.freeze({
+			table.freeze({ x = 233, z = 45, length = 44, width = 20, angle = -41.8 }),
+			table.freeze({ x = 36, z = 232, length = 44, width = 20, angle = 48.2 }),
+		}),
+		stacksPerRow = 4,
+		stack = table.freeze({
+			table.freeze({ along = -2, across = -1.5, layer = 0, turn = 90 }),
+			table.freeze({ along = 2, across = -3.5, layer = 0, turn = 0 }),
+			table.freeze({ along = 2, across = 0.5, layer = 0, turn = 0 }),
+			table.freeze({ along = 2, across = 4.5, layer = 0, turn = 27 }),
+			table.freeze({ along = -1, across = -1.5, layer = 1, turn = 90 }),
+			table.freeze({ along = 2, across = -1.5, layer = 1, turn = 90 }),
+		}),
+		baleSize = table.freeze({ 6, 3, 3 }),
+		capThickness = 0.2,
+		-- The bottom layer sits this far above the flat ground, on the
+		-- terrain grass.
+		baseLift = 0.6,
+		baleColour = table.freeze({ 222, 190, 95 }),
+		capColour = table.freeze({ 210, 180, 70 }),
 	}),
 	cowFields = table.freeze({
 		table.freeze({ x = 96, z = 180, size = 90 }),

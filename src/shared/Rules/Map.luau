@@ -757,6 +757,36 @@ function MapRules.cowWanderSpot(
 	return x, z
 end
 
+-- Where each hay bale goes: for every row rectangle in `hay`, its
+-- `stacksPerRow` stacks spread along the length, each laid out as
+-- `hay.stack`. Returns a list of { x, y, z, angle } (y is the bale's
+-- middle above the ground; angle in degrees like the row's, the way the
+-- bale's long side points).
+function MapRules.hayBaleSpots(hay: any): { { number } }
+	local spots = {}
+	local high = hay.baleSize[3]
+	for _, row in hay.rows do
+		local turn = math.rad(row.angle)
+		local ax, az = math.cos(turn), math.sin(turn)
+		-- Across the row: the length direction turned a quarter.
+		local cx, cz = -az, ax
+		local gap = row.length / hay.stacksPerRow
+		for stack = 1, hay.stacksPerRow do
+			local along = -row.length / 2 + gap * (stack - 0.5)
+			for _, bale in hay.stack do
+				local a, c = along + bale.along, bale.across
+				table.insert(spots, {
+					row.x + ax * a + cx * c,
+					high * (bale.layer + 0.5),
+					row.z + az * a + cz * c,
+					row.angle - bale.turn,
+				})
+			end
+		end
+	end
+	return spots
+end
+
 function MapRules.inHidingGrass(map: any, x: number, z: number): boolean
 	for _, list in { map.HidingGrass.circles, map.Grassland.grassCircles } do
 		for _, circle in list do
