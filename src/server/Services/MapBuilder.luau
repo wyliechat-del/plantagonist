@@ -33,6 +33,30 @@ local shotParams = RaycastParams.new()
 local biteParams = RaycastParams.new()
 
 local GROUND = Map.groundY
+
+-- Collision groups for the pen and shed walls (they stop plants and
+-- nothing else) and the moon bridge barriers (they stop big plants only).
+local groupsReady = false
+local function ensureCollisionGroups()
+	if groupsReady then
+		return
+	end
+	groupsReady = true
+	local fence = Map.Grassland.penFence
+	local barrier = Map.MoonBridge.barrierGroup
+	PhysicsService:RegisterCollisionGroup(fence.wallGroup)
+	PhysicsService:RegisterCollisionGroup(fence.plantGroup)
+	PhysicsService:RegisterCollisionGroup(fence.bigPlantGroup)
+	PhysicsService:RegisterCollisionGroup(barrier)
+	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, "Default", false)
+	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, fence.plantGroup, true)
+	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, fence.bigPlantGroup, true)
+	PhysicsService:CollisionGroupSetCollidable(barrier, "Default", false)
+	PhysicsService:CollisionGroupSetCollidable(barrier, fence.wallGroup, false)
+	PhysicsService:CollisionGroupSetCollidable(barrier, fence.plantGroup, false)
+	PhysicsService:CollisionGroupSetCollidable(barrier, fence.bigPlantGroup, true)
+end
+
 local BARK = Color3.fromRGB(110, 75, 45)
 local LEAVES = Color3.fromRGB(50, 130, 55)
 
@@ -517,6 +541,7 @@ end
 -- Stone moon bridge: a steep arch of deck pieces with low walls each side.
 local function buildMoonBridge(parent: Instance)
 	local bridge = Map.MoonBridge
+	ensureCollisionGroups()
 	local model = Instance.new("Model")
 	model.Name = "MoonBridge"
 	model.Parent = parent
@@ -543,6 +568,28 @@ local function buildMoonBridge(parent: Instance)
 			Parent = model,
 		})
 		deck:SetAttribute("RaisedMaxLevel", 6)
+		-- Invisible walls out from each side, up to just under the arch,
+		-- that only big plants bump into.
+		local under = math.min(h0, h1) - bridge.thickness - 0.2
+		if under + bridge.barrierDepth > 1 then
+			local reach = bridge.width / 2 + bridge.barrierGap
+			for _, side in { -1, 1 } do
+				local centre = Vector3.new(
+					bridge.x + ax * middle + riverX * side * reach,
+					GROUND + (under - bridge.barrierDepth) / 2,
+					bridge.z + az * middle + riverZ * side * reach
+				)
+				Util.part({
+					Name = "BridgeBarrier",
+					Size = Vector3.new(step + 0.2, under + bridge.barrierDepth, 0.5),
+					CFrame = alongFrame(centre, ax, az, 0),
+					Transparency = 1,
+					CanTouch = false,
+					CollisionGroup = bridge.barrierGroup,
+					Parent = model,
+				})
+			end
+		end
 		for _, side in { -1, 1 } do
 			local offset = Vector3.new(riverX, 0, riverZ) * side * wallOffset
 			Util.part({
@@ -1431,19 +1478,33 @@ local function grassClump(parent: Instance, x: number, z: number, sizeScale: num
 	clump.Parent = parent
 end
 
+-- The height of the terrain grass surface at (x, z), found with a ray
+-- down onto the terrain (the flat ground plus `clumpLift` if it misses).
+local function grassSurfaceY(x: number, z: number): number
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { workspace.Terrain }
+	local hit = workspace:Raycast(Vector3.new(x, GROUND + 50, z), Vector3.new(0, -100, 0), params)
+	return if hit then hit.Position.Y else GROUND + Map.HidingGrass.clumpLift
+end
+
 -- Fills a hiding grass `circle` with grass clumps, with a soft shadow
 -- round its edge.
 local function fillGrassCircle(parent: Instance, circle: any)
 	local grass = Map.HidingGrass
 	local colour = Util.colour(grass.shadowColour)
+	local surface = grassSurfaceY(circle.x, circle.z)
 	for ring = 1, grass.shadowRings do
 		local radius = circle.radius + grass.shadowReach * ring / grass.shadowRings
 		Util.part({
 			Name = "GrassShadow",
 			Shape = Enum.PartType.Cylinder,
 			Size = Vector3.new(0.1, radius * 2, radius * 2),
-			CFrame = CFrame.new(circle.x, GROUND + grass.shadowLift - 0.05, circle.z)
-				* CFrame.Angles(0, 0, math.rad(90)),
+			CFrame = CFrame.new(
+				circle.x,
+				surface + grass.shadowLift + 0.02 * (grass.shadowRings - ring),
+				circle.z
+			) * CFrame.Angles(0, 0, math.rad(90)),
 			Color = colour,
 			Material = Enum.Material.SmoothPlastic,
 			Transparency = grass.shadowTransparency,
@@ -2838,34 +2899,39 @@ local function buildForest()
 	end
 end
 
--- Collision groups for the pen walls: they stop plants and nothing else.
-local groupsReady = false
-local function ensureCollisionGroups()
-	if groupsReady then
-		return
-	end
-	groupsReady = true
+-- The collision group for a plant's parts: big plants (the `BigPlant`
+-- attribute, set by `setPlantSize`) are also stopped by the moon bridge
+-- barriers.
+local function plantGroupOf(model: Model): string
 	local fence = Map.Grassland.penFence
-	PhysicsService:RegisterCollisionGroup(fence.wallGroup)
-	PhysicsService:RegisterCollisionGroup(fence.plantGroup)
-	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, "Default", false)
-	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, fence.plantGroup, true)
+	return if model:GetAttribute("BigPlant") then fence.bigPlantGroup else fence.plantGroup
 end
 
 -- Puts a plant's parts (and any added later) in the plants' collision
 -- group, so the pen walls stop them.
 function MapBuilder.joinPlantGroup(model: Model)
 	ensureCollisionGroups()
-	local group = Map.Grassland.penFence.plantGroup
 	local function join(item: Instance)
 		if item:IsA("BasePart") then
-			item.CollisionGroup = group
+			item.CollisionGroup = plantGroupOf(model)
 		end
 	end
 	for _, item in model:GetDescendants() do
 		join(item)
 	end
 	model.DescendantAdded:Connect(join)
+end
+
+-- Marks a plant big (above Map.MoonBridge.passUnderMaxLevel) or not, and
+-- moves its parts to the matching collision group.
+function MapBuilder.setPlantSize(model: Model, big: boolean)
+	model:SetAttribute("BigPlant", big)
+	local group = plantGroupOf(model)
+	for _, item in model:GetDescendants() do
+		if item:IsA("BasePart") then
+			item.CollisionGroup = group
+		end
+	end
 end
 
 -- A copy of a model kept in ServerStorage, with any scripts taken out
@@ -3317,18 +3383,9 @@ local function buildShed(parent: Instance)
 			true
 		)
 		-- Mud on the grass outside: ovals centred on the wall line, so only
-		-- their outer half shows (the floor covers the rest). Each sits on
-		-- the terrain grass, found with a ray down.
-		local mudParams = RaycastParams.new()
-		mudParams.FilterType = Enum.RaycastFilterType.Include
-		mudParams.FilterDescendantsInstances = { workspace.Terrain }
-		local probe = x + outward * shed.mudOut / 2
-		local hit = workspace:Raycast(
-			Vector3.new(probe, GROUND + 50, cz),
-			Vector3.new(0, -100, 0),
-			mudParams
-		)
-		local mudY = if hit then hit.Position.Y else GROUND + Map.HidingGrass.shadowLift
+		-- their outer half shows (the floor covers the rest), `mudLift`
+		-- above the terrain grass surface.
+		local mudY = grassSurfaceY(x + outward * shed.mudOut / 2, cz) + shed.mudLift
 		local size = 1
 		for ring = 1, shed.mudRings do
 			local mud = Util.part({

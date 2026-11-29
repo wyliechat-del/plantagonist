@@ -187,6 +187,11 @@ local function applyScale(plant: Plant)
 	if math.abs(plant.model:GetScale() - scale) > 0.001 then
 		plant.model:ScaleTo(scale)
 	end
+	-- Too big to pass under the moon bridge: its barriers stop it.
+	local big = plant.level > Map.MoonBridge.passUnderMaxLevel
+	if (plant.model:GetAttribute("BigPlant") == true) ~= big then
+		MapBuilder.setPlantSize(plant.model, big)
+	end
 end
 
 -- Sets a plant's rings, handling level ups and level drops. Returns the

@@ -161,6 +161,14 @@ Map.MoonBridge = table.freeze({
 	parapetHeight = 2.5,
 	parapetThickness = 1,
 	passUnderMaxLevel = 4,
+	-- Bigger plants got stuck under the arch (build 16L): an invisible wall
+	-- `barrierGap` studs out from each side of the bridge, bank to bank,
+	-- from `barrierDepth` below the ground to just under the arch. It is
+	-- in collision group `barrierGroup`, which only touches plants above
+	-- `passUnderMaxLevel` (Map.Grassland.penFence.bigPlantGroup).
+	barrierGap = 2,
+	barrierDepth = 2,
+	barrierGroup = "BridgeWall",
 	-- Studs to spare above a level 4 plant (Plants.heightAtScale1 times
 	-- its scale), checked a little off the middle too.
 	headroom = 0.5,
@@ -490,12 +498,14 @@ Map.HidingGrass = table.freeze({
 	-- partly see-through discs of `shadowColour`, one a little wider than
 	-- the next, from the circle's edge out to `shadowReach` studs past it.
 	-- They overlap, so the shadow is darkest at the grass and fades out.
-	-- Their tops sit `shadowLift` studs above the flat ground.
+	-- They sit `shadowLift` studs above the terrain grass surface, found
+	-- with a ray down (build 16L; at a fixed height they were buried). If
+	-- the ray misses, the surface is taken as `clumpLift` up.
 	shadowRings = 3,
 	shadowReach = 4,
 	shadowColour = table.freeze({ 45, 75, 30 }),
 	shadowTransparency = 0.85,
-	shadowLift = 1.1,
+	shadowLift = 0.1,
 	sizeRange = table.freeze({ 0.9, 1.1 }),
 	bladeColours = table.freeze({
 		table.freeze({ 140, 198, 63 }), -- #8cc63f
@@ -836,6 +846,9 @@ Map.Grassland = table.freeze({
 		-- ground rays (all in the Default group) pass through them.
 		wallGroup = "PenWall",
 		plantGroup = "Plants",
+		-- Plants above Map.MoonBridge.passUnderMaxLevel move to this group
+		-- (pen walls stop them too).
+		bigPlantGroup = "BigPlants",
 	}),
 	-- Hay bale stacks (build 16G), from the yellow rectangles on Wylie's
 	-- map: each of `rows` is a rectangle (middle x, z; length, width;
@@ -944,6 +957,8 @@ Map.Grassland = table.freeze({
 		mudRings = 3,
 		mudShrink = 0.75,
 		mudTransparency = 0.55,
+		-- Studs above the grass surface, so its bumps don't poke through.
+		mudLift = 0.15,
 		-- Terracotta pots on the north side: each { along, out, layer,
 		-- tipped }: studs east of the shed's middle, studs north of the
 		-- wall, how many pots up (a pile), lying on its side or not. A pot
