@@ -627,4 +627,44 @@ return function(t)
 		t.expect(neighbour == "Forest" or neighbour == "Hills", "neighbour")
 		t.expectEqual(MapRules.spawnSource(Map, "Grassland", mix, fixed(0.95)), "River")
 	end)
+
+	t.test("pen fences: four sides, a gate gap facing the middle", function()
+		for _, field in Map.Grassland.cowFields do
+			local runs, gate, alongX = MapRules.penFenceRuns(field, 7)
+			t.expectEqual(#runs, 5, "four sides, one split by the gate")
+			local total = 0
+			for _, run in runs do
+				total += math.sqrt((run[3] - run[1]) ^ 2 + (run[4] - run[2]) ^ 2)
+			end
+			t.expect(math.abs(total - (field.size * 4 - 7)) < 1e-6, "fence all round but the gate")
+			local gateDistance = math.sqrt(gate[1] ^ 2 + gate[2] ^ 2)
+			t.expect(gateDistance < math.sqrt(field.x ^ 2 + field.z ^ 2), "gate on the middle side")
+			t.expect(type(alongX) == "boolean")
+		end
+	end)
+
+	t.test("tossed cows: pens found, wander spots stay out of pens", function()
+		local seed = 1
+		local function random(): number
+			seed = (seed * 9301 + 49297) % 233280
+			return seed / 233280
+		end
+		local field = Map.Grassland.cowFields[1]
+		t.expectEqual(MapRules.cowPenAt(Map, field.x, field.z), field)
+		t.expectEqual(MapRules.cowPenAt(Map, field.x + field.size / 2 + 3, field.z), nil)
+		local x, z = field.x + field.size / 2 + 6, field.z
+		for _ = 1, 50 do
+			local tx, tz = MapRules.cowWanderSpot(Map, x, z, 30, 4, 20, random)
+			t.expect(
+				MapRules.cowPenAt(Map, tx, tz, 4) == nil or (tx == x and tz == z),
+				"out of the pens"
+			)
+			t.expect(
+				not MapRules.inHidingGrass(Map, tx, tz) or (tx == x and tz == z),
+				"out of the grass"
+			)
+			t.expect((tx - x) ^ 2 + (tz - z) ^ 2 <= 30 ^ 2 + 1e-6, "nearby")
+			x, z = tx, tz
+		end
+	end)
 end

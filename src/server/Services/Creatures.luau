@@ -44,6 +44,7 @@ export type Creature = {
 
 type Cow = {
 	part: BasePart,
+	-- The pen it lives in, or nil once it has been tossed out of the pens.
 	field: any,
 	-- Held by a plant until `heldUntil`, then tossed.
 	holder: BasePart?,
@@ -232,6 +233,28 @@ local function newTarget(creature: Creature)
 	creature.targetX, creature.targetZ = tx, tz
 end
 
+-- Where a cow walks next: anywhere in its pen, or, if it was tossed out of
+-- the pens, somewhere nearby outside them.
+local function pickCowTarget(cow: Cow)
+	local field = cow.field
+	if field then
+		local half = field.size / 2 - 4
+		cow.targetX = field.x + (Util.random() * 2 - 1) * half
+		cow.targetZ = field.z + (Util.random() * 2 - 1) * half
+		return
+	end
+	local config = CreaturesConfig.cows
+	cow.targetX, cow.targetZ = MapRules.cowWanderSpot(
+		Map,
+		cow.x,
+		cow.z,
+		config.wanderRadius,
+		config.penMargin,
+		config.wanderTries,
+		Util.random
+	)
+end
+
 local function moveTick(dt: number)
 	local now = os.clock()
 	local threats = {}
@@ -359,10 +382,9 @@ local function moveTick(dt: number)
 			if cow.y <= ground and cow.velocity.Y < 0 then
 				cow.flying = false
 				cow.y = ground
-				-- Walk back into its field from wherever it landed.
-				local half = cow.field.size / 2 - 4
-				cow.targetX = cow.field.x + (Util.random() * 2 - 1) * half
-				cow.targetZ = cow.field.z + (Util.random() * 2 - 1) * half
+				-- Landed in a pen: lives there now. Landed outside: wanders.
+				cow.field = MapRules.cowPenAt(Map, cow.x, cow.z)
+				pickCowTarget(cow)
 			end
 			table.insert(parts, cow.part)
 			table.insert(frames, CFrame.new(cow.x, cow.y, cow.z) * CFrame.Angles(0, 0, now * 8))
@@ -377,9 +399,7 @@ local function moveTick(dt: number)
 			CreaturesConfig.cows.speed * dt
 		)
 		if arrived then
-			local half = cow.field.size / 2 - 4
-			cow.targetX = cow.field.x + (Util.random() * 2 - 1) * half
-			cow.targetZ = cow.field.z + (Util.random() * 2 - 1) * half
+			pickCowTarget(cow)
 		end
 		if now >= cow.nextPoo then
 			cow.nextPoo = now + CreaturesConfig.cows.pooEverySeconds * (0.5 + Util.random())

@@ -399,6 +399,7 @@ function Plants.register(model: Model, player: Player?, name: string): Plant?
 		return nil
 	end
 	PlantModel.dress(model)
+	MapBuilder.joinPlantGroup(model)
 	local first = Levels.list[1]
 	local plant: Plant = {
 		id = nextId,

@@ -70,6 +70,12 @@ Creatures.cows = table.freeze({
 	tossGravity = 120,
 	-- Half the cow's height, so it stands on the ground.
 	standHeight = 1.75,
+	-- A cow tossed out of its pen stays out and wanders the Grassland:
+	-- each walk ends within `wanderRadius` studs, keeping `penMargin` off
+	-- the pens; `wanderTries` random spots are tried (build 16F).
+	wanderRadius = 30,
+	penMargin = 4,
+	wanderTries = 20,
 })
 
 return table.freeze(Creatures)

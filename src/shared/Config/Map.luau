@@ -790,6 +790,46 @@ Map.Grassland = table.freeze({
 	groundPenMargin = -1,
 	-- Cow pens have a dirt floor.
 	penDirtColour = table.freeze({ 115, 85, 55 }),
+	-- The pen fence (build 16F) is rebuilt from pieces of Wylie's Creator
+	-- Store fence (ServerStorage `modelName`; its parts each have their own
+	-- mesh, so it can't just be stretched): `pieces` names the part copied
+	-- for each kind. Along each side, sections about `sectionLength` long
+	-- (the model's rail length) run post to post, each with two rails at
+	-- `railHeights` and `picketsPerSection` pickets; heights are the
+	-- model's studs above its foot (`picketCentre`, `capCentre`). Heights
+	-- are scaled by `heightScale` (the model stands 10 tall, too high to
+	-- jump) and thicknesses by `thicknessScale`. An invisible wall
+	-- `wallHeight` tall stops plants walking through; their jump clears it.
+	-- (Plants jump `Plants.jumpHeight`, 7.2 studs.)
+	-- One shut gate (ServerStorage `gateModelName`, scaled by `gateScale`,
+	-- scripts removed) sits in the middle of the side facing the map's
+	-- middle. Without the models, plain posts every `plainPostStep` stand in.
+	penFence = table.freeze({
+		modelName = "plot_fence",
+		gateModelName = "Fence_Gate",
+		pieces = table.freeze({
+			post = "Back Fence Post",
+			cap = "Back Fence Post - Cap",
+			rail = "Back Horizontal Rail",
+			picket = "Back Wooden Picket",
+		}),
+		sectionLength = 14.283,
+		railHeights = table.freeze({ 2.32, 6.6 }),
+		picketCentre = 4.21,
+		capCentre = 10.12,
+		picketsPerSection = 4,
+		heightScale = 0.5,
+		thicknessScale = 0.7,
+		wallHeight = 5.5,
+		wallThickness = 1,
+		gateScale = 0.75,
+		plainPostStep = 8,
+		-- The invisible walls are in collision group `wallGroup`, which only
+		-- touches plants (group `plantGroup`), so clicks, attack checks and
+		-- ground rays (all in the Default group) pass through them.
+		wallGroup = "PenWall",
+		plantGroup = "Plants",
+	}),
 	cowFields = table.freeze({
 		table.freeze({ x = 96, z = 180, size = 90 }),
 		table.freeze({ x = 280, z = 90, size = 60 }),

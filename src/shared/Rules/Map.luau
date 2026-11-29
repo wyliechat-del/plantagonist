@@ -655,6 +655,108 @@ function MapRules.grasslandGrassGround(map: any, x: number, z: number): boolean
 	return true
 end
 
+-- Which side of cow pen `field` ({ x, z, size }) faces the middle of the
+-- map: "x" or "z" (the axis the side is across) and -1 or 1 (which end).
+function MapRules.penGateSide(field: any): (string, number)
+	if math.abs(field.x) >= math.abs(field.z) then
+		return "x", if field.x > 0 then -1 else 1
+	end
+	return "z", if field.z > 0 then -1 else 1
+end
+
+-- The straight fence runs round cow pen `field`, leaving a `gateWidth` gap
+-- in the middle of the side facing the map's middle. Each run is
+-- { x0, z0, x1, z1 }. Also returns the gate's middle { x, z } and whether
+-- the gate runs along the x axis.
+function MapRules.penFenceRuns(field: any, gateWidth: number): ({ { number } }, { number }, boolean)
+	local half = field.size / 2
+	local x0, x1, z0, z1 = field.x - half, field.x + half, field.z - half, field.z + half
+	local axis, sign = MapRules.penGateSide(field)
+	local runs = {}
+	local gate, alongX
+	-- Sides at z = z0 and z = z1 run along x; sides at x = x0 and x1 along z.
+	for _, side in { { "z", z0, -1 }, { "z", z1, 1 }, { "x", x0, -1 }, { "x", x1, 1 } } do
+		local across, at, end_ = side[1], side[2], side[3]
+		local gap = across == axis and end_ == sign
+		if across == "z" then
+			if gap then
+				local g0, g1 = field.x - gateWidth / 2, field.x + gateWidth / 2
+				table.insert(runs, { x0, at, g0, at })
+				table.insert(runs, { g1, at, x1, at })
+				gate, alongX = { field.x, at }, true
+			else
+				table.insert(runs, { x0, at, x1, at })
+			end
+		else
+			if gap then
+				local g0, g1 = field.z - gateWidth / 2, field.z + gateWidth / 2
+				table.insert(runs, { at, z0, at, g0 })
+				table.insert(runs, { at, g1, at, z1 })
+				gate, alongX = { at, field.z }, false
+			else
+				table.insert(runs, { at, z0, at, z1 })
+			end
+		end
+	end
+	return runs, gate, alongX
+end
+
+-- The cow pen (from `map.Grassland.cowFields`) that (x, z) is in, grown by
+-- `margin` studs, or nil.
+function MapRules.cowPenAt(map: any, x: number, z: number, margin: number?): any
+	local grow = margin or 0
+	for _, field in map.Grassland.cowFields do
+		local half = field.size / 2 + grow
+		if math.abs(x - field.x) <= half and math.abs(z - field.z) <= half then
+			return field
+		end
+	end
+	return nil
+end
+
+-- A spot for a cow outside the pens to wander to: within `radius` of
+-- (x, z), in the Grassland, out of the safe field, the grass circles and
+-- the pens (`penMargin` round them), and not across a pen on the way.
+-- Tries `tries` random spots (`random` gives 0 to 1); stays put if none fit.
+function MapRules.cowWanderSpot(
+	map: any,
+	x: number,
+	z: number,
+	radius: number,
+	penMargin: number,
+	tries: number,
+	random: () -> number
+): (number, number)
+	local limit = map.halfSize - map.edgeMargin
+	for _ = 1, tries do
+		local angle = random() * math.pi * 2
+		local distance = radius * math.sqrt(random())
+		local tx, tz = x + math.cos(angle) * distance, z + math.sin(angle) * distance
+		local ok = tx > map.edgeMargin
+			and tz > map.edgeMargin
+			and tx < limit
+			and tz < limit
+			and not MapRules.inField(map, tx, tz)
+			and not MapRules.inHidingGrass(map, tx, tz)
+		if ok then
+			local steps = math.max(1, math.ceil(distance / 2))
+			for step = 1, steps do
+				local share = step / steps
+				if
+					MapRules.cowPenAt(map, x + (tx - x) * share, z + (tz - z) * share, penMargin)
+				then
+					ok = false
+					break
+				end
+			end
+		end
+		if ok then
+			return tx, tz
+		end
+	end
+	return x, z
+end
+
 function MapRules.inHidingGrass(map: any, x: number, z: number): boolean
 	for _, list in { map.HidingGrass.circles, map.Grassland.grassCircles } do
 		for _, circle in list do

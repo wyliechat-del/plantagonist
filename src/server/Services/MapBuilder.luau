@@ -12,6 +12,7 @@
 ]]
 
 local AssetService = game:GetService("AssetService")
+local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -2831,6 +2832,202 @@ local function buildForest()
 	end
 end
 
+-- Collision groups for the pen walls: they stop plants and nothing else.
+local groupsReady = false
+local function ensureCollisionGroups()
+	if groupsReady then
+		return
+	end
+	groupsReady = true
+	local fence = Map.Grassland.penFence
+	PhysicsService:RegisterCollisionGroup(fence.wallGroup)
+	PhysicsService:RegisterCollisionGroup(fence.plantGroup)
+	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, "Default", false)
+	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, fence.plantGroup, true)
+end
+
+-- Puts a plant's parts (and any added later) in the plants' collision
+-- group, so the pen walls stop them.
+function MapBuilder.joinPlantGroup(model: Model)
+	ensureCollisionGroups()
+	local group = Map.Grassland.penFence.plantGroup
+	local function join(item: Instance)
+		if item:IsA("BasePart") then
+			item.CollisionGroup = group
+		end
+	end
+	for _, item in model:GetDescendants() do
+		join(item)
+	end
+	model.DescendantAdded:Connect(join)
+end
+
+-- A copy of a model kept in ServerStorage, with any scripts taken out
+-- (Creator Store models can carry them), or nil with a warning.
+local function storedModel(name: string): Model?
+	local source = ServerStorage:FindFirstChild(name)
+	if source == nil or not source:IsA("Model") then
+		warn(`[MapBuilder] ServerStorage has no model named {name}; using plain stand-ins.`)
+		return nil
+	end
+	local model = source:Clone()
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		end
+	end
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+		end
+	end
+	return model
+end
+
+-- The parts copied to build a pen fence, by kind (post, cap, rail,
+-- picket), from the fence model. nil if the model or a piece is missing.
+local fencePieces: { [string]: BasePart }? = nil
+local fencePiecesTried = false
+local function penFencePieces(): { [string]: BasePart }?
+	if fencePiecesTried then
+		return fencePieces
+	end
+	fencePiecesTried = true
+	local fence = Map.Grassland.penFence
+	local model = storedModel(fence.modelName)
+	if model == nil then
+		return nil
+	end
+	local pieces = {}
+	for kind, name in fence.pieces do
+		local part = model:FindFirstChild(name, true)
+		if part == nil or not part:IsA("BasePart") then
+			warn(`[MapBuilder] The fence model has no part named {name}; using plain posts.`)
+			return nil
+		end
+		pieces[kind] = part
+	end
+	fencePieces = pieces
+	return pieces
+end
+
+-- One straight run of pen fence from (x0, z0) to (x1, z1): posts with caps
+-- at each end of each section, two rails and pickets between, and an
+-- invisible wall the plants can't walk through.
+local function penFenceRun(parent: Instance, run: { number }, pieces: { [string]: BasePart }?)
+	local fence = Map.Grassland.penFence
+	local x0, z0, x1, z1 = run[1], run[2], run[3], run[4]
+	local length = math.sqrt((x1 - x0) ^ 2 + (z1 - z0) ^ 2)
+	if length < 0.01 then
+		return
+	end
+	-- Facing along the run: the pieces' long side is their x.
+	local turn = CFrame.lookAt(Vector3.zero, Vector3.new(x1 - x0, 0, z1 - z0))
+		* CFrame.Angles(0, math.rad(90), 0)
+	local function at(share: number, height: number): CFrame
+		return CFrame.new(x0 + (x1 - x0) * share, GROUND + height, z0 + (z1 - z0) * share)
+			* turn.Rotation
+	end
+	Util.part({
+		Name = "PenWall",
+		Size = Vector3.new(length, fence.wallHeight, fence.wallThickness),
+		CFrame = at(0.5, fence.wallHeight / 2),
+		Transparency = 1,
+		CanCollide = true,
+		CanTouch = false,
+		CollisionGroup = fence.wallGroup,
+		Parent = parent,
+	})
+	local up, thick = fence.heightScale, fence.thicknessScale
+	if pieces == nil then
+		local count = math.max(1, math.round(length / fence.plainPostStep))
+		for i = 0, count do
+			Util.part({
+				Name = "FencePost",
+				Size = Vector3.new(0.6, 3, 0.6),
+				CFrame = at(i / count, 1.5),
+				Color = Color3.fromRGB(200, 180, 140),
+				Material = Enum.Material.Wood,
+				CanCollide = false,
+				Parent = parent,
+			})
+		end
+		return
+	end
+	local function piece(kind: string, share: number, height: number, long: number?)
+		local source = pieces[kind]
+		local copy = source:Clone()
+		local size = source.Size
+		copy.Size = Vector3.new(long or size.X * thick, size.Y * up, size.Z * thick)
+		copy.CFrame = at(share, height * up)
+		copy.Parent = parent
+	end
+	local sections = math.max(1, math.round(length / fence.sectionLength))
+	local section = length / sections
+	for i = 0, sections do
+		local share = i / sections
+		piece("post", share, pieces.post.Size.Y / 2)
+		piece("cap", share, fence.capCentre)
+	end
+	for i = 0, sections - 1 do
+		local middle = (i + 0.5) / sections
+		for _, height in fence.railHeights do
+			piece("rail", middle, height, section)
+		end
+		for k = 1, fence.picketsPerSection do
+			local share = (i + (k - 0.5) / fence.picketsPerSection) / sections
+			piece("picket", share, fence.picketCentre)
+		end
+	end
+end
+
+-- The fence round a cow pen, with a shut gate in the side facing the map's
+-- middle. The gate fills its gap and has its own invisible wall.
+local function buildPenFence(parent: Instance, field: any)
+	ensureCollisionGroups()
+	local fence = Map.Grassland.penFence
+	local model = Instance.new("Model")
+	model.Name = "PenFence"
+	model.Parent = parent
+	local pieces = penFencePieces()
+	local gate = if pieces then storedModel(fence.gateModelName) else nil
+	local gateWidth = 0
+	if gate then
+		gate:ScaleTo(gate:GetScale() * fence.gateScale)
+		local _, size = gate:GetBoundingBox()
+		gateWidth = math.max(size.X, size.Z)
+	end
+	local runs, middle, alongX = MapRules.penFenceRuns(field, gateWidth)
+	for _, run in runs do
+		penFenceRun(model, run, pieces)
+	end
+	if gate then
+		local box, size = gate:GetBoundingBox()
+		-- Turn the gate so its long side runs along the fence.
+		local longAlongX = size.X >= size.Z
+		local spin = if longAlongX == alongX then 0 else math.rad(90)
+		local target = CFrame.new(middle[1], GROUND + size.Y / 2, middle[2])
+			* CFrame.Angles(0, spin, 0)
+		gate:PivotTo(target * box:ToObjectSpace(gate:GetPivot()))
+		gate.Name = "PenGate"
+		gate.Parent = model
+		Util.part({
+			Name = "PenWall",
+			Size = Vector3.new(gateWidth, fence.wallHeight, fence.wallThickness),
+			CFrame = CFrame.new(middle[1], GROUND + fence.wallHeight / 2, middle[2])
+				* CFrame.Angles(0, if alongX then 0 else math.rad(90), 0),
+			Transparency = 1,
+			CanCollide = true,
+			CanTouch = false,
+			CollisionGroup = fence.wallGroup,
+			Parent = model,
+		})
+	end
+end
+
 local function buildGrassland()
 	local grass = Instance.new("Folder")
 	grass.Name = "Grassland"
@@ -2846,7 +3043,6 @@ local function buildGrassland()
 		fillGrassCircle(clumps, circle)
 	end
 	for _, field in Map.Grassland.cowFields do
-		local half = field.size / 2
 		Util.part({
 			Name = "PenDirt",
 			Size = Vector3.new(field.size, 0.2, field.size),
@@ -2855,28 +3051,7 @@ local function buildGrassland()
 			Material = Enum.Material.Ground,
 			Parent = grass,
 		})
-		local step = 8
-		local offset = -half
-		while offset <= half do
-			for _, post in
-				{
-					Vector3.new(field.x + offset, 0, field.z - half),
-					Vector3.new(field.x + offset, 0, field.z + half),
-					Vector3.new(field.x - half, 0, field.z + offset),
-					Vector3.new(field.x + half, 0, field.z + offset),
-				}
-			do
-				Util.part({
-					Name = "FencePost",
-					Size = Vector3.new(0.6, 3, 0.6),
-					Position = Vector3.new(post.X, GROUND + 1.5, post.Z),
-					Color = Color3.fromRGB(200, 180, 140),
-					Material = Enum.Material.Wood,
-					Parent = grass,
-				})
-			end
-			offset += step
-		end
+		buildPenFence(grass, field)
 	end
 end
 
