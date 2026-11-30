@@ -12,6 +12,7 @@
 ]]
 
 local AssetService = game:GetService("AssetService")
+local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -604,38 +605,54 @@ local function buildMoonBridge(parent: Instance)
 	end
 end
 
--- Rope bridge: planks on a gentle sag between four posts, rope rails and
--- hangers. Planks and ropes carry `Sway` so the client can rock them.
-local function buildRopeBridge(parent: Instance)
+-- A rope bridge: planks on a gentle sag between four posts, rope rails and
+-- hangers. Planks and ropes carry `Sway`, and the model the bridge's
+-- `swayTag`, so the client can rock them. `centre` is the middle of the
+-- span at height 0, `along` a flat unit vector along it, `length` the plank
+-- span, `endHeight` the deck height (world Y) at the ends. `posts` (four
+-- flat points) default to the span's corners and stand from `postBase`
+-- (world Y); `ramps` adds ramps down to the ground at each end.
+local function ropeBridgeModel(options: {
+	parent: Instance,
+	centre: Vector3,
+	along: Vector3,
+	length: number,
+	endHeight: number,
+	sag: number,
+	ramps: boolean,
+	posts: { Vector3 }?,
+	postBase: number,
+}): Model
 	local bridge = Map.RopeBridge
 	local model = Instance.new("Model")
 	model.Name = "RopeBridge"
-	model.Parent = parent
-	local riverX, riverZ, ax, az = riverAxes(bridge.x, bridge.z)
-	local across = Vector3.new(riverX, 0, riverZ)
-	local along = Vector3.new(ax, 0, az)
-	local centre = Vector3.new(bridge.x, GROUND, bridge.z)
+	local along, length = options.along, options.length
+	local across = Vector3.new(-along.Z, 0, along.X)
 	local function at(offset: number, height: number): Vector3
-		return centre + along * offset + Vector3.yAxis * height
+		return options.centre + along * offset + Vector3.yAxis * height
+	end
+	local function deckHeight(offset: number): number
+		return MapRules.sagHeight(options.endHeight, options.sag, length, offset)
 	end
 	-- The deck swings like a cradle from a line high above it.
-	local pivotHeight = bridge.endHeight + bridge.swayPivotHeight
+	local pivotHeight = options.endHeight + bridge.swayPivotHeight
 	local pivot = CFrame.lookAt(at(0, pivotHeight), at(0, pivotHeight) + along)
 	model:SetAttribute("SwayPivot", pivot)
 	model:SetAttribute("SwayDegrees", MapRules.ropeBridgeSwayDegrees(Map))
 	model:SetAttribute("SwaySeconds", bridge.swaySeconds)
+	model:SetAttribute("SwayLength", length)
 
 	local plankColour = Util.colour(bridge.plankColour)
 	local pitchStep = bridge.plankLength + bridge.plankGap
-	local count = math.floor(bridge.length / pitchStep)
+	local count = math.floor(length / pitchStep)
 	local first = -(count - 1) * pitchStep / 2
 	for i = 0, count - 1 do
 		local offset = first + i * pitchStep
-		local top = MapRules.ropeBridgeHeight(Map, offset)
+		local top = deckHeight(offset)
 		local plank = Util.part({
 			Name = "Plank",
 			Size = Vector3.new(bridge.plankLength, bridge.plankThickness, bridge.width),
-			CFrame = alongFrame(at(offset, top - bridge.plankThickness / 2), ax, az, 0),
+			CFrame = alongFrame(at(offset, top - bridge.plankThickness / 2), along.X, along.Z, 0),
 			Color = plankColour,
 			Material = Enum.Material.WoodPlanks,
 			Parent = model,
@@ -644,49 +661,60 @@ local function buildRopeBridge(parent: Instance)
 		plank:SetAttribute("Sway", true)
 		plank:SetAttribute("SwayBase", plank.CFrame)
 	end
-	-- Ramps up from each bank.
-	for _, direction in { -1, 1 } do
-		local ramp = Instance.new("WedgePart")
-		ramp.Name = "Ramp"
-		ramp.Anchored = true
-		ramp.Size = Vector3.new(bridge.width, bridge.endHeight, bridge.rampLength)
-		local foot =
-			at(direction * (bridge.length / 2 + bridge.rampLength / 2), bridge.endHeight / 2)
-		-- A wedge is high at its back (+Z) and low at its front (-Z), so the
-		-- front points away from the bridge.
-		ramp.CFrame = CFrame.lookAt(foot, foot + along * direction)
-		ramp.Color = plankColour
-		ramp.Material = Enum.Material.WoodPlanks
-		ramp:SetAttribute("RaisedMaxLevel", 6)
-		ramp.Parent = model
-	end
-	-- Posts at the four corners.
-	local postColour = Util.colour(bridge.postColour)
-	local postOffset = bridge.width / 2 + bridge.postDiameter / 2
-	for _, direction in { -1, 1 } do
-		for _, side in { -1, 1 } do
-			local base = at(direction * bridge.length / 2, bridge.postHeight / 2)
-				+ across * side * postOffset
-			Util.part({
-				Name = "Post",
-				Shape = Enum.PartType.Cylinder,
-				Size = Vector3.new(bridge.postHeight, bridge.postDiameter, bridge.postDiameter),
-				CFrame = CFrame.new(base) * CFrame.Angles(0, 0, math.rad(90)),
-				Color = postColour,
-				Material = Enum.Material.Wood,
-				Parent = model,
-			})
+	if options.ramps then
+		-- Ramps up from each bank.
+		for _, direction in { -1, 1 } do
+			local ramp = Instance.new("WedgePart")
+			ramp.Name = "Ramp"
+			ramp.Anchored = true
+			ramp.Size = Vector3.new(bridge.width, options.endHeight - GROUND, bridge.rampLength)
+			local foot = at(
+				direction * (length / 2 + bridge.rampLength / 2),
+				(options.endHeight + GROUND) / 2
+			)
+			-- A wedge is high at its back (+Z) and low at its front (-Z), so
+			-- the front points away from the bridge.
+			ramp.CFrame = CFrame.lookAt(foot, foot + along * direction)
+			ramp.Color = plankColour
+			ramp.Material = Enum.Material.WoodPlanks
+			ramp:SetAttribute("RaisedMaxLevel", 6)
+			ramp.Parent = model
 		end
+	end
+	-- Posts (default: at the four corners).
+	local posts = options.posts
+	if posts == nil then
+		local postOffset = bridge.width / 2 + bridge.postDiameter / 2
+		local corners = {}
+		for _, direction in { -1, 1 } do
+			for _, side in { -1, 1 } do
+				table.insert(corners, at(direction * length / 2, 0) + across * side * postOffset)
+			end
+		end
+		posts = corners
+	end
+	local postColour = Util.colour(bridge.postColour)
+	for _, point in posts :: { Vector3 } do
+		Util.part({
+			Name = "Post",
+			Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(bridge.postHeight, bridge.postDiameter, bridge.postDiameter),
+			CFrame = CFrame.new(point.X, options.postBase + bridge.postHeight / 2, point.Z)
+				* CFrame.Angles(0, 0, math.rad(90)),
+			Color = postColour,
+			Material = Enum.Material.Wood,
+			Parent = model,
+		})
 	end
 	-- Rope rails along each side, following the sag, with hangers down to
 	-- the planks.
 	local ropeColour = Util.colour(bridge.ropeColour)
 	local function rope(a: Vector3, b: Vector3, name: string)
-		local length = (b - a).Magnitude
+		local ropeLength = (b - a).Magnitude
 		local part = Util.part({
 			Name = name,
 			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(length, bridge.ropeThickness, bridge.ropeThickness),
+			Size = Vector3.new(ropeLength, bridge.ropeThickness, bridge.ropeThickness),
 			CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.rad(90), 0),
 			Color = ropeColour,
 			Material = Enum.Material.Fabric,
@@ -697,13 +725,13 @@ local function buildRopeBridge(parent: Instance)
 		part:SetAttribute("Sway", true)
 		part:SetAttribute("SwayBase", part.CFrame)
 	end
-	local pieces = 10
+	local pieces = math.max(1, math.round(length / bridge.ropePieceLength))
 	for _, side in { -1, 1 } do
 		local sideOffset = across * side * (bridge.width / 2)
 		local previous: Vector3? = nil
 		for i = 0, pieces do
-			local offset = -bridge.length / 2 + i * bridge.length / pieces
-			local deck = at(offset, MapRules.ropeBridgeHeight(Map, offset)) + sideOffset
+			local offset = -length / 2 + i * length / pieces
+			local deck = at(offset, deckHeight(offset)) + sideOffset
 			local rail = deck + Vector3.yAxis * bridge.ropeHeight
 			if previous then
 				rope(previous, rail, "Rail")
@@ -714,6 +742,25 @@ local function buildRopeBridge(parent: Instance)
 			previous = rail
 		end
 	end
+	CollectionService:AddTag(model, bridge.swayTag)
+	model.Parent = options.parent
+	return model
+end
+
+-- The swamp's rope bridge, from the marsh to the Hills, across the river.
+local function buildRopeBridge(parent: Instance)
+	local bridge = Map.RopeBridge
+	local _, _, ax, az = riverAxes(bridge.x, bridge.z)
+	ropeBridgeModel({
+		parent = parent,
+		centre = Vector3.new(bridge.x, 0, bridge.z),
+		along = Vector3.new(ax, 0, az),
+		length = bridge.length,
+		endHeight = GROUND + bridge.endHeight,
+		sag = bridge.sag,
+		ramps = true,
+		postBase = GROUND,
+	})
 end
 
 -- Rock ford: rows of flat rocks across the river, touching so plants walk
@@ -2855,34 +2902,234 @@ local function buildHills()
 	)
 end
 
+-- A flat octagon deck of wooden planks, `size` across, top at `top`, a flat
+-- side facing along `out`: a middle strip, a piece each end of it, and four
+-- corner wedges (no pieces overlap, so the plank texture doesn't flicker).
+local function octagonDeck(
+	parent: Instance,
+	centre: Vector3,
+	out: Vector3,
+	size: number,
+	thickness: number,
+	top: number,
+	colour: Color3
+)
+	local face = size * math.tan(math.rad(22.5))
+	local corner = (size - face) / 2
+	local frame = CFrame.lookAt(
+		Vector3.new(centre.X, top - thickness / 2, centre.Z),
+		Vector3.new(centre.X, top - thickness / 2, centre.Z) + out
+	)
+	local function piece(offsetX: number, offsetZ: number, sizeX: number, sizeZ: number)
+		Util.part({
+			Name = "Deck",
+			Size = Vector3.new(sizeX, thickness, sizeZ),
+			CFrame = frame * CFrame.new(offsetX, 0, offsetZ),
+			Color = colour,
+			Material = Enum.Material.WoodPlanks,
+			Parent = parent,
+		})
+	end
+	piece(0, 0, size, face)
+	local endOffset = face / 2 + corner / 2
+	piece(0, endOffset, face, corner)
+	piece(0, -endOffset, face, corner)
+	-- Corner wedges lie flat: the wedge's X axis points up, its right angle
+	-- sits at the inner corner of each quarter.
+	for _, signX in { -1, 1 } do
+		for _, signZ in { -1, 1 } do
+			local yAxis, zAxis
+			if signX == signZ then
+				yAxis, zAxis = Vector3.new(signX, 0, 0), Vector3.new(0, 0, -signZ)
+			else
+				yAxis, zAxis = Vector3.new(0, 0, signZ), Vector3.new(-signX, 0, 0)
+			end
+			local wedge = Instance.new("WedgePart")
+			wedge.Name = "Deck"
+			wedge.Anchored = true
+			wedge.Size = Vector3.new(thickness, corner, corner)
+			local corner_ = CFrame.fromMatrix(
+				Vector3.new(signX * endOffset, 0, signZ * endOffset),
+				Vector3.yAxis,
+				yAxis,
+				zAxis
+			)
+			wedge.CFrame = frame * corner_
+			wedge.Color = colour
+			wedge.Material = Enum.Material.WoodPlanks
+			wedge.TopSurface = Enum.SurfaceType.Smooth
+			wedge.BottomSurface = Enum.SurfaceType.Smooth
+			wedge.Parent = parent
+		end
+	end
+end
+
+-- A cylinder from a to b.
+local function beam(
+	parent: Instance,
+	name: string,
+	a: Vector3,
+	b: Vector3,
+	diameter: number,
+	colour: Color3,
+	material: Enum.Material
+)
+	return Util.part({
+		Name = name,
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new((b - a).Magnitude, diameter, diameter),
+		CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.rad(90), 0),
+		Color = colour,
+		Material = material,
+		Parent = parent,
+	})
+end
+
+-- A leaf ball for looks: plants and shots pass through it.
+local function leafBall(parent: Instance, name: string, position: Vector3, size: number)
+	Util.part({
+		Name = name,
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(size, size, size),
+		Position = position,
+		Color = LEAVES,
+		Material = Enum.Material.Grass,
+		CanCollide = false,
+		CanQuery = false,
+		Parent = parent,
+	})
+end
+
+-- The forest's three big trees: trunk and crown, a branch and a deck for
+-- each level with leaves under it, and a rock to climb up to the low deck.
+local function buildBigTrees(parent: Instance, layout: any)
+	local forest = Map.Forest
+	local deckColour = Util.colour(forest.deckColour)
+	for index, bigTree in layout.trees do
+		local model = Instance.new("Model")
+		model.Name = "BigTree" .. index
+		local out = Vector3.new(bigTree.out[1], 0, bigTree.out[2])
+		local trunkX, trunkZ = bigTree.trunk[1], bigTree.trunk[2]
+		beam(
+			model,
+			"Trunk",
+			Vector3.new(trunkX, GROUND, trunkZ),
+			Vector3.new(trunkX, GROUND + forest.trunkTop, trunkZ),
+			forest.trunkDiameter,
+			BARK,
+			Enum.Material.Wood
+		)
+		leafBall(
+			model,
+			"Crown",
+			Vector3.new(trunkX, GROUND + forest.trunkTop, trunkZ),
+			forest.crownSize
+		)
+		for level, deck in bigTree.decks do
+			local centre = Vector3.new(deck.x, 0, deck.z)
+			octagonDeck(
+				model,
+				centre,
+				out,
+				forest.deckSize,
+				forest.deckThickness,
+				deck.top,
+				deckColour
+			)
+			local underside = deck.top - forest.deckThickness
+			beam(
+				model,
+				"Branch",
+				Vector3.new(trunkX, GROUND + forest.branchStarts[level], trunkZ),
+				Vector3.new(deck.x, underside - forest.branchDiameter / 2, deck.z),
+				forest.branchDiameter,
+				BARK,
+				Enum.Material.Wood
+			)
+			for _ = 1, forest.underLeaves do
+				local size = Util.between(forest.underLeafMinSize, forest.underLeafMaxSize)
+				local angle = Util.random() * math.pi * 2
+				local reach = Util.random() * forest.underLeafReach
+				leafBall(
+					model,
+					"UnderLeaves",
+					Vector3.new(
+						deck.x + math.cos(angle) * reach,
+						underside - size * forest.underLeafDrop,
+						deck.z + math.sin(angle) * reach
+					),
+					size
+				)
+			end
+		end
+		local rockY = GROUND + forest.rockHeight / 2
+		Util.part({
+			Name = "Rock",
+			Size = Vector3.new(forest.rockWidth, forest.rockHeight, forest.rockWidth),
+			CFrame = CFrame.lookAt(
+				Vector3.new(bigTree.rock[1], rockY, bigTree.rock[2]),
+				Vector3.new(bigTree.rock[1], rockY, bigTree.rock[2]) + out
+			) * CFrame.Angles(
+				0,
+				math.rad(Util.roll(-forest.rockTurnDegrees, forest.rockTurnDegrees)),
+				0
+			),
+			Color = variedColour(Map.Hills.riseColours[2], Map.Hills.slabColourVariation),
+			Material = Enum.Material.Slate,
+			Parent = model,
+		})
+		model.Parent = parent
+	end
+	local forestCfg = Map.Forest
+	for _, bridge in layout.bridges do
+		local from = Vector3.new(bridge.from[1], 0, bridge.from[2])
+		local to = Vector3.new(bridge.to[1], 0, bridge.to[2])
+		local posts = {}
+		for _, point in bridge.posts do
+			table.insert(posts, Vector3.new(point[1], 0, point[2]))
+		end
+		ropeBridgeModel({
+			parent = parent,
+			centre = (from + to) / 2,
+			along = (to - from).Unit,
+			length = (to - from).Magnitude,
+			endHeight = bridge.top,
+			sag = forestCfg.bridgeSag,
+			ramps = false,
+			posts = posts,
+			postBase = bridge.top + forestCfg.bridgeSink,
+		})
+	end
+end
+
 local function buildForest()
 	local forest = Instance.new("Folder")
 	forest.Name = "Forest"
 	forest.Parent = folder
+	local layout = MapRules.forestLayout(Map)
+	buildBigTrees(forest, layout)
 	local logs = Map.Forest.logs
 	local placed = 0
 	local tries = 0
-	while placed < Map.Forest.trees and tries < Map.Forest.trees * 10 do
+	while placed < Map.Forest.trees and tries < Map.Forest.trees * 20 do
 		tries += 1
 		local x, z = MapRules.randomPointIn(Map, "Forest", Util.random)
-		local clear = true
-		for _, log in logs do
-			if math.abs(x - log.x) < log.length / 2 + 8 and math.abs(z - log.z) < 12 then
-				clear = false
-			end
-		end
-		if clear then
-			tree(forest, x, z, 14 + Util.random() * 10, 10 + Util.random() * 6)
+		local crown = 10 + Util.random() * 6
+		if MapRules.forestTreeClear(Map, layout, x, z, crown) then
+			tree(forest, x, z, 14 + Util.random() * 10, crown)
 			placed += 1
 		end
 	end
 	local clearance = Map.Forest.logClearance
 	for _, log in logs do
+		-- Built along X, then turned a quarter for logs that run along Z.
+		local frame = CFrame.new(log.x, GROUND, log.z)
+			* (if log.alongZ then CFrame.Angles(0, math.rad(90), 0) else CFrame.identity)
 		for _, side in { -1, 1 } do
 			Util.part({
 				Name = "LogSide",
 				Size = Vector3.new(log.length, clearance, 1.5),
-				Position = Vector3.new(log.x, GROUND + clearance / 2, log.z + side * 3.75),
+				CFrame = frame * CFrame.new(0, clearance / 2, side * 3.75),
 				Color = BARK,
 				Material = Enum.Material.Wood,
 				Parent = forest,
@@ -2891,7 +3138,7 @@ local function buildForest()
 		Util.part({
 			Name = "LogTop",
 			Size = Vector3.new(log.length, 2, 9),
-			Position = Vector3.new(log.x, GROUND + clearance + 1, log.z),
+			CFrame = frame * CFrame.new(0, clearance + 1, 0),
 			Color = BARK,
 			Material = Enum.Material.Wood,
 			Parent = forest,

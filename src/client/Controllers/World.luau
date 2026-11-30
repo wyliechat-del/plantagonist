@@ -10,6 +10,7 @@
 	  for everyone else; their name tag stays. Your own looks see-through.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -69,70 +70,75 @@ end
 
 -- Rope bridge sway -------------------------------------------------------
 
-local swayParts: { { part: BasePart, base: CFrame, share: number } } = {}
-local swayPivot: CFrame? = nil
-local swayDegrees, swaySeconds = 0, 1
+type SwayBridge = {
+	pivot: CFrame,
+	degrees: number,
+	seconds: number,
+	parts: { { part: BasePart, base: CFrame, share: number } },
+}
+local swayBridges: { SwayBridge } = {}
 
--- Finds the rope bridge's swinging parts. Run again every second: with
--- streaming, or while the map is still arriving, the parts turn up a few at
--- a time. Each part's resting place comes from its `SwayBase` attribute,
--- so finding it again mid swing is safe.
-local function findRopeBridge()
-	local map = workspace:FindFirstChild("Map")
-	local river = map and map:FindFirstChild("River")
-	local bridge = river and river:FindFirstChild("RopeBridge")
-	if bridge == nil then
-		swayPivot = nil
-		swayParts = {}
-		return
-	end
-	local pivot = bridge:GetAttribute("SwayPivot")
-	if typeof(pivot) ~= "CFrame" then
-		return
-	end
-	swayDegrees = bridge:GetAttribute("SwayDegrees") or 0
-	swaySeconds = bridge:GetAttribute("SwaySeconds") or 1
-	local parts = {}
-	for _, part in bridge:GetDescendants() do
-		local base = part:GetAttribute("SwayBase")
-		if part:IsA("BasePart") and typeof(base) == "CFrame" then
-			-- How far along the bridge from its middle the part is.
-			local offset = (base.Position - pivot.Position):Dot(pivot.LookVector)
-			table.insert(parts, {
-				part = part,
-				base = base,
-				share = MapRules.ropeBridgeSwayShare(Map, offset),
-			})
+-- Finds the rope bridges (the swamp's and the forest's, tagged
+-- `RopeBridge.swayTag`) and their swinging parts. Run again every second:
+-- with streaming, or while the map is still arriving, the parts turn up a
+-- few at a time. Each part's resting place comes from its `SwayBase`
+-- attribute, so finding it again mid swing is safe.
+local function findRopeBridges()
+	local found = {}
+	for _, bridge in CollectionService:GetTagged(Map.RopeBridge.swayTag) do
+		local pivot = bridge:GetAttribute("SwayPivot")
+		local length = bridge:GetAttribute("SwayLength")
+		if typeof(pivot) ~= "CFrame" or type(length) ~= "number" then
+			continue
 		end
+		local parts = {}
+		for _, part in bridge:GetDescendants() do
+			local base = part:GetAttribute("SwayBase")
+			if part:IsA("BasePart") and typeof(base) == "CFrame" then
+				-- How far along the bridge from its middle the part is.
+				local offset = (base.Position - pivot.Position):Dot(pivot.LookVector)
+				table.insert(parts, {
+					part = part,
+					base = base,
+					share = MapRules.ropeBridgeSwayShare(length, offset),
+				})
+			end
+		end
+		table.insert(found, {
+			pivot = pivot,
+			degrees = bridge:GetAttribute("SwayDegrees") or 0,
+			seconds = bridge:GetAttribute("SwaySeconds") or 1,
+			parts = parts,
+		})
 	end
-	swayParts = parts
-	swayPivot = pivot
+	swayBridges = found
 end
 
 local function stepSway(now: number)
-	if swayPivot == nil or #swayParts == 0 then
-		return
-	end
-	local pivot = swayPivot :: CFrame
-	-- Swing like a cradle about a line along the bridge high above it; each
-	-- piece swings by its share, most in the middle, none at the posts.
-	local rate = math.pi * 2 / swaySeconds
-	local amplitude = math.rad(swayDegrees)
-	local angle = amplitude * math.sin(now * rate)
-	local turnRate = amplitude * rate * math.cos(now * rate)
-	for _, entry in swayParts do
-		local part = entry.part
-		if part.Parent == nil then
-			-- Streamed out or rebuilt; the next search tidies the list.
-			continue
+	for _, bridge in swayBridges do
+		local pivot = bridge.pivot
+		-- Swing like a cradle about a line along the bridge high above it;
+		-- each piece swings by its share, most in the middle, none at the
+		-- posts.
+		local rate = math.pi * 2 / bridge.seconds
+		local amplitude = math.rad(bridge.degrees)
+		local angle = amplitude * math.sin(now * rate)
+		local turnRate = amplitude * rate * math.cos(now * rate)
+		for _, entry in bridge.parts do
+			local part = entry.part
+			if part.Parent == nil then
+				-- Streamed out or rebuilt; the next search tidies the list.
+				continue
+			end
+			local swing = pivot * CFrame.Angles(0, 0, angle * entry.share) * pivot:Inverse()
+			local spin = pivot.ZVector * turnRate * entry.share
+			part.CFrame = swing * entry.base
+			-- Give the anchored parts the speed they move at, so a plant
+			-- standing on the deck rides along smoothly instead of being
+			-- jolted each frame.
+			part.AssemblyLinearVelocity = spin:Cross(part.Position - pivot.Position)
+			part.AssemblyAngularVelocity = spin
 		end
-		local swing = pivot * CFrame.Angles(0, 0, angle * entry.share) * pivot:Inverse()
-		local spin = pivot.ZVector * turnRate * entry.share
-		part.CFrame = swing * entry.base
-		-- Give the anchored parts the speed they move at, so a plant standing
-		-- on the deck rides along smoothly instead of being jolted each frame.
-		part.AssemblyLinearVelocity = spin:Cross(part.Position - pivot.Position)
-		part.AssemblyAngularVelocity = spin
 	end
 end
 
@@ -279,11 +285,11 @@ function World.start()
 	end
 	player.CharacterAdded:Connect(onCharacter)
 
-	-- Find the rope bridge and the grass once the map is built (and again
+	-- Find the rope bridges and the grass once the map is built (and again
 	-- if it's rebuilt).
 	task.spawn(function()
 		while true do
-			findRopeBridge()
+			findRopeBridges()
 			if grassModel == nil then
 				findGrass()
 			end

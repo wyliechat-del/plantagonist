@@ -210,15 +210,124 @@ return function(t)
 
 	t.test("rope bridge sway: most in the middle, none at the posts", function()
 		local half = Map.RopeBridge.length / 2
-		t.expect(math.abs(MapRules.ropeBridgeSwayShare(Map, 0) - 1) < 1e-9, "full at the middle")
-		t.expect(MapRules.ropeBridgeSwayShare(Map, half) < 1e-9, "none at one end")
-		t.expect(MapRules.ropeBridgeSwayShare(Map, -half) < 1e-9, "none at the other")
-		local quarter = MapRules.ropeBridgeSwayShare(Map, half / 2)
+		t.expect(
+			math.abs(MapRules.ropeBridgeSwayShare(Map.RopeBridge.length, 0) - 1) < 1e-9,
+			"full at the middle"
+		)
+		t.expect(
+			MapRules.ropeBridgeSwayShare(Map.RopeBridge.length, half) < 1e-9,
+			"none at one end"
+		)
+		t.expect(
+			MapRules.ropeBridgeSwayShare(Map.RopeBridge.length, -half) < 1e-9,
+			"none at the other"
+		)
+		local quarter = MapRules.ropeBridgeSwayShare(Map.RopeBridge.length, half / 2)
 		t.expect(quarter > 0.5 and quarter < 1, "a smooth curve between")
 		local bridge = Map.RopeBridge
 		local middle = bridge.swayPivotHeight
 			* math.tan(math.rad(MapRules.ropeBridgeSwayDegrees(Map)))
 		t.expect(math.abs(middle - bridge.swayStuds) < 1e-6, "the middle swings swayStuds")
+	end)
+
+	t.test("forest: decks one jump apart, bridges never over or under each other", function()
+		local forest = Map.Forest
+		local layout = MapRules.forestLayout(Map)
+		t.expectEqual(#layout.trees, 3)
+		t.expectEqual(#layout.bridges, 9)
+		-- Climbing: ground to rock, rock to low deck, then deck to deck.
+		local jump = Plants.jumpHeight - 0.5
+		t.expect(forest.rockHeight <= jump, "rock is one jump")
+		t.expect(forest.deckTops[1] - forest.rockHeight <= jump, "rock to low deck")
+		t.expect(forest.deckTops[1] > Plants.jumpHeight, "low deck needs the rock")
+		for level = 2, 3 do
+			local step = forest.deckTops[level] - forest.deckTops[level - 1]
+			t.expect(step <= jump and step > 0, "each deck one jump higher")
+		end
+		t.expect(forest.deckGap <= 3, "decks close enough to jump across")
+		local function distance(a: { number }, x: number, z: number): number
+			return math.sqrt((a[1] - x) ^ 2 + (a[2] - z) ^ 2)
+		end
+		-- Samples along a bridge's open span (off the decks), with its
+		-- two edges.
+		local half = Map.RopeBridge.width / 2
+		local function samples(bridge: any): { { number } }
+			local list = {}
+			local a, b = bridge.clearFrom, bridge.clearTo
+			local length = distance(a, b[1], b[2])
+			local dx, dz = (b[1] - a[1]) / length, (b[2] - a[2]) / length
+			for i = 0, 40 do
+				local along = length * i / 40
+				for _, side in { -half, 0, half } do
+					table.insert(
+						list,
+						{ a[1] + dx * along - dz * side, a[2] + dz * along + dx * side }
+					)
+				end
+			end
+			return list
+		end
+		for _, bridge in layout.bridges do
+			for _, point in samples(bridge) do
+				for _, tree in layout.trees do
+					t.expect(
+						distance(tree.trunk, point[1], point[2]) > forest.trunkDiameter / 2,
+						"bridge clear of trunks"
+					)
+					for level, deck in tree.decks do
+						if level ~= bridge.level then
+							t.expect(
+								not MapRules.inOctagon(
+									deck.x,
+									deck.z,
+									tree.out[1],
+									tree.out[2],
+									forest.deckSize,
+									point[1],
+									point[2]
+								),
+								"bridge never over or under another deck"
+							)
+						end
+					end
+				end
+				for _, other in layout.bridges do
+					if other.level ~= bridge.level then
+						t.expect(
+							MapRules.distanceToSegment(
+								point[1],
+								point[2],
+								other.clearFrom,
+								other.clearTo
+							) > half,
+							"bridges at different heights never cross"
+						)
+					end
+				end
+			end
+			-- Posts stand on their decks.
+			t.expectEqual(#bridge.posts, 4)
+		end
+		for _, tree in layout.trees do
+			for _, deck in tree.decks do
+				t.expect(
+					not MapRules.inOctagon(
+						deck.x,
+						deck.z,
+						tree.out[1],
+						tree.out[2],
+						forest.deckSize,
+						tree.trunk[1],
+						tree.trunk[2],
+						-forest.trunkDiameter / 2
+					),
+					"trunk beside the decks, not through them"
+				)
+			end
+		end
+		t.expect(
+			not MapRules.forestTreeClear(Map, layout, layout.trees[1].x, layout.trees[1].z, 10)
+		)
 	end)
 
 	t.test("water lilies grow beside their pads, not on them", function()

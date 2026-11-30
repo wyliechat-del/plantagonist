@@ -211,6 +211,11 @@ Map.RopeBridge = table.freeze({
 	swayStuds = 5,
 	swaySeconds = 3,
 	swayPivotHeight = 20,
+	-- Rope rails are made of straight pieces about this long.
+	ropePieceLength = 6,
+	-- Tag on every swaying rope bridge model (the swamp's and the forest's),
+	-- which the client looks for.
+	swayTag = "SwayBridge",
 	plankColour = table.freeze({ 140, 105, 70 }),
 	postColour = table.freeze({ 115, 85, 55 }),
 	ropeColour = table.freeze({ 175, 150, 105 }),
@@ -770,13 +775,79 @@ Map.Hills = table.freeze({
 	pillarSize = 14,
 })
 
--- Forest: trees and hollow logs that only levels 1 and 2 fit through.
+-- Forest (build 16M, from Wylie's forest map): three big trees, each with
+-- three wooden decks (low, middle, high) on branches off the trunk, joined
+-- by rope bridges like the swamp's (low to low, middle to middle, high to
+-- high between every pair of trees, 9 in all). Small trees fill the rest,
+-- kept clear of the big trees and the bridges, and hollow logs that only
+-- levels 1 and 2 fit through.
 Map.Forest = table.freeze({
-	trees = 70,
+	-- Where each big tree's middle deck sits ({ x, z }), traced from the map
+	-- and evened out to a near equal triangle (each moved under 9 studs) so
+	-- the bridges between them can't cross.
+	bigTrees = table.freeze({
+		table.freeze({ -163, 89 }),
+		table.freeze({ -271, 203 }),
+		table.freeze({ -119, 239 }),
+	}),
+	-- Decks: octagons `deckSize` across (flat side to flat side), in a line
+	-- pointing away from the middle of the three trees: low deck outermost,
+	-- middle deck at the tree's point, high deck innermost, `deckGap` apart
+	-- so a plant jumps from one to the next. Tops are studs above the
+	-- ground, each one jump (Plants.jumpHeight) above the last.
+	deckSize = 24,
+	deckGap = 3,
+	deckThickness = 1,
+	deckTops = table.freeze({ 12, 18, 24 }),
+	-- Lighter than the rope bridge planks (RopeBridge.plankColour).
+	deckColour = table.freeze({ 200, 165, 120 }),
+	-- The trunk stands beside the middle deck, `trunkGap` from its side,
+	-- up to `trunkTop`, with a leafy crown `crownSize` across on top (for
+	-- looks only, plants pass through it).
+	trunkDiameter = 3.5,
+	trunkGap = 0.3,
+	trunkTop = 46,
+	crownSize = 24,
+	-- A branch from the trunk up to the underside of each deck, leaving the
+	-- trunk this high for the low, middle and high deck. The high deck's
+	-- branch starts low so it passes under the middle deck's bridges.
+	branchDiameter = 1.5,
+	branchStarts = table.freeze({ 3, 12, 8 }),
+	-- Leaf clumps under each deck, for looks only (no hiding).
+	underLeaves = 3,
+	underLeafMinSize = 5,
+	underLeafMaxSize = 8,
+	underLeafReach = 6,
+	-- How far below the deck each clump's middle hangs, as a share of its size.
+	underLeafDrop = 0.3,
+	-- A Second Rise rock on the ground beside each low deck's outer side,
+	-- one jump high, to climb up from.
+	rockWidth = 8,
+	rockHeight = 6,
+	rockGap = 1.5,
+	-- Each rock is turned up to this many degrees either way.
+	rockTurnDegrees = 20,
+	-- Bridges: each runs from deck to deck, moved sideways by this much
+	-- (low, middle, high) away from the third tree, so the bridges at
+	-- different heights never pass over or under each other or a deck.
+	-- Planks reach `bridgeOverlap` studs into the decks, `bridgeSink` below
+	-- the deck top. Other sizes and the sway are the swamp bridge's
+	-- (Map.RopeBridge).
+	bridgeShift = table.freeze({ 6.5, 5.5, -6 }),
+	bridgeSag = 1.5,
+	bridgeOverlap = 2,
+	bridgeSink = 0.05,
+	-- Small trees: how many, and how far their crowns keep from the big
+	-- trees and the bridges.
+	trees = 35,
+	treeClearance = 4,
+	-- Hollow logs (temporary blocks), placed from Wylie's forest map.
+	-- `alongZ` logs run north to south, the rest east to west.
 	logs = table.freeze({
-		table.freeze({ x = -150, z = 150, length = 40 }),
-		table.freeze({ x = -260, z = 260, length = 50 }),
-		table.freeze({ x = -240, z = 110, length = 36 }),
+		table.freeze({ x = -298, z = 100, length = 40, alongZ = true }),
+		table.freeze({ x = -134, z = 171, length = 40, alongZ = false }),
+		table.freeze({ x = -259, z = 260, length = 50, alongZ = false }),
+		table.freeze({ x = -62, z = 280, length = 40, alongZ = true }),
 	}),
 	logClearance = 7,
 })
