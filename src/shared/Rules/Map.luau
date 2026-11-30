@@ -1202,7 +1202,8 @@ function MapRules.forestLayout(map: any): any
 		local function clear(ux: number, uz: number): boolean
 			local sx, sz = low.x + ux * edge, low.z + uz * edge
 			for out = 0, pileReach, 1 do
-				for side = -6, 6, 3 do
+				local sideReach = forest.looseRockMaxSide + forest.looseRockMaxSize
+				for side = -sideReach, sideReach, 3 do
 					local x = sx + ux * out - uz * side
 					local z = sz + uz * out + ux * side
 					for level = 2, 3 do

@@ -830,13 +830,19 @@ Map.Forest = table.freeze({
 	deckTops = table.freeze({ 12, 18, 24 }),
 	-- Lighter than the rope bridge planks (RopeBridge.plankColour).
 	deckColour = table.freeze({ 200, 165, 120 }),
-	-- The trunk rises through the decks to `trunkTop`, with a leafy crown
-	-- `crownSize` across on top (for looks only, plants pass through it).
-	trunkDiameter = 3.5,
+	-- The trunk rises through the decks to `trunkTop`, then narrows to
+	-- `upperTrunkDiameter` for `upperTrunkLength` more. A leafy crown
+	-- `crownSize` across hides the join, and a smaller one
+	-- (`topCrownSize`) sits on the very top (crowns are for looks only,
+	-- plants pass through them).
+	trunkDiameter = 8.75,
 	trunkTop = 46,
+	upperTrunkDiameter = 3.5,
+	upperTrunkLength = 20,
 	crownSize = 24,
-	-- A branch from the trunk to the underside of each deck, leaving the
-	-- trunk `branchDrop` studs below the deck.
+	topCrownSize = 18,
+	-- A branch from the trunk out under each deck to its leaf clumps,
+	-- leaving the trunk `branchDrop` studs below the deck.
 	branchDiameter = 1.5,
 	branchDrop = 4,
 	-- Leaf clumps under each deck's outer half (away from the trunk), for
@@ -856,18 +862,34 @@ Map.Forest = table.freeze({
 	-- nearest straight out from the trunk that is clear of the other decks
 	-- and the bridges, `rockGap` from the deck edge.
 	rockPile = table.freeze({
-		-- The big block, one jump below the low deck.
-		table.freeze({ out = 3.5, side = 0, width = 7, depth = 7, height = 6 }),
-		-- A flat slab in front of it.
-		table.freeze({ out = 9.5, side = 0.5, width = 8, depth = 5, height = 3 }),
+		-- The big block, a short hop below the low deck.
+		table.freeze({ out = 3.5, side = 0, width = 7, depth = 7, height = 8.5 }),
+		-- A smaller block in front, off to one side.
+		table.freeze({ out = 8, side = 3, width = 5, depth = 5, height = 6.5 }),
+		-- A flat slab.
+		table.freeze({ out = 10.5, side = -1, width = 7, depth = 5, height = 4.5 }),
 		-- A low slab at the foot.
-		table.freeze({ out = 13.5, side = -1.5, width = 5, depth = 3, height = 1.5 }),
-		-- A small block beside.
-		table.freeze({ out = 6, side = -5.5, width = 3, depth = 3, height = 3 }),
+		table.freeze({ out = 14, side = 0.5, width = 5, depth = 4, height = 2 }),
 	}),
-	rockGap = 1,
-	-- Each rock is turned up to this many degrees either way.
-	rockTurnDegrees = 8,
+	rockGap = 0,
+	-- Each rock is turned up to `rockTurnDegrees` either way and moved up
+	-- to `rockJitter` studs, so the pile looks less tidy.
+	rockTurnDegrees = 15,
+	rockJitter = 0.75,
+	-- Loose rocks round the sides of the pile (looks only): how many, their
+	-- sizes, how far out along the pile and how far to the side.
+	looseRocksMin = 3,
+	looseRocksMax = 4,
+	looseRockMinSize = 1,
+	looseRockMaxSize = 2.5,
+	looseRockMinOut = 2,
+	looseRockMaxOut = 14,
+	looseRockMinSide = 6,
+	looseRockMaxSide = 9,
+	-- Loose rocks are this share of their size high, sunk this far.
+	looseRockMinHeightShare = 0.5,
+	looseRockMaxHeightShare = 0.9,
+	looseRockSink = 0.3,
 	-- Bridge planks reach `bridgeOverlap` studs into the decks,
 	-- `bridgeSink` below the deck top. Other sizes and the sway are the
 	-- swamp bridge's (Map.RopeBridge).

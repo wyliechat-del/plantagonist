@@ -3018,12 +3018,24 @@ local function buildBigTrees(parent: Instance, layout: any)
 			BARK,
 			Enum.Material.Wood
 		)
+		local topOfTrunk = GROUND + forest.trunkTop + forest.upperTrunkLength
+		beam(
+			model,
+			"UpperTrunk",
+			Vector3.new(trunkX, GROUND + forest.trunkTop, trunkZ),
+			Vector3.new(trunkX, topOfTrunk, trunkZ),
+			forest.upperTrunkDiameter,
+			BARK,
+			Enum.Material.Wood
+		)
+		-- The first crown hides where the trunk narrows; a smaller one tops it.
 		leafBall(
 			model,
 			"Crown",
 			Vector3.new(trunkX, GROUND + forest.trunkTop, trunkZ),
 			forest.crownSize
 		)
+		leafBall(model, "TopCrown", Vector3.new(trunkX, topOfTrunk, trunkZ), forest.topCrownSize)
 		for _, deck in bigTree.decks do
 			local centre = Vector3.new(deck.x, 0, deck.z)
 			local out = Vector3.new(deck.out[1], 0, deck.out[2])
@@ -3037,11 +3049,13 @@ local function buildBigTrees(parent: Instance, layout: any)
 				deckColour
 			)
 			local underside = deck.top - forest.deckThickness
+			-- Where the leaf clumps hang: under the deck's outer half.
+			local spot = centre + out * forest.underLeafOut
 			beam(
 				model,
 				"Branch",
 				Vector3.new(trunkX, underside - forest.branchDrop, trunkZ),
-				Vector3.new(deck.x, underside - forest.branchDiameter / 2, deck.z),
+				Vector3.new(spot.X, underside - forest.branchDiameter / 2, spot.Z),
 				forest.branchDiameter,
 				BARK,
 				Enum.Material.Wood
@@ -3050,8 +3064,6 @@ local function buildBigTrees(parent: Instance, layout: any)
 				local size = Util.between(forest.underLeafMinSize, forest.underLeafMaxSize)
 				local angle = Util.random() * math.pi * 2
 				local reach = Util.random() * forest.underLeafReach
-				-- Under the deck's outer half, away from the trunk.
-				local spot = centre + out * forest.underLeafOut
 				leafBall(
 					model,
 					"UnderLeaves",
@@ -3072,13 +3084,35 @@ local function buildBigTrees(parent: Instance, layout: any)
 			Util.part({
 				Name = "Rock",
 				Size = Vector3.new(piece.width, piece.height, piece.depth),
+				CFrame = pileFrame * CFrame.new(
+					piece.side + Util.between(-forest.rockJitter, forest.rockJitter),
+					piece.height / 2,
+					-piece.out + Util.between(-forest.rockJitter, forest.rockJitter)
+				) * CFrame.Angles(
+					0,
+					math.rad(Util.between(-forest.rockTurnDegrees, forest.rockTurnDegrees)),
+					0
+				),
+				Color = variedColour(Map.Hills.riseColours[2], Map.Hills.slabColourVariation),
+				Material = Enum.Material.Slate,
+				Parent = model,
+			})
+		end
+		-- Loose rocks round the sides.
+		for _ = 1, Util.roll(forest.looseRocksMin, forest.looseRocksMax) do
+			local size = Util.between(forest.looseRockMinSize, forest.looseRockMaxSize)
+			local side = Util.between(forest.looseRockMinSide, forest.looseRockMaxSide)
+				* (if Util.random() < 0.5 then -1 else 1)
+			local out = Util.between(forest.looseRockMinOut, forest.looseRockMaxOut)
+			local height = size
+				* Util.between(forest.looseRockMinHeightShare, forest.looseRockMaxHeightShare)
+			Util.part({
+				Name = "LooseRock",
+				Size = Vector3.new(size, height, size),
+				-- Sunk a little into the ground.
 				CFrame = pileFrame
-					* CFrame.new(piece.side, piece.height / 2, -piece.out)
-					* CFrame.Angles(
-						0,
-						math.rad(Util.between(-forest.rockTurnDegrees, forest.rockTurnDegrees)),
-						0
-					),
+					* CFrame.new(side, height / 2 - forest.looseRockSink, -out)
+					* CFrame.Angles(0, Util.random() * math.pi * 2, 0),
 				Color = variedColour(Map.Hills.riseColours[2], Map.Hills.slabColourVariation),
 				Material = Enum.Material.Slate,
 				Parent = model,
