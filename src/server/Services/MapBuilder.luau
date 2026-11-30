@@ -3040,26 +3040,28 @@ local function buildBigTrees(parent: Instance, layout: any)
 			BARK,
 			Enum.Material.Wood
 		)
-		leafBall(model, "Crown", Vector3.new(trunkX, topOfTrunk, trunkZ), forest.crownSize)
+		leafBall(
+			model,
+			"Crown",
+			Vector3.new(trunkX, GROUND + forest.trunkTop, trunkZ),
+			forest.crownSize
+		)
+		leafBall(
+			model,
+			"TopCrown",
+			Vector3.new(trunkX, topOfTrunk + forest.topCrownLift, trunkZ),
+			forest.topCrownSize
+		)
 		-- Branches up the tree, the first pointing away from the high deck,
 		-- each next one turned further round, each ending in a leaf puff.
 		local high = bigTree.decks[3]
 		local firstAngle = math.atan2(-high.out[2], -high.out[1])
-		local rise = math.rad(forest.branchRiseDegrees)
 		for i, branch in forest.branches do
 			local angle = firstAngle + math.rad(forest.branchTurnDegrees) * (i - 1)
-			local direction = Vector3.new(
-				math.cos(angle) * math.cos(rise),
-				math.sin(rise),
-				math.sin(angle) * math.cos(rise)
-			)
-			local trunkRadius = (
-				if branch.height < forest.trunkTop
-					then forest.trunkDiameter
-					else forest.upperTrunkDiameter
-			) / 2
 			local base = Vector3.new(trunkX, GROUND + branch.height, trunkZ)
-			local tip = base + direction * (trunkRadius + branch.length)
+			local tip = base
+				+ Vector3.new(math.cos(angle), 0, math.sin(angle)) * branch.reach
+				+ Vector3.yAxis * branch.reach * math.tan(math.rad(branch.riseDegrees))
 			beam(model, "Branch", base, tip, branch.thickness, BARK, Enum.Material.Wood)
 			leafBall(model, "BranchLeaves", tip, branch.puff)
 		end
@@ -3075,24 +3077,6 @@ local function buildBigTrees(parent: Instance, layout: any)
 				deck.top,
 				deckColour
 			)
-			local underside = deck.top - forest.deckThickness
-			-- Where the leaf clumps hang: under the deck's outer half.
-			local spot = centre + out * forest.underLeafOut
-			for _ = 1, forest.underLeaves do
-				local size = Util.between(forest.underLeafMinSize, forest.underLeafMaxSize)
-				local angle = Util.random() * math.pi * 2
-				local reach = Util.random() * forest.underLeafReach
-				leafBall(
-					model,
-					"UnderLeaves",
-					Vector3.new(
-						spot.X + math.cos(angle) * reach,
-						underside - size * forest.underLeafDrop,
-						spot.Z + math.sin(angle) * reach
-					),
-					size
-				)
-			end
 		end
 		-- The rock pile beside the low deck, running out from it.
 		local rocks = bigTree.rocks

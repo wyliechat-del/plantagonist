@@ -831,36 +831,29 @@ Map.Forest = table.freeze({
 	-- Lighter than the rope bridge planks (RopeBridge.plankColour).
 	deckColour = table.freeze({ 200, 165, 120 }),
 	-- The trunk rises through the decks to `trunkTop`, then narrows to
-	-- `upperTrunkDiameter` for `upperTrunkLength` more, with a leafy crown
-	-- `crownSize` across on the very top (for looks only, plants pass
-	-- through it).
+	-- `upperTrunkDiameter` for `upperTrunkLength` more. Leaf puffs (for
+	-- looks only, plants pass through them): `crownSize` across at the
+	-- join, `topCrownSize` across with its middle `topCrownLift` above the
+	-- trunk's top.
 	trunkDiameter = 8.75,
 	trunkTop = 46,
 	upperTrunkDiameter = 3.5,
 	upperTrunkLength = 20,
-	crownSize = 24,
-	-- Branches up the tree (build 16Q), each ending in a leaf puff: how
-	-- high it leaves the trunk, how thick and long it is (from the trunk's
-	-- side) and its puff size. The first points away from the high deck,
-	-- each next one is turned `branchTurnDegrees` more. They angle up by
-	-- `branchRiseDegrees`.
+	crownSize = 20,
+	topCrownSize = 15,
+	topCrownLift = 2,
+	-- Branches up the tree (build 16R, from Wylie's diagram), thickest and
+	-- longest at the bottom, each ending in a leaf puff: how high it leaves
+	-- the trunk, how thick, how far its tip reaches out from the trunk's
+	-- middle, how steeply it angles up (degrees) and its puff size. The
+	-- first points away from the high deck, each next one is turned
+	-- `branchTurnDegrees` more.
 	branches = table.freeze({
-		table.freeze({ height = 27, thickness = 3, length = 16, puff = 10 }),
-		table.freeze({ height = 48, thickness = 2.25, length = 12, puff = 8 }),
-		table.freeze({ height = 60, thickness = 2.25, length = 12, puff = 8 }),
+		table.freeze({ height = 29, thickness = 3, reach = 20, riseDegrees = 27, puff = 11 }),
+		table.freeze({ height = 43, thickness = 2, reach = 16, riseDegrees = 27, puff = 14 }),
+		table.freeze({ height = 50, thickness = 1.7, reach = 10, riseDegrees = 39, puff = 8 }),
 	}),
 	branchTurnDegrees = 120,
-	branchRiseDegrees = 25,
-	-- Leaf clumps under each deck's outer half (away from the trunk), for
-	-- looks only (no hiding): `underLeafOut` studs out from the deck's
-	-- middle, spread up to `underLeafReach`.
-	underLeaves = 3,
-	underLeafMinSize = 5,
-	underLeafMaxSize = 8,
-	underLeafOut = 5,
-	underLeafReach = 4,
-	-- How far below the deck each clump's middle hangs, as a share of its size.
-	underLeafDrop = 0.3,
 	-- A pile of blocky Second Rise rocks beside each low deck (like Wylie's
 	-- desert photo), climbed in short hops. Each piece: how far out from the
 	-- deck edge (`out`, to its middle) and to the side, its width (across),
