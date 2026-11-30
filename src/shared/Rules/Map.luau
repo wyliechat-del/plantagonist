@@ -1222,7 +1222,189 @@ function MapRules.forestLayout(map: any): any
 		tree.rocks =
 			{ x = low.x + chosenX * edge, z = low.z + chosenZ * edge, out = { chosenX, chosenZ } }
 	end
+	-- Branches and leaf puffs: the first branch points away from the high
+	-- deck, each next one turned further round.
+	local ground = map.groundY
+	for _, tree in trees do
+		local trunkX, trunkZ = tree.trunk[1], tree.trunk[2]
+		local high = tree.decks[3]
+		local firstAngle = math.atan2(-high.out[2], -high.out[1])
+		local topOfTrunk = ground + forest.trunkTop + forest.upperTrunkLength
+		tree.branches = {}
+		tree.puffs = {
+			{ x = trunkX, y = ground + forest.trunkTop, z = trunkZ, size = forest.crownSize },
+			{
+				x = trunkX,
+				y = topOfTrunk + forest.topCrownLift,
+				z = trunkZ,
+				size = forest.topCrownSize,
+			},
+		}
+		for i, branch in forest.branches do
+			local angle = firstAngle + math.rad(forest.branchTurnDegrees) * (i - 1)
+			local ux, uz = math.cos(angle), math.sin(angle)
+			local baseY = ground + branch.height
+			local tip = {
+				trunkX + ux * branch.reach,
+				baseY + branch.reach * math.tan(math.rad(branch.riseDegrees)),
+				trunkZ + uz * branch.reach,
+			}
+			table.insert(tree.branches, {
+				base = { trunkX, baseY, trunkZ },
+				tip = tip,
+				out = { ux, uz },
+				thickness = branch.thickness,
+			})
+			table.insert(tree.puffs, { x = tip[1], y = tip[2], z = tip[3], size = branch.puff })
+		end
+	end
 	return { trees = trees, bridges = bridges }
+end
+
+-- Where the sleeping bats hang (map.Forest.roosts on every big tree): the
+-- middle of a bat `batSize` across, just under its branch. Each has `x`,
+-- `y`, `z`, `tree` (its place in layout.trees) and `out` (the unit { x, z }
+-- the branch points).
+function MapRules.forestRoosts(map: any, layout: any, batSize: number): { any }
+	local roosts = {}
+	for index, tree in layout.trees do
+		for _, roost in map.Forest.roosts do
+			local branch = tree.branches[roost.branch]
+			local base, tip = branch.base, branch.tip
+			local share = roost.along
+			table.insert(roosts, {
+				tree = index,
+				x = base[1] + (tip[1] - base[1]) * share,
+				y = base[2] + (tip[2] - base[2]) * share - branch.thickness / 2 - batSize / 2,
+				z = base[3] + (tip[3] - base[3]) * share,
+				out = branch.out,
+			})
+		end
+	end
+	return roosts
+end
+
+-- Whether (x, z) is on one of a big tree's decks: returns that deck's
+-- level, or nil. `margin` shrinks the decks.
+function MapRules.forestDeckAt(map: any, tree: any, x: number, z: number, margin: number?): number?
+	for level = #tree.decks, 1, -1 do
+		local deck = tree.decks[level]
+		if
+			MapRules.inOctagon(
+				deck.x,
+				deck.z,
+				deck.out[1],
+				deck.out[2],
+				map.Forest.deckSize,
+				x,
+				z,
+				margin
+			)
+		then
+			return level
+		end
+	end
+	return nil
+end
+
+-- A spot for a big tree's fruit to land: on one of its decks, in from the
+-- edge, clear of the trunk and not under a higher deck. `random` returns
+-- [0, 1). Returns x, top of the deck, z (nil if no spot was found).
+function MapRules.forestFruitSpot(
+	map: any,
+	tree: any,
+	random: () -> number
+): (number?, number?, number?)
+	local forest = map.Forest
+	local trunkClear = forest.trunkDiameter / 2 + forest.fruitTrunkGap
+	local half = forest.deckSize / 2
+	for _ = 1, forest.fruitSpotTries do
+		local level = math.clamp(math.floor(random() * #tree.decks) + 1, 1, #tree.decks)
+		local deck = tree.decks[level]
+		local x = deck.x + (random() * 2 - 1) * half
+		local z = deck.z + (random() * 2 - 1) * half
+		local onDeck = MapRules.inOctagon(
+			deck.x,
+			deck.z,
+			deck.out[1],
+			deck.out[2],
+			forest.deckSize,
+			x,
+			z,
+			forest.fruitDeckInset
+		)
+		local trunkDistance = math.sqrt((x - tree.trunk[1]) ^ 2 + (z - tree.trunk[2]) ^ 2)
+		-- Any deck above it within reach (a small negative margin) covers it.
+		local covered = false
+		for upper = level + 1, #tree.decks do
+			local above = tree.decks[upper]
+			if
+				MapRules.inOctagon(
+					above.x,
+					above.z,
+					above.out[1],
+					above.out[2],
+					forest.deckSize,
+					x,
+					z,
+					-forest.fruitDeckInset
+				)
+			then
+				covered = true
+			end
+		end
+		if onDeck and trunkDistance > trunkClear and not covered then
+			return x, deck.top, z
+		end
+	end
+	return nil, nil, nil
+end
+
+-- Where a fruit landing at (x, top, z) pops out of the leaves: the
+-- underside of the lowest leaf puff of `tree` over the spot, or
+-- `fruitDropHeight` straight above it if no puff covers it.
+function MapRules.forestFruitStart(map: any, tree: any, x: number, top: number, z: number): number
+	local best = nil
+	for _, puff in tree.puffs do
+		local radius = puff.size / 2
+		local distance = math.sqrt((x - puff.x) ^ 2 + (z - puff.z) ^ 2)
+		if distance < radius then
+			local underside = puff.y - math.sqrt(radius * radius - distance * distance)
+			if underside > top and (best == nil or underside < best) then
+				best = underside
+			end
+		end
+	end
+	return best or top + map.Forest.fruitDropHeight
+end
+
+-- Height of a falling fruit at `share` (0 to 1) of its fall from `fromY`
+-- to `toY`: for the first `popShare` it pops `pop` up out of the leaves,
+-- then drops faster and faster.
+function MapRules.fruitFallHeight(
+	fromY: number,
+	toY: number,
+	pop: number,
+	popShare: number,
+	share: number
+): number
+	local t = math.clamp(share, 0, 1)
+	if t < popShare then
+		return fromY + pop * math.sin(t / popShare * math.pi / 2)
+	end
+	local u = (t - popShare) / (1 - popShare)
+	return fromY + pop + (toY - fromY - pop) * u * u
+end
+
+-- Whether a plant whose middle is at `rootY` and is `plantHeight` tall can
+-- touch a pickup at `y` (pickups up on decks; see Pickups.raisedTouchShare).
+function MapRules.canTouchRaised(
+	rootY: number,
+	plantHeight: number,
+	y: number,
+	share: number
+): boolean
+	return math.abs(rootY - y) <= plantHeight * share
 end
 
 -- How far a rock pile runs out from its start.

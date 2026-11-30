@@ -20,6 +20,8 @@ local ServerStorage = game:GetService("ServerStorage")
 local Build = require(ReplicatedStorage.Shared.Config.Build)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
+local PickupsConfig = require(ReplicatedStorage.Shared.Config.Pickups)
+local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 
 local Util = require(script.Parent.Util)
@@ -3054,16 +3056,36 @@ local function buildBigTrees(parent: Instance, layout: any)
 		)
 		-- Branches up the tree, the first pointing away from the high deck,
 		-- each next one turned further round, each ending in a leaf puff.
-		local high = bigTree.decks[3]
-		local firstAngle = math.atan2(-high.out[2], -high.out[1])
-		for i, branch in forest.branches do
-			local angle = firstAngle + math.rad(forest.branchTurnDegrees) * (i - 1)
-			local base = Vector3.new(trunkX, GROUND + branch.height, trunkZ)
-			local tip = base
-				+ Vector3.new(math.cos(angle), 0, math.sin(angle)) * branch.reach
-				+ Vector3.yAxis * branch.reach * math.tan(math.rad(branch.riseDegrees))
+		for i, branch in bigTree.branches do
+			local base = Vector3.new(branch.base[1], branch.base[2], branch.base[3])
+			local tip = Vector3.new(branch.tip[1], branch.tip[2], branch.tip[3])
 			beam(model, "Branch", base, tip, branch.thickness, BARK, Enum.Material.Wood)
-			leafBall(model, "BranchLeaves", tip, branch.puff)
+			leafBall(model, "BranchLeaves", tip, forest.branches[i].puff)
+		end
+		-- Fruit in the leaves for looks, the colour of the tree's range fruit,
+		-- on the puffs' sides and undersides.
+		local fruitInfo = PowerUpsConfig.creatures[forest.treeFruit[index]]
+		local fruitColour = Util.colour(PowerUpsConfig.families[fruitInfo.family].colour)
+		for _ = 1, forest.decorFruit do
+			local puff = Util.pick(bigTree.puffs)
+			local angle = Util.random() * math.pi * 2
+			local up = Util.between(forest.decorFruitLowest, forest.decorFruitHighest)
+			local across = math.sqrt(1 - up * up)
+			local direction = Vector3.new(math.cos(angle) * across, up, math.sin(angle) * across)
+			local size = PickupsConfig.fruitSize
+			local distance = puff.size / 2 + size / 2 - size * forest.decorFruitSink
+			Util.part({
+				Name = "LeafFruit",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.one * size,
+				Position = Vector3.new(puff.x, puff.y, puff.z) + direction * distance,
+				Color = fruitColour,
+				Material = Enum.Material.SmoothPlastic,
+				CanCollide = false,
+				CanQuery = false,
+				CanTouch = false,
+				Parent = model,
+			})
 		end
 		for _, deck in bigTree.decks do
 			local centre = Vector3.new(deck.x, 0, deck.z)

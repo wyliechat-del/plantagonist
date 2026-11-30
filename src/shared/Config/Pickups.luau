@@ -22,6 +22,14 @@ Pickups.ringsPerFruit = 1
 -- How close (in studs, on top of the plant's size) counts as touching.
 Pickups.touchDistance = 3
 
+-- Fruit sitting up on a deck (the forest trees' fruit) is only touched by a
+-- plant whose middle is within `raisedTouchShare` of its height from the
+-- fruit, so a plant under the deck can't eat it through the planks.
+Pickups.raisedTouchShare = 0.75
+
+-- Size across of a fruit.
+Pickups.fruitSize = 1.6
+
 -- Seconds between touch checks on the server.
 Pickups.checkEverySeconds = 0.2
 

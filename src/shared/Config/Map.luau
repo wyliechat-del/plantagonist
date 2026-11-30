@@ -854,6 +854,44 @@ Map.Forest = table.freeze({
 		table.freeze({ height = 50, thickness = 1.7, reach = 10, riseDegrees = 39, puff = 8 }),
 	}),
 	branchTurnDegrees = 120,
+	-- Sleeping bats (build 16S) hang under the branches, one under the long
+	-- (first) branch near the trunk, two under the second branch (high up,
+	-- for looks, reached by flying). Each: which branch, and how far along
+	-- it from the trunk's middle to its tip (0 to 1). An eaten bat is back
+	-- `batRespawnSeconds` later.
+	roosts = table.freeze({
+		table.freeze({ branch = 1, along = 0.4 }),
+		table.freeze({ branch = 2, along = 0.45 }),
+		table.freeze({ branch = 2, along = 0.75 }),
+	}),
+	batRespawnSeconds = 5,
+	-- Range fruit (build 16S): the power up each big tree's fruit carries,
+	-- in `bigTrees` order (top purple Wasp, left red Snake, bottom right
+	-- orange Chameleon). Each tree keeps `fruitWaiting` fruit on its decks;
+	-- when one is eaten the next pops out of the leaves `fruitRefillSeconds`
+	-- later. A fruit lands at least `fruitDeckInset` in from a deck's edge
+	-- and `fruitTrunkGap` from the trunk, never under a higher deck. It
+	-- pops `fruitPopHeight` up out of the leaves (the first `fruitPopShare`
+	-- of its `fruitFallSeconds`), then falls. If no leaves are over the spot it starts
+	-- `fruitDropHeight` above it.
+	treeFruit = table.freeze({ "wasp", "snake", "chameleon" }),
+	fruitWaiting = 2,
+	fruitRefillSeconds = 2,
+	fruitDeckInset = 3,
+	fruitTrunkGap = 2,
+	fruitPopHeight = 2,
+	fruitPopShare = 0.25,
+	fruitFallSeconds = 1.2,
+	fruitDropHeight = 12,
+	fruitSpotTries = 50,
+	-- Fruit for looks in each tree's leaves (no label, can't be eaten):
+	-- `decorFruit` per tree, sunk `decorFruitSink` of their size into a
+	-- leaf puff, on its sides or underside (`decorFruitLowest` and
+	-- `decorFruitHighest` limit how far down or up the puff, -1 to 1).
+	decorFruit = 5,
+	decorFruitSink = 0.3,
+	decorFruitLowest = -0.7,
+	decorFruitHighest = 0.3,
 	-- A pile of blocky Second Rise rocks beside each low deck (like Wylie's
 	-- desert photo), climbed in short hops. Each piece: how far out from the
 	-- deck edge (`out`, to its middle) and to the side, its width (across),

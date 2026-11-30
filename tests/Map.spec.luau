@@ -466,6 +466,84 @@ return function(t)
 		return Plants.heightAtScale1 * Plants.scaleByLevel[level]
 	end
 
+	t.test("forest bats: one bitable from the middle deck, two high up", function()
+		local forest = Map.Forest
+		local layout = MapRules.forestLayout(Map)
+		local batSize = 3.5
+		local roosts = MapRules.forestRoosts(Map, layout, batSize)
+		t.expectEqual(#roosts, #layout.trees * #forest.roosts)
+		for _, roost in roosts do
+			local tree = layout.trees[roost.tree]
+			local out = math.sqrt((roost.x - tree.trunk[1]) ^ 2 + (roost.z - tree.trunk[2]) ^ 2)
+			t.expect(out > forest.trunkDiameter / 2 + batSize / 2, "bat clear of the trunk")
+		end
+		-- The long branch bat (first roost of each tree) hangs over a deck,
+		-- within a level 1 plant's jump and bite.
+		for index = 1, #roosts, #forest.roosts do
+			local roost = roosts[index]
+			local tree = layout.trees[roost.tree]
+			local level = MapRules.forestDeckAt(Map, tree, roost.x, roost.z)
+			t.expect(level ~= nil, "long branch bat hangs over a deck")
+			local deck = tree.decks[level :: number]
+			local bottom = roost.y - batSize / 2
+			t.expect(
+				deck.top + plantHeight(1) + Plants.jumpHeight + 9 > bottom,
+				"level 1 reaches it with a jump"
+			)
+			t.expect(bottom - deck.top > plantHeight(3), "level 3 fits under it")
+		end
+	end)
+
+	t.test("forest fruit: lands on a deck, off the trunk, not under another deck", function()
+		local forest = Map.Forest
+		local layout = MapRules.forestLayout(Map)
+		t.expectEqual(#forest.treeFruit, #layout.trees)
+		local seed = 7
+		local function random()
+			seed = (seed * 16807) % 2147483647
+			return seed / 2147483647
+		end
+		for _, tree in layout.trees do
+			local levels = {}
+			for _ = 1, 200 do
+				local x, top, z = MapRules.forestFruitSpot(Map, tree, random)
+				t.expect(x ~= nil, "found a spot")
+				local level = MapRules.forestDeckAt(Map, tree, x :: number, z :: number)
+				t.expect(level ~= nil and tree.decks[level].top == top, "on the deck it says")
+				levels[level :: number] = true
+				for upper = (level :: number) + 1, 3 do
+					local above = tree.decks[upper]
+					t.expect(
+						not MapRules.inOctagon(
+							above.x,
+							above.z,
+							above.out[1],
+							above.out[2],
+							forest.deckSize,
+							x :: number,
+							z :: number
+						),
+						"not under a higher deck"
+					)
+				end
+				local start =
+					MapRules.forestFruitStart(Map, tree, x :: number, top :: number, z :: number)
+				t.expect(start > (top :: number) + plantHeight(3), "pops out well above the deck")
+			end
+			t.expect(levels[1] and levels[2] and levels[3], "lands on all three decks")
+		end
+		t.expectEqual(MapRules.fruitFallHeight(40, 12, 2, 0.25, 0), 40)
+		t.expectEqual(MapRules.fruitFallHeight(40, 12, 2, 0.25, 1), 12)
+		t.expect(MapRules.fruitFallHeight(40, 12, 2, 0.25, 0.2) > 40, "pops up first")
+		-- A plant on the deck touches it; one on the ground under it doesn't.
+		local share = 0.75
+		t.expect(MapRules.canTouchRaised(12 + plantHeight(3) / 2, plantHeight(3), 12.8, share))
+		t.expect(
+			not MapRules.canTouchRaised(plantHeight(3) / 2, plantHeight(3), 12.8, share),
+			"not through the planks"
+		)
+	end)
+
 	t.test("tunnels fit levels 1 to 3 under the arch, logs the same", function()
 		local hills = Map.Hills
 		t.expect(plantHeight(3) < hills.tunnelClearance, "level 3 fits a tunnel")

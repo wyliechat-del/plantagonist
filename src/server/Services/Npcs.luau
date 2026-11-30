@@ -97,7 +97,8 @@ local function seen(brain: Brain): ({ NpcRules.Seen }, { NpcRules.Seen })
 	for _, creature in Creatures.all() do
 		local there = creature.part.Position
 		local isFly = creature.id == "fly"
-		local usable = if isFly then me.rings < Rings.fliesMaxRings else true
+		-- Sleeping bats hang up in the forest trees, out of an NPC's reach.
+		local usable = if isFly then me.rings < Rings.fliesMaxRings else creature.roost == nil
 		if usable and Util.flatDistance(position, there) <= NpcConfig.sightDistance then
 			local inField = MapRules.inField(Map, there.X, there.Z)
 			if not inField or MapRules.canBeInField(Map, me.level) then

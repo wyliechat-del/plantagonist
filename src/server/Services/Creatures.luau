@@ -4,6 +4,10 @@
 
 	Creatures are single anchored parts moved by code: they wander, and run
 	from plants that come close. A plant eats one by biting it (Combat).
+
+	Sleeping bats hang under the forest big trees' branches. They don't
+	move, don't count toward the forest's creatures, and a new one hangs in
+	the same spot a few seconds after one is eaten.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -40,6 +44,8 @@ export type Creature = {
 	dodgeReadyAt: number,
 	dodgeX: number,
 	dodgeZ: number,
+	-- Set on a sleeping bat: where it hangs.
+	roost: any?,
 }
 
 type Cow = {
@@ -112,8 +118,13 @@ function Creatures.all(): { Creature }
 	return creatures
 end
 
+local spawnRoosting: (roost: any) -> ()
+
 -- Removes an eaten creature and returns it.
 function Creatures.eat(creature: Creature)
+	if creature.roost and creature.alive then
+		task.delay(Map.Forest.batRespawnSeconds, spawnRoosting, creature.roost)
+	end
 	creature.alive = false
 	byPart[creature.part] = nil
 	local index = table.find(creatures, creature)
@@ -184,6 +195,48 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 		dodgeReadyAt = 0,
 		dodgeX = 0,
 		dodgeZ = 0,
+	}
+	table.insert(creatures, creature)
+	byPart[part] = creature
+end
+
+-- A sleeping bat hanging upside down under a branch (a roost from
+-- MapRules.forestRoosts). Its label hangs below it.
+function spawnRoosting(roost: any)
+	local id = "bat"
+	local info = PowerUpsConfig.creatures[id]
+	local size = CreaturesConfig.bodySize[info.size]
+	local position = Vector3.new(roost.x, roost.y, roost.z)
+	local facing = position + Vector3.new(roost.out[1], 0, roost.out[2])
+	local part = Util.part({
+		Name = id,
+		Size = Vector3.one * size,
+		CFrame = CFrame.lookAt(position, facing) * CFrame.Angles(0, 0, math.pi),
+		Color = Util.colour(PowerUpsConfig.families[info.family].colour),
+		CanCollide = false,
+		CanTouch = false,
+		Parent = folder,
+	})
+	part:SetAttribute("CreatureId", id)
+	part:SetAttribute("Sleeping", true)
+	Util.label(part, info.name, -(size / 2 + 1))
+	local creature: Creature = {
+		id = id,
+		part = part,
+		territory = "Roost",
+		area = "Roost",
+		x = roost.x,
+		z = roost.z,
+		targetX = roost.x,
+		targetZ = roost.z,
+		phase = 0,
+		radius = size / 2,
+		alive = true,
+		dodgeUntil = 0,
+		dodgeReadyAt = 0,
+		dodgeX = 0,
+		dodgeZ = 0,
+		roost = roost,
 	}
 	table.insert(creatures, creature)
 	byPart[part] = creature
@@ -264,6 +317,10 @@ local function moveTick(dt: number)
 	end
 	local parts, frames = {}, {}
 	for _, creature in creatures do
+		if creature.roost then
+			-- Asleep: stays where it hangs.
+			continue
+		end
 		local isFly = creature.id == "fly"
 		local oldX, oldZ = creature.x, creature.z
 		local oldGround = groundFor(creature.area, oldX, oldZ)
@@ -460,6 +517,11 @@ function Creatures.start()
 		table.sort(ids)
 	end
 	spawnCows()
+	local layout = MapRules.forestLayout(Map)
+	local batSize = CreaturesConfig.bodySize[PowerUpsConfig.creatures.bat.size]
+	for _, roost in MapRules.forestRoosts(Map, layout, batSize) do
+		spawnRoosting(roost)
+	end
 	-- Fill the map at the start, then top up over time.
 	for _ = 1, CreaturesConfig.capPerTerritory do
 		spawnTick()
