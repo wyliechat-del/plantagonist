@@ -3008,7 +3008,6 @@ local function buildBigTrees(parent: Instance, layout: any)
 	for index, bigTree in layout.trees do
 		local model = Instance.new("Model")
 		model.Name = "BigTree" .. index
-		local out = Vector3.new(bigTree.out[1], 0, bigTree.out[2])
 		local trunkX, trunkZ = bigTree.trunk[1], bigTree.trunk[2]
 		beam(
 			model,
@@ -3025,8 +3024,9 @@ local function buildBigTrees(parent: Instance, layout: any)
 			Vector3.new(trunkX, GROUND + forest.trunkTop, trunkZ),
 			forest.crownSize
 		)
-		for level, deck in bigTree.decks do
+		for _, deck in bigTree.decks do
 			local centre = Vector3.new(deck.x, 0, deck.z)
+			local out = Vector3.new(deck.out[1], 0, deck.out[2])
 			octagonDeck(
 				model,
 				centre,
@@ -3040,7 +3040,7 @@ local function buildBigTrees(parent: Instance, layout: any)
 			beam(
 				model,
 				"Branch",
-				Vector3.new(trunkX, GROUND + forest.branchStarts[level], trunkZ),
+				Vector3.new(trunkX, underside - forest.branchDrop, trunkZ),
 				Vector3.new(deck.x, underside - forest.branchDiameter / 2, deck.z),
 				forest.branchDiameter,
 				BARK,
@@ -3050,34 +3050,40 @@ local function buildBigTrees(parent: Instance, layout: any)
 				local size = Util.between(forest.underLeafMinSize, forest.underLeafMaxSize)
 				local angle = Util.random() * math.pi * 2
 				local reach = Util.random() * forest.underLeafReach
+				-- Under the deck's outer half, away from the trunk.
+				local spot = centre + out * forest.underLeafOut
 				leafBall(
 					model,
 					"UnderLeaves",
 					Vector3.new(
-						deck.x + math.cos(angle) * reach,
+						spot.X + math.cos(angle) * reach,
 						underside - size * forest.underLeafDrop,
-						deck.z + math.sin(angle) * reach
+						spot.Z + math.sin(angle) * reach
 					),
 					size
 				)
 			end
 		end
-		local rockY = GROUND + forest.rockHeight / 2
-		Util.part({
-			Name = "Rock",
-			Size = Vector3.new(forest.rockWidth, forest.rockHeight, forest.rockWidth),
-			CFrame = CFrame.lookAt(
-				Vector3.new(bigTree.rock[1], rockY, bigTree.rock[2]),
-				Vector3.new(bigTree.rock[1], rockY, bigTree.rock[2]) + out
-			) * CFrame.Angles(
-				0,
-				math.rad(Util.roll(-forest.rockTurnDegrees, forest.rockTurnDegrees)),
-				0
-			),
-			Color = variedColour(Map.Hills.riseColours[2], Map.Hills.slabColourVariation),
-			Material = Enum.Material.Slate,
-			Parent = model,
-		})
+		-- The rock pile beside the low deck, running out from it.
+		local rocks = bigTree.rocks
+		local start = Vector3.new(rocks.x, GROUND, rocks.z)
+		local pileFrame = CFrame.lookAt(start, start + Vector3.new(rocks.out[1], 0, rocks.out[2]))
+		for _, piece in forest.rockPile do
+			Util.part({
+				Name = "Rock",
+				Size = Vector3.new(piece.width, piece.height, piece.depth),
+				CFrame = pileFrame
+					* CFrame.new(piece.side, piece.height / 2, -piece.out)
+					* CFrame.Angles(
+						0,
+						math.rad(Util.between(-forest.rockTurnDegrees, forest.rockTurnDegrees)),
+						0
+					),
+				Color = variedColour(Map.Hills.riseColours[2], Map.Hills.slabColourVariation),
+				Material = Enum.Material.Slate,
+				Parent = model,
+			})
+		end
 		model.Parent = parent
 	end
 	local forestCfg = Map.Forest

@@ -775,65 +775,102 @@ Map.Hills = table.freeze({
 	pillarSize = 14,
 })
 
--- Forest (build 16M, from Wylie's forest map): three big trees, each with
--- three wooden decks (low, middle, high) on branches off the trunk, joined
--- by rope bridges like the swamp's (low to low, middle to middle, high to
--- high between every pair of trees, 9 in all). Small trees fill the rest,
--- kept clear of the big trees and the bridges, and hollow logs that only
--- levels 1 and 2 fit through.
+-- Forest (builds 16M, 16O, from Wylie's forest map and bridge guide): three
+-- big trees, each with three wooden decks (low, middle, high) stacked round
+-- the trunk, joined by three rope bridges like the swamp's: one low, one
+-- middle and one high. Small trees fill the rest, kept clear of the big
+-- trees and the bridges, and hollow logs that levels 1 to 3 fit through.
 Map.Forest = table.freeze({
-	-- Where each big tree's middle deck sits ({ x, z }), traced from the map
-	-- and evened out to a near equal triangle (each moved under 9 studs) so
-	-- the bridges between them can't cross.
+	-- Each big tree: its trunk ({ x, z }), and where its low, middle and
+	-- high decks' middles sit from the trunk ({ x, z } offsets). The decks
+	-- overlap like Wylie's circles, each sticking out far enough past the
+	-- one below to jump up onto (the pattern is Wylie's, turned so no
+	-- bridge passes over or under another deck).
 	bigTrees = table.freeze({
-		table.freeze({ -163, 89 }),
-		table.freeze({ -271, 203 }),
-		table.freeze({ -119, 239 }),
+		-- Top.
+		table.freeze({
+			trunk = table.freeze({ -163, 89 }),
+			decks = table.freeze({
+				table.freeze({ -8.9, 2.8 }),
+				table.freeze({ 6.8, 7.7 }),
+				table.freeze({ 2.1, -10.4 }),
+			}),
+		}),
+		-- Left.
+		table.freeze({
+			trunk = table.freeze({ -271, 203 }),
+			decks = table.freeze({
+				table.freeze({ 2.2, -8.8 }),
+				table.freeze({ -10.2, 2.0 }),
+				table.freeze({ 8.0, 6.9 }),
+			}),
+		}),
+		-- Bottom right.
+		table.freeze({
+			trunk = table.freeze({ -119, 239 }),
+			decks = table.freeze({
+				table.freeze({ 7.9, 5.1 }),
+				table.freeze({ 1.5, -10.3 }),
+				table.freeze({ -9.4, 5.1 }),
+			}),
+		}),
 	}),
-	-- Decks: octagons `deckSize` across (flat side to flat side), in a line
-	-- pointing away from the middle of the three trees: low deck outermost,
-	-- middle deck at the tree's point, high deck innermost, `deckGap` apart
-	-- so a plant jumps from one to the next. Tops are studs above the
-	-- ground, each one jump (Plants.jumpHeight) above the last.
+	-- The bridges (Wylie's guide): which two trees (by their place in
+	-- `bigTrees`) and which deck level.
+	bridges = table.freeze({
+		table.freeze({ from = 1, to = 2, level = 1 }),
+		table.freeze({ from = 1, to = 3, level = 2 }),
+		table.freeze({ from = 2, to = 3, level = 3 }),
+	}),
+	-- Decks: octagons `deckSize` across (flat side to flat side), a flat
+	-- side facing the trunk. Tops are studs above the ground, each one jump
+	-- (Plants.jumpHeight) above the last.
 	deckSize = 24,
-	deckGap = 3,
 	deckThickness = 1,
 	deckTops = table.freeze({ 12, 18, 24 }),
 	-- Lighter than the rope bridge planks (RopeBridge.plankColour).
 	deckColour = table.freeze({ 200, 165, 120 }),
-	-- The trunk stands beside the middle deck, `trunkGap` from its side,
-	-- up to `trunkTop`, with a leafy crown `crownSize` across on top (for
-	-- looks only, plants pass through it).
+	-- The trunk rises through the decks to `trunkTop`, with a leafy crown
+	-- `crownSize` across on top (for looks only, plants pass through it).
 	trunkDiameter = 3.5,
-	trunkGap = 0.3,
 	trunkTop = 46,
 	crownSize = 24,
-	-- A branch from the trunk up to the underside of each deck, leaving the
-	-- trunk this high for the low, middle and high deck. The high deck's
-	-- branch starts low so it passes under the middle deck's bridges.
+	-- A branch from the trunk to the underside of each deck, leaving the
+	-- trunk `branchDrop` studs below the deck.
 	branchDiameter = 1.5,
-	branchStarts = table.freeze({ 3, 12, 8 }),
-	-- Leaf clumps under each deck, for looks only (no hiding).
+	branchDrop = 4,
+	-- Leaf clumps under each deck's outer half (away from the trunk), for
+	-- looks only (no hiding): `underLeafOut` studs out from the deck's
+	-- middle, spread up to `underLeafReach`.
 	underLeaves = 3,
 	underLeafMinSize = 5,
 	underLeafMaxSize = 8,
-	underLeafReach = 6,
+	underLeafOut = 5,
+	underLeafReach = 4,
 	-- How far below the deck each clump's middle hangs, as a share of its size.
 	underLeafDrop = 0.3,
-	-- A Second Rise rock on the ground beside each low deck's outer side,
-	-- one jump high, to climb up from.
-	rockWidth = 8,
-	rockHeight = 6,
-	rockGap = 1.5,
+	-- A pile of blocky Second Rise rocks beside each low deck (like Wylie's
+	-- desert photo), climbed in short hops. Each piece: how far out from the
+	-- deck edge (`out`, to its middle) and to the side, its width (across),
+	-- depth (outwards) and height. The pile goes on the side of the low deck
+	-- nearest straight out from the trunk that is clear of the other decks
+	-- and the bridges, `rockGap` from the deck edge.
+	rockPile = table.freeze({
+		-- The big block, one jump below the low deck.
+		table.freeze({ out = 3.5, side = 0, width = 7, depth = 7, height = 6 }),
+		-- A flat slab in front of it.
+		table.freeze({ out = 9.5, side = 0.5, width = 8, depth = 5, height = 3 }),
+		-- A low slab at the foot.
+		table.freeze({ out = 13.5, side = -1.5, width = 5, depth = 3, height = 1.5 }),
+		-- A small block beside.
+		table.freeze({ out = 6, side = -5.5, width = 3, depth = 3, height = 3 }),
+	}),
+	rockGap = 1,
 	-- Each rock is turned up to this many degrees either way.
-	rockTurnDegrees = 20,
-	-- Bridges: each runs from deck to deck, moved sideways by this much
-	-- (low, middle, high) away from the third tree, so the bridges at
-	-- different heights never pass over or under each other or a deck.
-	-- Planks reach `bridgeOverlap` studs into the decks, `bridgeSink` below
-	-- the deck top. Other sizes and the sway are the swamp bridge's
-	-- (Map.RopeBridge).
-	bridgeShift = table.freeze({ 6.5, 5.5, -6 }),
+	rockTurnDegrees = 8,
+	-- Bridge planks reach `bridgeOverlap` studs into the decks,
+	-- `bridgeSink` below the deck top. Other sizes and the sway are the
+	-- swamp bridge's (Map.RopeBridge).
 	bridgeSag = 1.5,
 	bridgeOverlap = 2,
 	bridgeSink = 0.05,

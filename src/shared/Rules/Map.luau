@@ -1099,148 +1099,157 @@ local function unit(x: number, z: number): (number, number)
 	return x / length, z / length
 end
 
--- Where the forest's big trees, decks, rocks and bridges go (from
--- map.Forest). Returns `trees` (each with `x`, `z` of its middle deck,
--- `out` (unit { x, z } pointing away from the middle of the three trees),
--- `trunk` { x, z }, `decks` (low, middle, high: { x, z, top }) and `rock`
--- { x, z }), and `bridges` (each with `level`, `from` and `to` { x, z }
--- where its planks start and end inside the decks, `top` (deck top at the
--- ends) and `posts` (four { x, z } on the decks)).
+-- Where the forest's big trees, decks, rock piles and bridges go (from
+-- map.Forest). Returns `trees` (each with `trunk` { x, z }, `decks` (low,
+-- middle, high: { x, z, top, out }, `out` the unit { x, z } from the trunk
+-- to the deck's middle, the way its flat side faces) and `rocks` (the
+-- pile: `x`, `z` where it starts beside the low deck and `out`, the unit
+-- way it runs)), and `bridges` (each with `level`, `from` and `to` { x, z }
+-- where its planks start and end inside the decks, `clearFrom` and
+-- `clearTo` where they leave the decks, `top` (deck height at the ends)
+-- and `posts` (four { x, z } on the decks)).
 function MapRules.forestLayout(map: any): any
 	local forest = map.Forest
 	local rope = map.RopeBridge
-	local count = #forest.bigTrees
-	local midX, midZ = 0, 0
-	for _, point in forest.bigTrees do
-		midX += point[1] / count
-		midZ += point[2] / count
-	end
-	local spacing = forest.deckSize + forest.deckGap
 	local trees = {}
-	for _, point in forest.bigTrees do
-		local x, z = point[1], point[2]
-		local ux, uz = unit(x - midX, z - midZ)
-		-- Low deck outermost, high deck innermost.
+	for _, info in forest.bigTrees do
+		local trunkX, trunkZ = info.trunk[1], info.trunk[2]
 		local decks = {}
-		for level, offset in { spacing, 0, -spacing } do
+		for level, offset in info.decks do
+			local ux, uz = unit(offset[1], offset[2])
 			decks[level] = {
-				x = x + ux * offset,
-				z = z + uz * offset,
+				x = trunkX + offset[1],
+				z = trunkZ + offset[2],
 				top = map.groundY + forest.deckTops[level],
+				out = { ux, uz },
 			}
 		end
-		-- The trunk beside the middle deck (to the right, looking inwards).
-		local trunkOffset = forest.deckSize / 2 + forest.trunkGap + forest.trunkDiameter / 2
-		local rockOffset = spacing + forest.deckSize / 2 + forest.rockGap + forest.rockWidth / 2
-		table.insert(trees, {
-			x = x,
-			z = z,
-			out = { ux, uz },
-			trunk = { x - uz * trunkOffset, z + ux * trunkOffset },
-			decks = decks,
-			rock = { x + ux * rockOffset, z + uz * rockOffset },
+		table.insert(trees, { trunk = { trunkX, trunkZ }, decks = decks })
+	end
+
+	local function onDeck(deck: any, x: number, z: number, margin: number?): boolean
+		return MapRules.inOctagon(
+			deck.x,
+			deck.z,
+			deck.out[1],
+			deck.out[2],
+			forest.deckSize,
+			x,
+			z,
+			margin
+		)
+	end
+	local bridges = {}
+	local postSide = rope.width / 2 + rope.postDiameter / 2
+	local step = 0.1
+	for _, link in forest.bridges do
+		local level = link.level
+		local deckA = trees[link.from].decks[level]
+		local deckB = trees[link.to].decks[level]
+		local dx, dz = unit(deckB.x - deckA.x, deckB.z - deckA.z)
+		local nx, nz = -dz, dx
+		local total = math.sqrt((deckB.x - deckA.x) ^ 2 + (deckB.z - deckA.z) ^ 2)
+		local function at(distance: number): (number, number)
+			return deckA.x + dx * distance, deckA.z + dz * distance
+		end
+		-- How far along the line it leaves deck A and reaches deck B.
+		local leave, reach = 0, total
+		while leave < total and onDeck(deckA, at(leave)) do
+			leave += step
+		end
+		while reach > 0 and onDeck(deckB, at(reach)) do
+			reach -= step
+		end
+		-- Posts at each end, moved back onto the deck.
+		local posts = {}
+		for _, ending in { { leave, -1, deckA }, { reach, 1, deckB } } do
+			local distance, back, deck = ending[1], ending[2], ending[3]
+			for _, side in { -1, 1 } do
+				local inset = 0
+				local px, pz
+				repeat
+					px, pz = at(distance - back * inset)
+					px += nx * side * postSide
+					pz += nz * side * postSide
+					inset += step
+				until inset > forest.deckSize or onDeck(deck, px, pz, rope.postDiameter / 2)
+				table.insert(posts, { px, pz })
+			end
+		end
+		local clearFromX, clearFromZ = at(leave)
+		local clearToX, clearToZ = at(reach)
+		local fromX, fromZ = at(leave - forest.bridgeOverlap)
+		local toX, toZ = at(reach + forest.bridgeOverlap)
+		table.insert(bridges, {
+			level = level,
+			from = { fromX, fromZ },
+			to = { toX, toZ },
+			clearFrom = { clearFromX, clearFromZ },
+			clearTo = { clearToX, clearToZ },
+			top = deckA.top - forest.bridgeSink,
+			posts = posts,
 		})
 	end
 
-	local bridges = {}
-	local postSide = rope.width / 2 + rope.postDiameter / 2
-	for first = 1, count - 1 do
-		for second = first + 1, count do
-			-- The tree that isn't on this pair (for three trees).
-			local third = trees[6 - first - second] or trees[1]
-			for level = 1, 3 do
-				local a, b = trees[first], trees[second]
-				local deckA, deckB = a.decks[level], b.decks[level]
-				local dx, dz = unit(deckB.x - deckA.x, deckB.z - deckA.z)
-				-- Sideways, pointing away from the third tree.
-				local nx, nz = -dz, dx
-				local midPairX, midPairZ = (deckA.x + deckB.x) / 2, (deckA.z + deckB.z) / 2
-				if (third.x - midPairX) * nx + (third.z - midPairZ) * nz > 0 then
-					nx, nz = -nx, -nz
-				end
-				local shift = forest.bridgeShift[level]
-				local startX, startZ = deckA.x + nx * shift, deckA.z + nz * shift
-				local endX, endZ = deckB.x + nx * shift, deckB.z + nz * shift
-				local total = math.sqrt((endX - startX) ^ 2 + (endZ - startZ) ^ 2)
-				-- How far along the line it leaves deck A and reaches deck B.
-				local step = 0.1
-				local leave, reach = 0, total
-				while
-					leave < total
-					and MapRules.inOctagon(
-						deckA.x,
-						deckA.z,
-						a.out[1],
-						a.out[2],
-						forest.deckSize,
-						startX + dx * leave,
-						startZ + dz * leave
-					)
-				do
-					leave += step
-				end
-				while
-					reach > 0
-					and MapRules.inOctagon(
-						deckB.x,
-						deckB.z,
-						b.out[1],
-						b.out[2],
-						forest.deckSize,
-						startX + dx * reach,
-						startZ + dz * reach
-					)
-				do
-					reach -= step
-				end
-				-- Posts at each end, moved back onto the deck.
-				local posts = {}
-				for _, ending in { { leave, -1, deckA, a }, { reach, 1, deckB, b } } do
-					local distance, back, deck, tree = ending[1], ending[2], ending[3], ending[4]
-					for _, side in { -1, 1 } do
-						local inset = 0
-						local px, pz
-						repeat
-							local at = distance - back * inset
-							px = startX + dx * at + nx * side * postSide
-							pz = startZ + dz * at + nz * side * postSide
-							inset += step
-						until inset > forest.deckSize
-							or MapRules.inOctagon(
-								deck.x,
-								deck.z,
-								tree.out[1],
-								tree.out[2],
-								forest.deckSize,
-								px,
-								pz,
-								rope.postDiameter / 2
-							)
-						table.insert(posts, { px, pz })
+	-- Rock piles: beside each low deck, on the side nearest straight out
+	-- from the trunk where the whole pile is clear of the other decks, the
+	-- trunk and the bridges.
+	local pileReach = MapRules.rockPileReach(map)
+	local edge = forest.deckSize / 2 / math.cos(math.pi / 8) + forest.rockGap
+	for _, tree in trees do
+		local low = tree.decks[1]
+		local baseAngle = math.atan2(low.out[2], low.out[1])
+		local function clear(ux: number, uz: number): boolean
+			local sx, sz = low.x + ux * edge, low.z + uz * edge
+			for out = 0, pileReach, 1 do
+				for side = -6, 6, 3 do
+					local x = sx + ux * out - uz * side
+					local z = sz + uz * out + ux * side
+					for level = 2, 3 do
+						if onDeck(tree.decks[level], x, z, -2) then
+							return false
+						end
+					end
+					for _, bridge in bridges do
+						if
+							MapRules.distanceToSegment(x, z, bridge.from, bridge.to)
+							< rope.width / 2 + 2
+						then
+							return false
+						end
 					end
 				end
-				leave -= forest.bridgeOverlap
-				reach += forest.bridgeOverlap
-				table.insert(bridges, {
-					level = level,
-					from = { startX + dx * leave, startZ + dz * leave },
-					to = { startX + dx * reach, startZ + dz * reach },
-					-- Where the planks are off the decks (for clearance checks).
-					clearFrom = {
-						startX + dx * (leave + forest.bridgeOverlap),
-						startZ + dz * (leave + forest.bridgeOverlap),
-					},
-					clearTo = {
-						startX + dx * (reach - forest.bridgeOverlap),
-						startZ + dz * (reach - forest.bridgeOverlap),
-					},
-					top = deckA.top - forest.bridgeSink,
-					posts = posts,
-				})
+			end
+			return true
+		end
+		local chosenX, chosenZ = low.out[1], low.out[2]
+		local found = false
+		for turn = 0, 180, 10 do
+			for _, sign in { 1, -1 } do
+				local angle = baseAngle + math.rad(turn * sign)
+				local ux, uz = math.cos(angle), math.sin(angle)
+				if not found and clear(ux, uz) then
+					chosenX, chosenZ = ux, uz
+					found = true
+				end
+			end
+			if found then
+				break
 			end
 		end
+		tree.rocks =
+			{ x = low.x + chosenX * edge, z = low.z + chosenZ * edge, out = { chosenX, chosenZ } }
 	end
 	return { trees = trees, bridges = bridges }
+end
+
+-- How far a rock pile runs out from its start.
+function MapRules.rockPileReach(map: any): number
+	local reach = 0
+	for _, piece in map.Forest.rockPile do
+		reach = math.max(reach, piece.out + piece.depth / 2)
+	end
+	return reach
 end
 
 -- Shortest distance from (x, z) to the segment from a to b ({ x, z }).
@@ -1271,10 +1280,11 @@ function MapRules.forestTreeClear(
 				return false
 			end
 		end
-		for _, point in { tree.trunk, tree.rock } do
-			if math.sqrt((x - point[1]) ^ 2 + (z - point[2]) ^ 2) < reach + forest.rockWidth then
-				return false
-			end
+		local rocks = tree.rocks
+		local half = MapRules.rockPileReach(map) / 2
+		local pileX, pileZ = rocks.x + rocks.out[1] * half, rocks.z + rocks.out[2] * half
+		if math.sqrt((x - pileX) ^ 2 + (z - pileZ) ^ 2) < reach + half + forest.treeClearance then
+			return false
 		end
 	end
 	for _, bridge in layout.bridges do

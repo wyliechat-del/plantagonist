@@ -230,26 +230,40 @@ return function(t)
 		t.expect(math.abs(middle - bridge.swayStuds) < 1e-6, "the middle swings swayStuds")
 	end)
 
-	t.test("forest: decks one jump apart, bridges never over or under each other", function()
+	t.test("forest: decks one jump apart, bridges never over or under another deck", function()
 		local forest = Map.Forest
 		local layout = MapRules.forestLayout(Map)
 		t.expectEqual(#layout.trees, 3)
-		t.expectEqual(#layout.bridges, 9)
-		-- Climbing: ground to rock, rock to low deck, then deck to deck.
+		t.expectEqual(#layout.bridges, 3)
 		local jump = Plants.jumpHeight - 0.5
-		t.expect(forest.rockHeight <= jump, "rock is one jump")
-		t.expect(forest.deckTops[1] - forest.rockHeight <= jump, "rock to low deck")
-		t.expect(forest.deckTops[1] > Plants.jumpHeight, "low deck needs the rock")
-		for level = 2, 3 do
-			local step = forest.deckTops[level] - forest.deckTops[level - 1]
-			t.expect(step <= jump and step > 0, "each deck one jump higher")
+		-- Climbing the rock pile: ground to the lowest rock, rock to rock,
+		-- then the big rock to the low deck.
+		local heights = {}
+		for _, piece in forest.rockPile do
+			table.insert(heights, piece.height)
 		end
-		t.expect(forest.deckGap <= 3, "decks close enough to jump across")
+		table.sort(heights)
+		local previous = 0
+		for _, height in heights do
+			t.expect(height - previous <= jump, "each rock one hop up")
+			previous = height
+		end
+		t.expect(forest.deckTops[1] - previous <= jump, "top rock to low deck")
+		t.expect(forest.deckTops[1] > Plants.jumpHeight, "low deck needs the rocks")
 		local function distance(a: { number }, x: number, z: number): number
 			return math.sqrt((a[1] - x) ^ 2 + (a[2] - z) ^ 2)
 		end
-		-- Samples along a bridge's open span (off the decks), with its
-		-- two edges.
+		for _, tree in layout.trees do
+			for level = 2, 3 do
+				local step = forest.deckTops[level] - forest.deckTops[level - 1]
+				t.expect(step <= jump and step > 0, "each deck one jump higher")
+				-- Close enough to jump up to, but sticking out past the one
+				-- below.
+				local lower, upper = tree.decks[level - 1], tree.decks[level]
+				local apart = distance({ lower.x, lower.z }, upper.x, upper.z)
+				t.expect(apart < forest.deckSize and apart > forest.deckSize / 2, "decks offset")
+			end
+		end
 		local half = Map.RopeBridge.width / 2
 		local function samples(bridge: any): { { number } }
 			local list = {}
@@ -272,27 +286,28 @@ return function(t)
 				for _, tree in layout.trees do
 					t.expect(
 						distance(tree.trunk, point[1], point[2]) > forest.trunkDiameter / 2,
-						"bridge clear of trunks"
+						"clear of trunks"
 					)
-					for level, deck in tree.decks do
-						if level ~= bridge.level then
-							t.expect(
-								not MapRules.inOctagon(
-									deck.x,
-									deck.z,
-									tree.out[1],
-									tree.out[2],
-									forest.deckSize,
-									point[1],
-									point[2]
-								),
-								"bridge never over or under another deck"
-							)
-						end
+					for _, deck in tree.decks do
+						t.expect(
+							not MapRules.inOctagon(
+								deck.x,
+								deck.z,
+								deck.out[1],
+								deck.out[2],
+								forest.deckSize,
+								point[1],
+								point[2]
+							),
+							"bridge never over or under another deck"
+						)
 					end
 				end
-				for _, other in layout.bridges do
-					if other.level ~= bridge.level then
+			end
+			t.expectEqual(#bridge.posts, 4)
+			for _, other in layout.bridges do
+				if other ~= bridge then
+					for _, point in samples(bridge) do
 						t.expect(
 							MapRules.distanceToSegment(
 								point[1],
@@ -300,34 +315,36 @@ return function(t)
 								other.clearFrom,
 								other.clearTo
 							) > half,
-							"bridges at different heights never cross"
+							"bridges never cross"
 						)
 					end
 				end
 			end
-			-- Posts stand on their decks.
-			t.expectEqual(#bridge.posts, 4)
 		end
+		-- Rock piles stay out from under the higher decks.
 		for _, tree in layout.trees do
-			for _, deck in tree.decks do
-				t.expect(
-					not MapRules.inOctagon(
-						deck.x,
-						deck.z,
-						tree.out[1],
-						tree.out[2],
-						forest.deckSize,
-						tree.trunk[1],
-						tree.trunk[2],
-						-forest.trunkDiameter / 2
-					),
-					"trunk beside the decks, not through them"
-				)
+			local rocks = tree.rocks
+			for out = 0, MapRules.rockPileReach(Map), 1 do
+				local x, z = rocks.x + rocks.out[1] * out, rocks.z + rocks.out[2] * out
+				for level = 2, 3 do
+					local deck = tree.decks[level]
+					t.expect(
+						not MapRules.inOctagon(
+							deck.x,
+							deck.z,
+							deck.out[1],
+							deck.out[2],
+							forest.deckSize,
+							x,
+							z
+						),
+						"rocks not under a higher deck"
+					)
+				end
 			end
 		end
-		t.expect(
-			not MapRules.forestTreeClear(Map, layout, layout.trees[1].x, layout.trees[1].z, 10)
-		)
+		local first = layout.trees[1].decks[1]
+		t.expect(not MapRules.forestTreeClear(Map, layout, first.x, first.z, 10))
 	end)
 
 	t.test("water lilies grow beside their pads, not on them", function()
