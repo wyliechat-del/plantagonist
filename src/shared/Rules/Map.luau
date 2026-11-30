@@ -1106,8 +1106,8 @@ end
 -- pile: `x`, `z` where it starts beside the low deck and `out`, the unit
 -- way it runs)), and `bridges` (each with `level`, `from` and `to` { x, z }
 -- where its planks start and end inside the decks, `clearFrom` and
--- `clearTo` where they leave the decks, `top` (deck height at the ends)
--- and `posts` (four { x, z } on the decks)).
+-- `clearTo` where they leave the decks and `top` (deck height at the
+-- ends)).
 function MapRules.forestLayout(map: any): any
 	local forest = map.Forest
 	local rope = map.RopeBridge
@@ -1140,14 +1140,12 @@ function MapRules.forestLayout(map: any): any
 		)
 	end
 	local bridges = {}
-	local postSide = rope.width / 2 + rope.postDiameter / 2
 	local step = 0.1
 	for _, link in forest.bridges do
 		local level = link.level
 		local deckA = trees[link.from].decks[level]
 		local deckB = trees[link.to].decks[level]
 		local dx, dz = unit(deckB.x - deckA.x, deckB.z - deckA.z)
-		local nx, nz = -dz, dx
 		local total = math.sqrt((deckB.x - deckA.x) ^ 2 + (deckB.z - deckA.z) ^ 2)
 		local function at(distance: number): (number, number)
 			return deckA.x + dx * distance, deckA.z + dz * distance
@@ -1160,22 +1158,6 @@ function MapRules.forestLayout(map: any): any
 		while reach > 0 and onDeck(deckB, at(reach)) do
 			reach -= step
 		end
-		-- Posts at each end, moved back onto the deck.
-		local posts = {}
-		for _, ending in { { leave, -1, deckA }, { reach, 1, deckB } } do
-			local distance, back, deck = ending[1], ending[2], ending[3]
-			for _, side in { -1, 1 } do
-				local inset = 0
-				local px, pz
-				repeat
-					px, pz = at(distance - back * inset)
-					px += nx * side * postSide
-					pz += nz * side * postSide
-					inset += step
-				until inset > forest.deckSize or onDeck(deck, px, pz, rope.postDiameter / 2)
-				table.insert(posts, { px, pz })
-			end
-		end
 		local clearFromX, clearFromZ = at(leave)
 		local clearToX, clearToZ = at(reach)
 		local fromX, fromZ = at(leave - forest.bridgeOverlap)
@@ -1187,7 +1169,6 @@ function MapRules.forestLayout(map: any): any
 			clearFrom = { clearFromX, clearFromZ },
 			clearTo = { clearToX, clearToZ },
 			top = deckA.top - forest.bridgeSink,
-			posts = posts,
 		})
 	end
 

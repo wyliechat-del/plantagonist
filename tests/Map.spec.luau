@@ -304,7 +304,6 @@ return function(t)
 					end
 				end
 			end
-			t.expectEqual(#bridge.posts, 4)
 			for _, other in layout.bridges do
 				if other ~= bridge then
 					for _, point in samples(bridge) do

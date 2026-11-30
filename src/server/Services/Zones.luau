@@ -28,7 +28,7 @@ local function isRaised(plant: Plants.Plant): boolean
 	local origin = plant.root.Position
 	local result = workspace:Raycast(
 		origin,
-		Vector3.new(0, -8 * Plants.scale(plant), 0),
+		Vector3.new(0, -PlantsConfig.floorCheckDepth * Plants.scale(plant), 0),
 		MapBuilder.raycastParams()
 	)
 	if result == nil then
@@ -76,6 +76,14 @@ local function step()
 		local inAir = plant.humanoid.FloorMaterial == Enum.Material.Air
 		if plant.wasInAir and not inAir then
 			plant.jumpReadyAt = now + PlantsConfig.jumpRefreshSeconds
+		end
+		-- No wait on the forest climbing rocks, so plants hop straight up.
+		if
+			not inAir
+			and now < plant.jumpReadyAt
+			and MapBuilder.onClimbRock(position, PlantsConfig.floorCheckDepth * Plants.scale(plant))
+		then
+			plant.jumpReadyAt = now
 		end
 		plant.wasInAir = inAir
 		local speed = walkSpeed(plant, now) * (if inAir then PlantsConfig.airSpeedMultiplier else 1)

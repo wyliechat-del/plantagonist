@@ -32,6 +32,8 @@ Plants.jumpHeight = 7.2
 -- speed), and must wait `jumpRefreshSeconds` after landing to jump again.
 Plants.airSpeedMultiplier = 1.2
 Plants.jumpRefreshSeconds = 1
+-- How far below a plant's root (at scale 1) to look for what it stands on.
+Plants.floorCheckDepth = 8
 
 -- Blowfish ball: bounce speed away from danger.
 Plants.ballBounceSpeed = 60

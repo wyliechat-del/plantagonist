@@ -831,20 +831,26 @@ Map.Forest = table.freeze({
 	-- Lighter than the rope bridge planks (RopeBridge.plankColour).
 	deckColour = table.freeze({ 200, 165, 120 }),
 	-- The trunk rises through the decks to `trunkTop`, then narrows to
-	-- `upperTrunkDiameter` for `upperTrunkLength` more. A leafy crown
-	-- `crownSize` across hides the join, and a smaller one
-	-- (`topCrownSize`) sits on the very top (crowns are for looks only,
-	-- plants pass through them).
+	-- `upperTrunkDiameter` for `upperTrunkLength` more, with a leafy crown
+	-- `crownSize` across on the very top (for looks only, plants pass
+	-- through it).
 	trunkDiameter = 8.75,
 	trunkTop = 46,
 	upperTrunkDiameter = 3.5,
 	upperTrunkLength = 20,
 	crownSize = 24,
-	topCrownSize = 18,
-	-- A branch from the trunk out under each deck to its leaf clumps,
-	-- leaving the trunk `branchDrop` studs below the deck.
-	branchDiameter = 1.5,
-	branchDrop = 4,
+	-- Branches up the tree (build 16Q), each ending in a leaf puff: how
+	-- high it leaves the trunk, how thick and long it is (from the trunk's
+	-- side) and its puff size. The first points away from the high deck,
+	-- each next one is turned `branchTurnDegrees` more. They angle up by
+	-- `branchRiseDegrees`.
+	branches = table.freeze({
+		table.freeze({ height = 27, thickness = 3, length = 16, puff = 10 }),
+		table.freeze({ height = 48, thickness = 2.25, length = 12, puff = 8 }),
+		table.freeze({ height = 60, thickness = 2.25, length = 12, puff = 8 }),
+	}),
+	branchTurnDegrees = 120,
+	branchRiseDegrees = 25,
 	-- Leaf clumps under each deck's outer half (away from the trunk), for
 	-- looks only (no hiding): `underLeafOut` studs out from the deck's
 	-- middle, spread up to `underLeafReach`.
@@ -860,7 +866,9 @@ Map.Forest = table.freeze({
 	-- deck edge (`out`, to its middle) and to the side, its width (across),
 	-- depth (outwards) and height. The pile goes on the side of the low deck
 	-- nearest straight out from the trunk that is clear of the other decks
-	-- and the bridges, `rockGap` from the deck edge.
+	-- and the bridges, `rockGap` from the deck's corners (negative, so the
+	-- big block reaches a little under the deck). While a plant stands on
+	-- these rocks there is no wait between jumps.
 	rockPile = table.freeze({
 		-- The big block, a short hop below the low deck.
 		table.freeze({ out = 3.5, side = 0, width = 7, depth = 7, height = 8.5 }),
@@ -871,7 +879,17 @@ Map.Forest = table.freeze({
 		-- A low slab at the foot.
 		table.freeze({ out = 14, side = 0.5, width = 5, depth = 4, height = 2 }),
 	}),
-	rockGap = 0,
+	rockGap = -2,
+	-- A tall thin shard leaning on the side of the big block: where its
+	-- foot is (`out`, `side`), its size, and how far it leans in.
+	rockShard = table.freeze({
+		out = 3.5,
+		side = 4.8,
+		width = 1.5,
+		depth = 4,
+		height = 8,
+		leanDegrees = 18,
+	}),
 	-- Each rock is turned up to `rockTurnDegrees` either way and moved up
 	-- to `rockJitter` studs, so the pile looks less tidy.
 	rockTurnDegrees = 15,
@@ -891,8 +909,11 @@ Map.Forest = table.freeze({
 	looseRockMaxHeightShare = 0.9,
 	looseRockSink = 0.3,
 	-- Bridge planks reach `bridgeOverlap` studs into the decks,
-	-- `bridgeSink` below the deck top. Other sizes and the sway are the
-	-- swamp bridge's (Map.RopeBridge).
+	-- `bridgeSink` below the deck top, with smaller posts than the swamp
+	-- bridge's at the plank ends. Other sizes and the sway are the swamp
+	-- bridge's (Map.RopeBridge).
+	bridgePostDiameter = 1,
+	bridgePostHeight = 5.5,
 	bridgeSag = 1.5,
 	bridgeOverlap = 2,
 	bridgeSink = 0.05,

@@ -31,6 +31,8 @@ local rayParams = RaycastParams.new()
 -- What stops shots (ground and rock plus the shed's walls and roof) and
 -- what stops bites (that plus the shed's window openings).
 local shotParams = RaycastParams.new()
+local climbParams = RaycastParams.new()
+climbParams.FilterType = Enum.RaycastFilterType.Include
 local biteParams = RaycastParams.new()
 
 local GROUND = Map.groundY
@@ -622,6 +624,8 @@ local function ropeBridgeModel(options: {
 	ramps: boolean,
 	posts: { Vector3 }?,
 	postBase: number,
+	postDiameter: number?,
+	postHeight: number?,
 }): Model
 	local bridge = Map.RopeBridge
 	local model = Instance.new("Model")
@@ -682,9 +686,11 @@ local function ropeBridgeModel(options: {
 		end
 	end
 	-- Posts (default: at the four corners).
+	local postDiameter = options.postDiameter or bridge.postDiameter
+	local postHeight = options.postHeight or bridge.postHeight
 	local posts = options.posts
 	if posts == nil then
-		local postOffset = bridge.width / 2 + bridge.postDiameter / 2
+		local postOffset = bridge.width / 2 + postDiameter / 2
 		local corners = {}
 		for _, direction in { -1, 1 } do
 			for _, side in { -1, 1 } do
@@ -698,8 +704,8 @@ local function ropeBridgeModel(options: {
 		Util.part({
 			Name = "Post",
 			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(bridge.postHeight, bridge.postDiameter, bridge.postDiameter),
-			CFrame = CFrame.new(point.X, options.postBase + bridge.postHeight / 2, point.Z)
+			Size = Vector3.new(postHeight, postDiameter, postDiameter),
+			CFrame = CFrame.new(point.X, options.postBase + postHeight / 2, point.Z)
 				* CFrame.Angles(0, 0, math.rad(90)),
 			Color = postColour,
 			Material = Enum.Material.Wood,
@@ -3004,6 +3010,12 @@ end
 -- each level with leaves under it, and a rock to climb up to the low deck.
 local function buildBigTrees(parent: Instance, layout: any)
 	local forest = Map.Forest
+	-- The climbing rocks, in their own folder (no wait between jumps on
+	-- them; see MapBuilder.onClimbRock).
+	local climbRocks = Instance.new("Folder")
+	climbRocks.Name = "ClimbRocks"
+	climbRocks.Parent = parent
+	climbParams.FilterDescendantsInstances = { climbRocks }
 	local deckColour = Util.colour(forest.deckColour)
 	for index, bigTree in layout.trees do
 		local model = Instance.new("Model")
@@ -3028,14 +3040,29 @@ local function buildBigTrees(parent: Instance, layout: any)
 			BARK,
 			Enum.Material.Wood
 		)
-		-- The first crown hides where the trunk narrows; a smaller one tops it.
-		leafBall(
-			model,
-			"Crown",
-			Vector3.new(trunkX, GROUND + forest.trunkTop, trunkZ),
-			forest.crownSize
-		)
-		leafBall(model, "TopCrown", Vector3.new(trunkX, topOfTrunk, trunkZ), forest.topCrownSize)
+		leafBall(model, "Crown", Vector3.new(trunkX, topOfTrunk, trunkZ), forest.crownSize)
+		-- Branches up the tree, the first pointing away from the high deck,
+		-- each next one turned further round, each ending in a leaf puff.
+		local high = bigTree.decks[3]
+		local firstAngle = math.atan2(-high.out[2], -high.out[1])
+		local rise = math.rad(forest.branchRiseDegrees)
+		for i, branch in forest.branches do
+			local angle = firstAngle + math.rad(forest.branchTurnDegrees) * (i - 1)
+			local direction = Vector3.new(
+				math.cos(angle) * math.cos(rise),
+				math.sin(rise),
+				math.sin(angle) * math.cos(rise)
+			)
+			local trunkRadius = (
+				if branch.height < forest.trunkTop
+					then forest.trunkDiameter
+					else forest.upperTrunkDiameter
+			) / 2
+			local base = Vector3.new(trunkX, GROUND + branch.height, trunkZ)
+			local tip = base + direction * (trunkRadius + branch.length)
+			beam(model, "Branch", base, tip, branch.thickness, BARK, Enum.Material.Wood)
+			leafBall(model, "BranchLeaves", tip, branch.puff)
+		end
 		for _, deck in bigTree.decks do
 			local centre = Vector3.new(deck.x, 0, deck.z)
 			local out = Vector3.new(deck.out[1], 0, deck.out[2])
@@ -3051,15 +3078,6 @@ local function buildBigTrees(parent: Instance, layout: any)
 			local underside = deck.top - forest.deckThickness
 			-- Where the leaf clumps hang: under the deck's outer half.
 			local spot = centre + out * forest.underLeafOut
-			beam(
-				model,
-				"Branch",
-				Vector3.new(trunkX, underside - forest.branchDrop, trunkZ),
-				Vector3.new(spot.X, underside - forest.branchDiameter / 2, spot.Z),
-				forest.branchDiameter,
-				BARK,
-				Enum.Material.Wood
-			)
 			for _ = 1, forest.underLeaves do
 				local size = Util.between(forest.underLeafMinSize, forest.underLeafMaxSize)
 				local angle = Util.random() * math.pi * 2
@@ -3095,9 +3113,22 @@ local function buildBigTrees(parent: Instance, layout: any)
 				),
 				Color = variedColour(Map.Hills.riseColours[2], Map.Hills.slabColourVariation),
 				Material = Enum.Material.Slate,
-				Parent = model,
+				Parent = climbRocks,
 			})
 		end
+		-- A thin shard leaning in on the big block's side.
+		local shard = forest.rockShard
+		local lean = math.rad(shard.leanDegrees)
+		Util.part({
+			Name = "Rock",
+			Size = Vector3.new(shard.width, shard.height, shard.depth),
+			CFrame = pileFrame
+				* CFrame.new(shard.side, shard.height / 2 * math.cos(lean), -shard.out)
+				* CFrame.Angles(0, 0, lean),
+			Color = variedColour(Map.Hills.riseColours[2], Map.Hills.slabColourVariation),
+			Material = Enum.Material.Slate,
+			Parent = climbRocks,
+		})
 		-- Loose rocks round the sides.
 		for _ = 1, Util.roll(forest.looseRocksMin, forest.looseRocksMax) do
 			local size = Util.between(forest.looseRockMinSize, forest.looseRockMaxSize)
@@ -3115,7 +3146,7 @@ local function buildBigTrees(parent: Instance, layout: any)
 					* CFrame.Angles(0, Util.random() * math.pi * 2, 0),
 				Color = variedColour(Map.Hills.riseColours[2], Map.Hills.slabColourVariation),
 				Material = Enum.Material.Slate,
-				Parent = model,
+				Parent = climbRocks,
 			})
 		end
 		model.Parent = parent
@@ -3124,10 +3155,6 @@ local function buildBigTrees(parent: Instance, layout: any)
 	for _, bridge in layout.bridges do
 		local from = Vector3.new(bridge.from[1], 0, bridge.from[2])
 		local to = Vector3.new(bridge.to[1], 0, bridge.to[2])
-		local posts = {}
-		for _, point in bridge.posts do
-			table.insert(posts, Vector3.new(point[1], 0, point[2]))
-		end
 		ropeBridgeModel({
 			parent = parent,
 			centre = (from + to) / 2,
@@ -3136,8 +3163,9 @@ local function buildBigTrees(parent: Instance, layout: any)
 			endHeight = bridge.top,
 			sag = forestCfg.bridgeSag,
 			ramps = false,
-			posts = posts,
 			postBase = bridge.top + forestCfg.bridgeSink,
+			postDiameter = forestCfg.bridgePostDiameter,
+			postHeight = forestCfg.bridgePostHeight,
 		})
 	end
 end
@@ -3936,6 +3964,12 @@ function MapBuilder.tunnelExit(position: Vector3): Vector3?
 		return nil
 	end
 	return Vector3.new(x, MapBuilder.groundY(x, z), z)
+end
+
+-- Whether a plant whose root is at `position` stands on a forest
+-- climbing rock (looking down up to `depth` studs).
+function MapBuilder.onClimbRock(position: Vector3, depth: number): boolean
+	return workspace:Raycast(position, Vector3.new(0, -depth, 0), climbParams) ~= nil
 end
 
 function MapBuilder.raycastParams(): RaycastParams
