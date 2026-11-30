@@ -1285,14 +1285,80 @@ function MapRules.forestTreeClear(
 			return false
 		end
 	end
+	local logHalf = forest.logInnerWidth / 2 + forest.logThickness
 	for _, log in forest.logs do
-		local along = if log.alongZ then math.abs(z - log.z) else math.abs(x - log.x)
-		local across = if log.alongZ then math.abs(x - log.x) else math.abs(z - log.z)
-		if along < log.length / 2 + 8 and across < 12 then
+		local along, across = MapRules.logLocal(log, x, z)
+		if math.abs(along) < log.length / 2 + reach and math.abs(across) < logHalf + reach then
 			return false
 		end
 	end
 	return true
+end
+
+-- A point in a hollow log's own frame: how far along the log from its
+-- middle, and how far across.
+function MapRules.logLocal(log: any, x: number, z: number): (number, number)
+	if log.alongZ then
+		return z - log.z, x - log.x
+	end
+	return x - log.x, z - log.z
+end
+
+-- The hollow log (from map.Forest.logs) whose inside holds the point
+-- (x, z) at `height` studs above the ground, or nil.
+function MapRules.hollowLogAt(map: any, x: number, height: number, z: number): any
+	local forest = map.Forest
+	for _, log in forest.logs do
+		local along, across = MapRules.logLocal(log, x, z)
+		if
+			math.abs(along) <= log.length / 2
+			and math.abs(across) <= forest.logInnerWidth / 2
+			and height < forest.logClearance
+		then
+			return log
+		end
+	end
+	return nil
+end
+
+-- Where a plant inside a hollow log is put out when it grows too big:
+-- `logExitMargin` beyond the nearer end. Nil when not in a log.
+function MapRules.hollowLogExit(map: any, x: number, height: number, z: number): (number?, number?)
+	local log = MapRules.hollowLogAt(map, x, height, z)
+	if log == nil then
+		return nil, nil
+	end
+	local along = MapRules.logLocal(log, x, z)
+	local out = (log.length / 2 + map.Forest.logExitMargin) * (if along < 0 then -1 else 1)
+	if log.alongZ then
+		return log.x, log.z + out
+	end
+	return log.x + out, log.z
+end
+
+-- The hollow log's cross section (from the floor's middle: x across, y up)
+-- as matching inner and outer points round the arch, from one wall's foot
+-- over the top to the other's. `inset` moves the inner line inwards
+-- (positive) from the log's inside.
+function MapRules.hollowLogSection(map: any, inset: number): ({ { number } }, { { number } })
+	local forest = map.Forest
+	local half = forest.logInnerWidth / 2 - inset
+	local wall = forest.logWallHeight
+	local rise = forest.logClearance - inset - wall
+	local thickness = forest.logThickness + inset
+	local inner, outer = {}, {}
+	table.insert(inner, { half, 0 })
+	table.insert(outer, { half + thickness, 0 })
+	local pieces = forest.logArchPieces * 2
+	for i = 0, pieces do
+		local angle = math.pi * i / pieces
+		local c, s = math.cos(angle), math.sin(angle)
+		table.insert(inner, { half * c, wall + rise * s })
+		table.insert(outer, { (half + thickness) * c, wall + (rise + thickness) * s })
+	end
+	table.insert(inner, { -half, 0 })
+	table.insert(outer, { -half - thickness, 0 })
+	return inner, outer
 end
 
 -- Upward speed that lifts a frog hop `height` studs under `gravity`

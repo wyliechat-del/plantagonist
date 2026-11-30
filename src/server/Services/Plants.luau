@@ -213,6 +213,7 @@ function Plants.setRings(plant: Plant, rings: number, cause: string): { string }
 			Effects.send(player, "sound", { name = "levelUp" })
 			Log.event(player, `ReachedLevel{newLevel}`, math.floor(now - plant.spawnedAt), cause)
 			-- Too big for the tunnels: put out at the nearest way out.
+			-- Too big for a hollow log: put out past the nearer end.
 			-- Too big for the potting shed: put out of the nearer door.
 			local function outgrew(limit: number): boolean
 				return newLevel > limit and oldLevel <= limit
@@ -220,6 +221,9 @@ function Plants.setRings(plant: Plant, rings: number, cause: string): { string }
 			local exit = if outgrew(Map.Hills.tunnelMaxLevel)
 				then MapBuilder.tunnelExit(Plants.position(plant))
 				else nil
+			if exit == nil and outgrew(Map.Forest.logMaxLevel) then
+				exit = MapBuilder.hollowLogExit(Plants.position(plant))
+			end
 			if exit == nil and outgrew(Map.Grassland.shed.maxLevel) then
 				exit = MapBuilder.shedExit(Plants.position(plant))
 			end

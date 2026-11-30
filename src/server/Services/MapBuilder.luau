@@ -3102,13 +3102,114 @@ local function buildBigTrees(parent: Instance, layout: any)
 	end
 end
 
+-- One hollow log: an arched shell of bark round a tunnel-sized inside
+-- with a flat floor on the ground, lined with lighter wood inside and on
+-- the cut ends, with a broken branch stub or two.
+local function hollowLog(parent: Instance, log: any)
+	local forest = Map.Forest
+	local model = Instance.new("Model")
+	model.Name = "HollowLog"
+	local axis = if log.alongZ then Vector3.zAxis else Vector3.xAxis
+	local across = if log.alongZ then Vector3.xAxis else Vector3.zAxis
+	local origin = Vector3.new(log.x, GROUND, log.z)
+	local function point(p: { number }): Vector3
+		return across * p[1] + Vector3.yAxis * p[2]
+	end
+	-- A block filling each piece between two matching lines of the cross
+	-- section, `length` long, its middle `shift` along the log.
+	local function ring(
+		inner: { { number } },
+		outer: { { number } },
+		length: number,
+		shift: number,
+		colour: Color3,
+		name: string
+	)
+		for i = 1, #inner - 1 do
+			local startMid = (point(inner[i]) + point(outer[i])) / 2
+			local endMid = (point(inner[i + 1]) + point(outer[i + 1])) / 2
+			local innerMid = (point(inner[i]) + point(inner[i + 1])) / 2
+			local outerMid = (point(outer[i]) + point(outer[i + 1])) / 2
+			local chord = endMid - startMid
+			local thickness = (outerMid - innerMid).Magnitude
+			local xVector = chord.Unit
+			local yVector = (outerMid - innerMid).Unit
+			-- Square the thickness direction to the chord.
+			yVector = (yVector - xVector * yVector:Dot(xVector)).Unit
+			local centre = origin + (startMid + endMid) / 2 + axis * shift
+			-- A little longer than the chord so the pieces meet with no gaps.
+			Util.part({
+				Name = name,
+				Size = Vector3.new(chord.Magnitude + forest.logLining, thickness, length),
+				CFrame = CFrame.fromMatrix(centre, xVector, yVector),
+				Color = colour,
+				Material = Enum.Material.Wood,
+				Parent = model,
+			})
+		end
+	end
+	local bark = Util.colour(forest.barkColour)
+	local inside = Util.colour(forest.logInsideColour)
+	local tunnel, liningOuter = MapRules.hollowLogSection(Map, 0)
+	local shellInner, shellOuter = MapRules.hollowLogSection(Map, -forest.logLining)
+	ring(shellInner, shellOuter, log.length, 0, bark, "Bark")
+	ring(tunnel, shellInner, log.length, 0, inside, "Inside")
+	for _, side in { -1, 1 } do
+		ring(
+			tunnel,
+			liningOuter,
+			forest.logLining,
+			side * (log.length / 2 + forest.logLining / 2),
+			inside,
+			"CutEnd"
+		)
+	end
+	-- Broken branch stubs out of the side or top, tilted a little.
+	local centreLine = Vector3.yAxis * forest.logWallHeight
+	for _ = 1, Util.roll(forest.logStubsMin, forest.logStubsMax) do
+		local spot = shellOuter[Util.roll(2, #shellOuter - 1)]
+		local surface = point(spot)
+		local outward = if spot[2] <= forest.logWallHeight
+			then across * math.sign(spot[1])
+			else (surface - centreLine).Unit
+		local tilt = math.rad(Util.between(-forest.logStubTiltDegrees, forest.logStubTiltDegrees))
+		local direction = (outward * math.cos(tilt) + axis * math.sin(tilt)).Unit
+		local length = Util.between(forest.logStubMinLength, forest.logStubMaxLength)
+		local diameter = Util.between(forest.logStubMinDiameter, forest.logStubMaxDiameter)
+		local along = Util.between(
+			-log.length / 2 + forest.logStubEndGap,
+			log.length / 2 - forest.logStubEndGap
+		)
+		-- Sunk into the bark by its own radius.
+		local base = origin + surface + axis * along - direction * (diameter / 2)
+		beam(
+			model,
+			"BranchStub",
+			base,
+			base + direction * length,
+			diameter,
+			bark,
+			Enum.Material.Wood
+		)
+	end
+	model.Parent = parent
+end
+
+local function buildHollowLogs()
+	local logs = Instance.new("Folder")
+	logs.Name = "HollowLogs"
+	logs.Parent = folder
+	for _, log in Map.Forest.logs do
+		hollowLog(logs, log)
+	end
+end
+
 local function buildForest()
 	local forest = Instance.new("Folder")
 	forest.Name = "Forest"
 	forest.Parent = folder
 	local layout = MapRules.forestLayout(Map)
 	buildBigTrees(forest, layout)
-	local logs = Map.Forest.logs
 	local placed = 0
 	local tries = 0
 	while placed < Map.Forest.trees and tries < Map.Forest.trees * 20 do
@@ -3119,30 +3220,6 @@ local function buildForest()
 			tree(forest, x, z, 14 + Util.random() * 10, crown)
 			placed += 1
 		end
-	end
-	local clearance = Map.Forest.logClearance
-	for _, log in logs do
-		-- Built along X, then turned a quarter for logs that run along Z.
-		local frame = CFrame.new(log.x, GROUND, log.z)
-			* (if log.alongZ then CFrame.Angles(0, math.rad(90), 0) else CFrame.identity)
-		for _, side in { -1, 1 } do
-			Util.part({
-				Name = "LogSide",
-				Size = Vector3.new(log.length, clearance, 1.5),
-				CFrame = frame * CFrame.new(0, clearance / 2, side * 3.75),
-				Color = BARK,
-				Material = Enum.Material.Wood,
-				Parent = forest,
-			})
-		end
-		Util.part({
-			Name = "LogTop",
-			Size = Vector3.new(log.length, 2, 9),
-			CFrame = frame * CFrame.new(0, clearance + 1, 0),
-			Color = BARK,
-			Material = Enum.Material.Wood,
-			Parent = forest,
-		})
 	end
 end
 
@@ -3834,6 +3911,16 @@ function MapBuilder.biteParams(): RaycastParams
 end
 
 -- Where a plant in the shed is put out (outside the nearer door), or nil.
+-- Where a plant grown too big inside a hollow log goes: past the nearer
+-- end. Nil when the plant isn't in a log.
+function MapBuilder.hollowLogExit(position: Vector3): Vector3?
+	local x, z = MapRules.hollowLogExit(Map, position.X, position.Y - GROUND, position.Z)
+	if x == nil or z == nil then
+		return nil
+	end
+	return Vector3.new(x, MapBuilder.groundY(x, z), z)
+end
+
 function MapBuilder.shedExit(position: Vector3): Vector3?
 	local x, z = MapRules.shedExit(Map, position.X, position.Z)
 	if x == nil or z == nil then
@@ -3867,8 +3954,11 @@ function MapBuilder.start()
 	buildField()
 	buildConservatory()
 	buildForest()
+	buildHollowLogs()
 	buildGrassland()
 	local blockers = table.clone(rayParams.FilterDescendantsInstances)
+	-- Attacks don't go through the hollow logs' wood.
+	table.insert(blockers, folder:FindFirstChild("HollowLogs") :: Instance)
 	table.insert(blockers, folder:FindFirstChild("ShedWalls") :: Instance)
 	for _, params in { shotParams, biteParams } do
 		params.FilterType = Enum.RaycastFilterType.Include

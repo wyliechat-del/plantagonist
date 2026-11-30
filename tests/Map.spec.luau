@@ -450,7 +450,7 @@ return function(t)
 		return Plants.heightAtScale1 * Plants.scaleByLevel[level]
 	end
 
-	t.test("tunnels fit levels 1 to 3 under the arch, logs fit levels 1 and 2", function()
+	t.test("tunnels fit levels 1 to 3 under the arch, logs the same", function()
 		local hills = Map.Hills
 		t.expect(plantHeight(3) < hills.tunnelClearance, "level 3 fits a tunnel")
 		t.expect(plantHeight(4) > hills.tunnelClearance, "level 4 doesn't")
@@ -466,8 +466,32 @@ return function(t)
 		t.expectEqual(MapRules.archHeight(7, 10, 6, 0), 7)
 		t.expectEqual(MapRules.archHeight(7, 10, 6, 6), 10)
 		t.expectEqual(MapRules.archHeight(7, 10, 6, 20), 10)
-		t.expect(plantHeight(2) < Map.Forest.logClearance, "level 2 fits a log")
-		t.expect(plantHeight(3) > Map.Forest.logClearance, "level 3 doesn't")
+		local forest = Map.Forest
+		t.expect(plantHeight(forest.logMaxLevel) < forest.logClearance, "level 3 fits a log")
+		t.expect(plantHeight(forest.logMaxLevel + 1) > forest.logClearance, "level 4 doesn't")
+		t.expectEqual(forest.logClearance, hills.tunnelClearance, "logs are tunnel sized")
+		t.expectEqual(forest.logWallHeight, hills.tunnelWallHeight)
+		t.expectEqual(forest.logInnerWidth, hills.tunnelArchReach * 2)
+		-- Put out past the nearer end, and only from inside.
+		local log = forest.logs[2]
+		local x, z = MapRules.hollowLogExit(Map, log.x + log.length / 2 - 3, 4, log.z)
+		t.expectEqual(x, log.x + log.length / 2 + forest.logExitMargin)
+		t.expectEqual(z, log.z)
+		t.expectEqual(
+			MapRules.hollowLogExit(Map, log.x, forest.logClearance + 3, log.z),
+			nil,
+			"on top"
+		)
+		t.expectEqual(MapRules.hollowLogExit(Map, log.x, 4, log.z + 20), nil, "outside")
+		-- The cross section: flat floor, the arch peaks at the clearance.
+		local inner, outer = MapRules.hollowLogSection(Map, 0)
+		t.expectEqual(#inner, #outer)
+		t.expectEqual(inner[1][2], 0)
+		local top = inner[forest.logArchPieces + 2]
+		t.expect(
+			math.abs(top[2] - forest.logClearance) < 1e-6 and math.abs(top[1]) < 1e-6,
+			"arch top"
+		)
 	end)
 
 	t.test("rises: First over the tunnels, Second one jump more, Third blocks", function()

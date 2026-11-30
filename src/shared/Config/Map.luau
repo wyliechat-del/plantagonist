@@ -841,15 +841,43 @@ Map.Forest = table.freeze({
 	-- trees and the bridges.
 	trees = 35,
 	treeClearance = 4,
-	-- Hollow logs (temporary blocks), placed from Wylie's forest map.
-	-- `alongZ` logs run north to south, the rest east to west.
+	-- Hollow logs, placed from Wylie's forest map (build 16N). `alongZ`
+	-- logs run north to south, the rest east to west.
 	logs = table.freeze({
 		table.freeze({ x = -298, z = 100, length = 40, alongZ = true }),
 		table.freeze({ x = -134, z = 171, length = 40, alongZ = false }),
 		table.freeze({ x = -259, z = 260, length = 50, alongZ = false }),
 		table.freeze({ x = -62, z = 280, length = 40, alongZ = true }),
 	}),
-	logClearance = 7,
+	-- Inside, a log is the size of a Hills tunnel: a flat floor on the
+	-- ground, `logInnerWidth` wide, `logWallHeight` high at the walls,
+	-- arching to `logClearance` in the middle. The wood is `logThickness`
+	-- thick all round (rounded over the top outside), in `logArchPieces`
+	-- pieces each side of the arch. The inside and the cut ends are lined
+	-- with lighter wood `logLining` thick; the cut ends stick out that far.
+	logInnerWidth = 12,
+	logWallHeight = 7,
+	logClearance = 10,
+	logThickness = 2,
+	logArchPieces = 8,
+	logLining = 0.3,
+	barkColour = table.freeze({ 95, 70, 50 }),
+	logInsideColour = table.freeze({ 175, 135, 95 }),
+	-- Broken branch stubs: between `logStubsMin` and `logStubsMax` per
+	-- log, at least `logStubEndGap` from either end, sticking out of the
+	-- side or top and tilted up to `logStubTiltDegrees`.
+	logStubsMin = 1,
+	logStubsMax = 2,
+	logStubEndGap = 6,
+	logStubMinDiameter = 1.5,
+	logStubMaxDiameter = 2.5,
+	logStubMinLength = 4,
+	logStubMaxLength = 7,
+	logStubTiltDegrees = 35,
+	-- A plant that grows past this level inside a log is put out at the
+	-- nearer end, `logExitMargin` studs out.
+	logMaxLevel = 3,
+	logExitMargin = 4,
 })
 
 -- Grassland: tall grass to hide in, and cow fields (laid out from Wylie's
