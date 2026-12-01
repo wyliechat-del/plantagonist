@@ -1002,4 +1002,75 @@ return function(t)
 		local reach = shed.doorWidth * -math.cos(math.rad(shed.doorOpen))
 		t.expect(shed.doorWidth / 2 + reach < (shed.z1 - shed.z0) / 2, "door clear of the corner")
 	end)
+
+	t.test("conservatory: statues face the middle in front of each door", function()
+		local c = Map.Conservatory
+		t.expectEqual(#c.statues, 4)
+		local half = c.statueBox[1] / 2
+		for _, statue in c.statues do
+			local x, z, fx, fz = MapRules.statueSpot(Map, statue)
+			-- On the door's axis, facing the middle.
+			t.expectEqual(x * fz - z * fx, 0)
+			t.expect(x * fx + z * fz < 0, `{statue.name} faces the middle`)
+			-- Inside the walls, past the fountain.
+			local d = MapRules.distanceFromCentre(x, z)
+			t.expect(d + half < c.halfSize - c.wallThickness, `{statue.name} inside`)
+			t.expect(d - half > MapRules.fountainRadius(Map) + 4, `{statue.name} clear of fountain`)
+		end
+		t.expect(MapRules.statueNamed(Map, c.flagStatue) ~= nil, "flag statue exists")
+	end)
+
+	t.test("conservatory: spawn spots sit between the fountain and a statue", function()
+		local c = Map.Conservatory
+		local fountain = MapRules.fountainRadius(Map)
+		for _, statue in c.statues do
+			local sx, sz = MapRules.statueSpot(Map, statue)
+			for _, offset in { -1, 0, 1 } do
+				local x, z, fx, fz = MapRules.conservatorySpawn(Map, statue, offset)
+				t.expect(MapRules.distanceFromCentre(x, z) > fountain + 2, "clear of the fountain")
+				-- In front of the statue's box, on the middle side.
+				local ahead = (x - sx) * fx + (z - sz) * fz
+				t.expect(ahead > c.statueBox[3] / 2 + 1, "in front of the statue")
+				t.expectEqual(fx, -statue.side[1])
+				t.expectEqual(fz, -statue.side[2])
+			end
+		end
+	end)
+
+	t.test("conservatory: 12 bushes and 8 flower pots, clear of statues and doors", function()
+		local c = Map.Conservatory
+		local plants = MapRules.cornerPlants(Map)
+		local bushes, flowers = 0, 0
+		local colours = {}
+		for _, plant in plants do
+			if plant.kind == "bush" then
+				bushes += 1
+			else
+				flowers += 1
+				colours[plant.colour] = true
+			end
+			local reach = c.bush.potWidth / 2
+			t.expect(
+				math.max(math.abs(plant.x), math.abs(plant.z)) + reach < c.halfSize - 1,
+				"inside"
+			)
+			-- Not in a doorway (doors are in the middle of each wall).
+			t.expect(
+				math.min(math.abs(plant.x), math.abs(plant.z)) - reach > c.doorWidth / 2,
+				"clear of door"
+			)
+			for _, statue in c.statues do
+				local sx, sz = MapRules.statueSpot(Map, statue)
+				local gap = math.max(math.abs(plant.x - sx), math.abs(plant.z - sz))
+				t.expect(gap > c.statueBox[1] / 2 + reach + 2, "clear of statue")
+			end
+		end
+		t.expectEqual(bushes, 12)
+		t.expectEqual(flowers, 8)
+		local count = 0
+		for _ in colours do
+			count += 1
+		end
+		t.expectEqual(count, 4)
+	end)
 end

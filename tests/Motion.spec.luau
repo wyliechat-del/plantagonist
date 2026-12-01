@@ -1,4 +1,5 @@
 local FruitModels = require("../src/shared/Config/FruitModels")
+local Map = require("../src/shared/Config/Map")
 local Motion = require("../src/shared/Rules/Motion")
 
 return function(t)
@@ -57,11 +58,25 @@ return function(t)
 	end)
 
 	t.test("fruit models: one for each forest tree's fruit, with a body colour", function()
-		local Map = require("../src/shared/Config/Map")
 		for _, powerUp in Map.Forest.treeFruit do
 			local info = FruitModels.byPowerUp[powerUp]
 			t.expect(info ~= nil, powerUp)
 			t.expect(info.colours[info.body] ~= nil, "body has a colour")
 		end
+	end)
+
+	t.test("entry spin: one full turn, slowing to a stop", function()
+		local spin = Map.Conservatory.spawn
+		local seconds, turns = spin.spinSeconds, spin.spinTurns
+		t.expectEqual(Motion.spin(0, seconds, turns), 0)
+		t.expect(math.abs(Motion.spin(seconds, seconds, turns) - turns * 2 * math.pi) < 1e-9)
+		t.expectEqual(
+			Motion.spin(seconds * 2, seconds, turns),
+			Motion.spin(seconds, seconds, turns)
+		)
+		local first = Motion.spin(seconds / 4, seconds, turns)
+		local last = Motion.spin(seconds, seconds, turns)
+			- Motion.spin(seconds * 3 / 4, seconds, turns)
+		t.expect(first > last, "faster at the start")
 	end)
 end

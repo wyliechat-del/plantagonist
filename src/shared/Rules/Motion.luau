@@ -54,4 +54,13 @@ function Motion.keys(keys: { any }, share: number): ({ number }, { number }, num
 	return offset, scale, turn, opacity
 end
 
+-- The entry spin: the turn (radians) at time `t` of a spin lasting
+-- `seconds` that goes round `turns` times, fast at first and slowing to a
+-- stop.
+function Motion.spin(t: number, seconds: number, turns: number): number
+	local share = math.clamp(t / seconds, 0, 1)
+	local eased = 1 - (1 - share) ^ 3
+	return eased * turns * 2 * math.pi
+end
+
 return Motion

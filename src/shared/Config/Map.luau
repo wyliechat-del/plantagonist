@@ -73,6 +73,126 @@ Map.Conservatory = table.freeze({
 			table.freeze({ 220, 117, 66 }),
 		}),
 	}),
+	-- Inside (build 17A, from Wylie's layout drawing). Marsh door is north
+	-- (-Z), Desert east (+X), Farm south (+Z), Forest west (-X).
+	-- The four statues (models of these names in ServerStorage, imported
+	-- from models/statues) stand `statueDistance` from the middle in front
+	-- of a door each, facing the middle. `side` is the door's direction.
+	statues = table.freeze({
+		table.freeze({ name = "Ceres", side = table.freeze({ 0, -1 }) }),
+		table.freeze({ name = "Diana", side = table.freeze({ 1, 0 }) }),
+		table.freeze({ name = "Flora", side = table.freeze({ 0, 1 }) }),
+		table.freeze({ name = "Pomona", side = table.freeze({ -1, 0 }) }),
+	}),
+	statueDistance = 16,
+	-- The statue model's pedestal part and its middle in the model (the
+	-- model's front, with the name, is its -Z side).
+	statuePedestal = "Pedestal",
+	statuePedestalCentre = table.freeze({ 0, 2.427, 0 }),
+	-- Extra turn (degrees) if the imported statues face the wrong way.
+	statueTurn = 0,
+	-- Plants bump into a plain invisible box this size, not the statue.
+	statueBox = table.freeze({ 6.7, 14, 6.7 }),
+	-- Statue colours by part name. Parts whose names start with "Outline"
+	-- take `outline`; other parts not listed take Marble.
+	statueColours = table.freeze({
+		Marble = table.freeze({ 243, 240, 232 }),
+		Pedestal = table.freeze({ 226, 223, 216 }),
+		Letters = table.freeze({ 66, 66, 74 }),
+		Veins = table.freeze({ 190, 188, 196 }),
+		outline = table.freeze({ 0, 0, 0 }),
+	}),
+	-- Plants appear in front of a random statue, `distance` from the
+	-- middle, up to `spread` to either side, `lift` above the floor, facing
+	-- the middle. On arrival they spin round `turns` times in `spinSeconds`.
+	spawn = table.freeze({
+		distance = 9.5,
+		spread = 2,
+		lift = 4,
+		spinSeconds = 0.75,
+		spinTurns = 1,
+	}),
+	-- The build flag stands beside the spawn spot of this statue, `side`
+	-- studs to its side and `back` studs nearer the statue.
+	flagStatue = "Flora",
+	flagSide = 6,
+	flagBack = 1.5,
+	-- Corner plants: in each corner a bush right in the corner (`corner`
+	-- from the middle along both axes), then along each wall a flower pot
+	-- at `flower` and a bush at `bush`.
+	corner = 23,
+	cornerFlower = 17,
+	cornerBush = 11,
+	-- Flower colour per corner (from the roof glass), by the corner's
+	-- signs: Marsh/Forest pink, Marsh/Desert yellow, Desert/Farm orange,
+	-- Farm/Forest green.
+	cornerColours = table.freeze({
+		table.freeze({ signX = -1, signZ = -1, colour = table.freeze({ 203, 33, 162 }) }),
+		table.freeze({ signX = 1, signZ = -1, colour = table.freeze({ 222, 211, 20 }) }),
+		table.freeze({ signX = 1, signZ = 1, colour = table.freeze({ 220, 117, 66 }) }),
+		table.freeze({ signX = -1, signZ = 1, colour = table.freeze({ 57, 181, 74 }) }),
+	}),
+	-- Bush: a terracotta pot with a ball of leaves.
+	bush = table.freeze({
+		potHeight = 3,
+		potWidth = 4,
+		potColour = table.freeze({ 190, 100, 60 }),
+		ballSize = 5,
+		ballHeight = 5,
+	}),
+	-- Flower pot: a terracotta pot, a stem, two leaves and one big flower
+	-- (a ring of rounded petals round a pale yellow middle) facing the
+	-- middle of the room, tipped up by `faceTilt` degrees.
+	flowerPot = table.freeze({
+		potHeight = 2.5,
+		potWidth = 3,
+		stemWidth = 0.35,
+		stemColour = table.freeze({ 70, 140, 60 }),
+		flowerHeight = 6.5,
+		faceTilt = 30,
+		leafHeights = table.freeze({ 3.4, 4.3 }),
+		leafSize = table.freeze({ 2.2, 0.25, 1 }),
+		leafTilt = 30,
+		petalCount = 6,
+		petalSize = table.freeze({ 1.3, 1.8, 0.35 }),
+		petalDistance = 1.3,
+		centreSize = table.freeze({ 1.5, 1.5, 0.7 }),
+		centreColour = table.freeze({ 250, 235, 150 }),
+	}),
+	-- Fountain in the middle: three round marble basins on stems, from
+	-- the bottom up. `bottom` is above the floor. Each basin has a rim
+	-- (`lipWidth` wide, `lipHeight` above the water) made of
+	-- `lipSegments` pieces. A spout sits on top.
+	fountain = table.freeze({
+		tiers = table.freeze({
+			table.freeze({ diameter = 9.5, bottom = 0, height = 1.6 }),
+			table.freeze({ diameter = 7, bottom = 3.4, height = 1.2 }),
+			table.freeze({ diameter = 4, bottom = 6.4, height = 1 }),
+		}),
+		stemWidths = table.freeze({ 1.8, 1.2 }),
+		lipWidth = 0.5,
+		lipHeight = 0.4,
+		lipSegments = 20,
+		spoutWidth = 0.8,
+		spoutHeight = 0.6,
+		stoneColour = table.freeze({ 226, 223, 216 }),
+		rimColour = table.freeze({ 243, 240, 232 }),
+		waterColour = table.freeze({ 110, 185, 230 }),
+		waterTransparency = 0.25,
+		-- Moving water: drops thrown up from the spout, and drops running
+		-- over the rims of the top two basins (`perRim` streams each).
+		dropColour = table.freeze({ 170, 215, 245 }),
+		dropSize = 0.35,
+		dropGravity = 20,
+		spoutSpeed = 6,
+		spoutSpread = 12,
+		spoutRate = 30,
+		spoutLifetime = 0.6,
+		perRim = 12,
+		rimSpeed = 1.2,
+		rimRate = 4,
+		rimLifetime = 0.55,
+	}),
 })
 
 -- The safe field around the conservatory, ringed by trees with gaps.

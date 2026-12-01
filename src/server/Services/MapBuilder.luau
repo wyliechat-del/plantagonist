@@ -391,6 +391,318 @@ local function roofLights(house: Folder)
 	end
 end
 
+-- Conservatory inside (build 17A) -------------------------------------------
+
+local function roundPart(props: { [string]: any }): Part
+	local part = Util.part(props)
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Sphere
+	mesh.Parent = part
+	return part
+end
+
+-- An upright cylinder standing on `bottom` (height along Y).
+local function uprightCylinder(
+	props: { [string]: any },
+	x: number,
+	bottom: number,
+	z: number,
+	width: number,
+	height: number
+): Part
+	props.Shape = Enum.PartType.Cylinder
+	props.Size = Vector3.new(height, width, width)
+	props.CFrame = CFrame.new(x, bottom + height / 2, z) * CFrame.Angles(0, 0, math.rad(90))
+	return Util.part(props)
+end
+
+local statueWarned = false
+
+-- One statue, copied from ServerStorage, standing at its spot and facing
+-- the middle, with a plain invisible box for plants to bump into. Without
+-- the model, a plain marble block stands in.
+local function placeStatue(parent: Instance, statue: any)
+	local c = Map.Conservatory
+	local x, z, faceX, faceZ = MapRules.statueSpot(Map, statue)
+	local box = c.statueBox
+	local blocker = Util.part({
+		Name = statue.name .. "Box",
+		Size = Vector3.new(box[1], box[2], box[3]),
+		Position = Vector3.new(x, GROUND + box[2] / 2, z),
+		Transparency = 1,
+		Parent = parent,
+	})
+	local source = ServerStorage:FindFirstChild(statue.name, true)
+	local model = if source and source:IsA("Model") then source:Clone() else nil
+	local pedestal = model and model:FindFirstChild(c.statuePedestal, true)
+	if model == nil or pedestal == nil or not pedestal:IsA("BasePart") then
+		if not statueWarned then
+			statueWarned = true
+			warn(
+				`[MapBuilder] statue {statue.name} (a model with a part named {c.statuePedestal}) isn't in ServerStorage; plain blocks stand in. Import models/statues/{statue.name}.glb.`
+			)
+		end
+		blocker.Transparency = 0
+		blocker.Color = Util.colour(c.statueColours.Pedestal)
+		blocker.Name = statue.name .. "StandIn"
+		return
+	end
+	local model_ = model :: Model
+	model_.Name = statue.name
+	-- The model's own frame: the pedestal's middle less its place in the
+	-- model. Its base is at y = 0 and its front (the name) is -Z.
+	local centre = c.statuePedestalCentre
+	local origin = (pedestal :: BasePart).CFrame * CFrame.new(-centre[1], -centre[2], -centre[3])
+	local target = CFrame.lookAt(
+		Vector3.new(x, GROUND, z),
+		Vector3.new(x + faceX, GROUND, z + faceZ)
+	) * CFrame.Angles(0, math.rad(c.statueTurn), 0)
+	for _, item in model_:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.CFrame = target * origin:ToObjectSpace(item.CFrame)
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			local colour = if string.sub(item.Name, 1, 7) == "Outline"
+				then c.statueColours.outline
+				else c.statueColours[item.Name] or c.statueColours.Marble
+			item.Color = Util.colour(colour)
+		end
+	end
+	model_.Parent = parent
+end
+
+local function pottedBush(parent: Instance, x: number, z: number)
+	local b = Map.Conservatory.bush
+	uprightCylinder({
+		Name = "Pot",
+		Color = Util.colour(b.potColour),
+		Parent = parent,
+	}, x, GROUND, z, b.potWidth, b.potHeight)
+	Util.part({
+		Name = "Plant",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.one * b.ballSize,
+		Position = Vector3.new(x, GROUND + b.ballHeight, z),
+		Color = LEAVES,
+		CanCollide = false,
+		Parent = parent,
+	})
+end
+
+-- A potted flower: pot, stem, two leaves and one big flower facing the
+-- middle of the room, tipped up.
+local function flowerPot(parent: Instance, x: number, z: number, colour: { number })
+	local f = Map.Conservatory.flowerPot
+	local holder = Instance.new("Model")
+	holder.Name = "FlowerPot"
+	holder.Parent = parent
+	uprightCylinder({
+		Name = "Pot",
+		Color = Util.colour(Map.Conservatory.bush.potColour),
+		Parent = holder,
+	}, x, GROUND, z, f.potWidth, f.potHeight)
+	local stemColour = Util.colour(f.stemColour)
+	local stemBottom = GROUND + f.potHeight
+	uprightCylinder({
+		Name = "Stem",
+		Color = stemColour,
+		CanCollide = false,
+		Parent = holder,
+	}, x, stemBottom, z, f.stemWidth, GROUND + f.flowerHeight - stemBottom)
+	-- Facing the middle, flat.
+	local length = math.sqrt(x * x + z * z)
+	local inX, inZ = -x / length, -z / length
+	local facing = CFrame.lookAt(Vector3.new(x, 0, z), Vector3.new(x + inX, 0, z + inZ))
+	-- Leaves stick out to each side, tipped up.
+	for index, height in f.leafHeights do
+		local side = if index % 2 == 1 then 1 else -1
+		local size = f.leafSize
+		local base = CFrame.new(x, GROUND + height, z) * facing.Rotation
+		roundPart({
+			Name = "Leaf",
+			Size = Vector3.new(size[1], size[2], size[3]),
+			CFrame = base
+				* CFrame.Angles(0, 0, math.rad(side * f.leafTilt))
+				* CFrame.new(side * size[1] / 2, 0, 0),
+			Color = stemColour,
+			CanCollide = false,
+			Parent = holder,
+		})
+	end
+	-- The flower: its face looks towards the middle, tipped up.
+	local flower = CFrame.new(x, GROUND + f.flowerHeight, z)
+		* facing.Rotation
+		* CFrame.Angles(math.rad(f.faceTilt), 0, 0)
+	local petalColour = Util.colour(colour)
+	local petal = f.petalSize
+	for index = 1, f.petalCount do
+		local angle = (index - 1) / f.petalCount * 2 * math.pi
+		roundPart({
+			Name = "Petal",
+			Size = Vector3.new(petal[1], petal[2], petal[3]),
+			CFrame = flower * CFrame.Angles(0, 0, angle) * CFrame.new(0, f.petalDistance, 0),
+			Color = petalColour,
+			CanCollide = false,
+			Parent = holder,
+		})
+	end
+	local middle = f.centreSize
+	roundPart({
+		Name = "FlowerMiddle",
+		Size = Vector3.new(middle[1], middle[2], middle[3]),
+		CFrame = flower * CFrame.new(0, 0, -petal[3] / 2),
+		Color = Util.colour(f.centreColour),
+		CanCollide = false,
+		Parent = holder,
+	})
+end
+
+-- A water drop emitter: drops leave along the attachment's up axis and
+-- fall.
+local function dropEmitter(
+	attachment: Attachment,
+	speed: number,
+	rate: number,
+	lifetime: number,
+	spread: number
+)
+	local f = Map.Conservatory.fountain
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Drops"
+	emitter.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	emitter.Color = ColorSequence.new(Util.colour(f.dropColour))
+	emitter.Size = NumberSequence.new(f.dropSize)
+	emitter.Transparency = NumberSequence.new(0.2)
+	emitter.LightEmission = 0.3
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Speed = NumberRange.new(speed * 0.85, speed)
+	emitter.SpreadAngle = Vector2.new(spread, spread)
+	emitter.Acceleration = Vector3.new(0, -f.dropGravity, 0)
+	emitter.Rate = rate
+	emitter.Lifetime = NumberRange.new(lifetime * 0.9, lifetime)
+	emitter.Parent = attachment
+end
+
+-- The three-tier fountain in the middle, with moving water.
+local function fountain(parent: Instance)
+	local f = Map.Conservatory.fountain
+	local holder = Instance.new("Model")
+	holder.Name = "Fountain"
+	holder.Parent = parent
+	local stone = Util.colour(f.stoneColour)
+	local rimColour = Util.colour(f.rimColour)
+	local water = Util.colour(f.waterColour)
+	local tiers = f.tiers
+	-- Holds the drop attachments; at the world origin so their places are
+	-- world places.
+	local dropHolder = Util.part({
+		Name = "DropHolder",
+		Size = Vector3.one,
+		CFrame = CFrame.new(),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Parent = holder,
+	})
+	for index, tier in tiers do
+		local bottom = GROUND + tier.bottom
+		local top = bottom + tier.height
+		local radius = tier.diameter / 2
+		-- Solid bowl up to the water, then the rim round it.
+		local waterTop = top - f.lipHeight
+		uprightCylinder({
+			Name = "Basin",
+			Color = stone,
+			Parent = holder,
+		}, 0, bottom, 0, tier.diameter, waterTop - bottom)
+		uprightCylinder({
+			Name = "Water",
+			Color = water,
+			Transparency = f.waterTransparency,
+			Material = Enum.Material.Glass,
+			CanCollide = false,
+			CanQuery = false,
+			Parent = holder,
+		}, 0, waterTop - 0.05, 0, tier.diameter - f.lipWidth, 0.1)
+		local ring = radius - f.lipWidth / 2
+		local pieceLength = 2 * math.pi * ring / f.lipSegments * 1.08
+		for segment = 1, f.lipSegments do
+			local angle = (segment - 1) / f.lipSegments * 2 * math.pi
+			Util.part({
+				Name = "Rim",
+				Size = Vector3.new(f.lipWidth, f.lipHeight, pieceLength),
+				CFrame = CFrame.new(0, waterTop + f.lipHeight / 2, 0)
+					* CFrame.Angles(0, angle, 0)
+					* CFrame.new(ring, 0, 0),
+				Color = rimColour,
+				Parent = holder,
+			})
+		end
+		-- Stem up to the next basin.
+		local above = tiers[index + 1]
+		if above then
+			uprightCylinder({
+				Name = "Stem",
+				Color = stone,
+				Parent = holder,
+			}, 0, top, 0, f.stemWidths[index], GROUND + above.bottom - top)
+		end
+		-- Drops running over the rim (top two basins), streams round it
+		-- leaving outwards.
+		if index > 1 then
+			for stream = 1, f.perRim do
+				local angle = (stream - 0.5) / f.perRim * 2 * math.pi
+				local attachment = Instance.new("Attachment")
+				attachment.Name = "RimDrops"
+				-- Up axis points outwards.
+				attachment.CFrame = CFrame.new(
+					math.cos(angle) * radius,
+					top,
+					math.sin(angle) * radius
+				) * CFrame.fromMatrix(
+					Vector3.zero,
+					Vector3.new(0, 1, 0),
+					Vector3.new(math.cos(angle), 0, math.sin(angle))
+				)
+				attachment.Parent = dropHolder
+				dropEmitter(attachment, f.rimSpeed, f.rimRate, f.rimLifetime, 10)
+			end
+		end
+	end
+	-- Spout on top, throwing drops up.
+	local last = tiers[#tiers]
+	local spoutBottom = GROUND + last.bottom + last.height - f.lipHeight
+	uprightCylinder({
+		Name = "Spout",
+		Color = rimColour,
+		Parent = holder,
+	}, 0, spoutBottom, 0, f.spoutWidth, f.spoutHeight)
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "SpoutDrops"
+	attachment.Position = Vector3.new(0, spoutBottom + f.spoutHeight, 0)
+	attachment.Parent = dropHolder
+	dropEmitter(attachment, f.spoutSpeed, f.spoutRate, f.spoutLifetime, f.spoutSpread)
+end
+
+local function conservatoryInside(house: Folder)
+	for _, statue in Map.Conservatory.statues do
+		placeStatue(house, statue)
+	end
+	for _, plant in MapRules.cornerPlants(Map) do
+		if plant.kind == "bush" then
+			pottedBush(house, plant.x, plant.z)
+		else
+			flowerPot(house, plant.x, plant.z, plant.colour)
+		end
+	end
+	fountain(house)
+end
+
 local function buildConservatory()
 	local house = Instance.new("Folder")
 	house.Name = "Conservatory"
@@ -401,45 +713,34 @@ local function buildConservatory()
 	if hasModel then
 		roofLights(house)
 	end
-	-- Potted plants and a sculpture for decoration.
-	for index = 1, 8 do
-		local radians = math.rad(index * 45)
-		local x, z = math.cos(radians) * (c.halfSize - 6), math.sin(radians) * (c.halfSize - 6)
-		Util.part({
-			Name = "Pot",
-			Shape = Enum.PartType.Cylinder,
-			Size = Vector3.new(3, 4, 4),
-			CFrame = CFrame.new(x, GROUND + 1.5, z) * CFrame.Angles(0, 0, math.rad(90)),
-			Color = Color3.fromRGB(190, 100, 60),
-			Parent = house,
-		})
-		Util.part({
-			Name = "Plant",
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.new(5, 5, 5),
-			Position = Vector3.new(x, GROUND + 5, z),
-			Color = LEAVES,
-			CanCollide = false,
-			Parent = house,
-		})
-	end
+	conservatoryInside(house)
+
+	-- A spawn point for Roblox's first placement only: the server moves
+	-- every plant to a statue spawn spot (MapBuilder.spawnFrame).
+	local flagStatue = MapRules.statueNamed(Map, c.flagStatue)
+	local spawnX, spawnZ = MapRules.conservatorySpawn(Map, flagStatue, 0)
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "ConservatorySpawn"
 	spawn.Anchored = true
 	spawn.Neutral = true
 	spawn.Duration = 0
-	spawn.Size = Vector3.new(8, 1, 8)
-	spawn.Position = Vector3.new(0, GROUND + 0.5, 0)
-	spawn.Color = Color3.fromRGB(240, 220, 120)
+	spawn.Size = Vector3.new(2, 0.2, 2)
+	spawn.Position = Vector3.new(spawnX, GROUND + 0.1, spawnZ)
+	spawn.Transparency = 1
+	spawn.CanCollide = false
+	spawn.CanQuery = false
+	spawn.CanTouch = false
 	spawn.Parent = house
 
-	-- Flag showing the build number, next to the spawn pad.
-	local z = Build.offsetFromSpawn
+	-- Flag showing the build number, beside one statue's spawn spot.
+	local _, _, faceX, faceZ = MapRules.conservatorySpawn(Map, flagStatue, 0)
+	local poleX = spawnX + -faceZ * c.flagSide - faceX * c.flagBack
+	local z = spawnZ + faceX * c.flagSide - faceZ * c.flagBack
 	Util.part({
 		Name = "FlagPole",
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(Build.poleHeight, 0.4, 0.4),
-		CFrame = CFrame.new(0, GROUND + Build.poleHeight / 2, z)
+		CFrame = CFrame.new(poleX, GROUND + Build.poleHeight / 2, z)
 			* CFrame.Angles(0, 0, math.rad(90)),
 		Color = Color3.fromRGB(230, 230, 230),
 		Material = Enum.Material.Metal,
@@ -449,7 +750,7 @@ local function buildConservatory()
 		Name = "BuildFlag",
 		Size = Vector3.new(Build.flagWidth, Build.flagHeight, 0.2),
 		Position = Vector3.new(
-			Build.flagWidth / 2,
+			poleX + Build.flagWidth / 2,
 			GROUND + Build.poleHeight - Build.flagHeight / 2,
 			z
 		),
@@ -4095,11 +4396,14 @@ function MapBuilder.groundY(x: number, z: number): number
 end
 
 -- A random spot inside the conservatory, where plants spawn.
-function MapBuilder.spawnPosition(): Vector3
-	local inner = Map.Conservatory.halfSize - 10
-	local x = (Util.random() * 2 - 1) * inner
-	local z = (Util.random() * 2 - 1) * inner
-	return Vector3.new(x, GROUND + 4, z)
+-- Where a plant (re)appears: in front of a random conservatory statue,
+-- facing the middle.
+function MapBuilder.spawnFrame(): CFrame
+	local c = Map.Conservatory
+	local statue = Util.pick(c.statues)
+	local x, z, faceX, faceZ = MapRules.conservatorySpawn(Map, statue, Util.random() * 2 - 1)
+	local position = Vector3.new(x, GROUND + c.spawn.lift, z)
+	return CFrame.lookAt(position, position + Vector3.new(faceX, 0, faceZ))
 end
 
 -- Where a plant at `position` gets out of a tunnel or the cave (on the

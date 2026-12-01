@@ -1,6 +1,6 @@
 --[[
 	Effects the server asks for: sounds, the root flash, pushes (being tossed
-	or bouncing as a blowfish), bat flight and the miss puff. Pushes and flight run here
+	or bouncing as a blowfish), bat flight, the entry spin and the miss puff. Pushes and flight run here
 	because each player's own client moves their character.
 ]]
 
@@ -15,6 +15,7 @@ local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 
 local Hud = require(script.Parent.Hud)
 
@@ -70,6 +71,40 @@ local function push(velocity: Vector3)
 	task.delay(0.8, function()
 		if humanoid.Parent then
 			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+		end
+	end)
+end
+
+-- The entry spin when the plant appears: turns round `turns` times in
+-- `seconds`, slowing to a stop. The character can still move meanwhile.
+local spinToken: {}? = nil
+
+local function spin(seconds: number, turns: number)
+	local part = root()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if part == nil or humanoid == nil then
+		return
+	end
+	local token = {}
+	spinToken = token
+	local look = part.CFrame.LookVector
+	local startYaw = math.atan2(-look.X, -look.Z)
+	local start = os.clock()
+	humanoid.AutoRotate = false
+	local connection
+	connection = RunService.RenderStepped:Connect(function()
+		local t = os.clock() - start
+		if spinToken ~= token or part.Parent == nil then
+			connection:Disconnect()
+			return
+		end
+		local yaw = startYaw + Motion.spin(t, seconds, turns)
+		part.CFrame = CFrame.new(part.Position) * CFrame.Angles(0, yaw, 0)
+		if t >= seconds then
+			connection:Disconnect()
+			spinToken = nil
+			humanoid.AutoRotate = true
 		end
 	end)
 end
@@ -212,6 +247,8 @@ function Effects.start()
 			missPuff(info.position, if type(info.scale) == "number" then info.scale else 1)
 		elseif kind == "fly" and type(info.seconds) == "number" then
 			fly(info.seconds)
+		elseif kind == "spin" and type(info.seconds) == "number" then
+			spin(info.seconds, if type(info.turns) == "number" then info.turns else 1)
 		end
 	end)
 end

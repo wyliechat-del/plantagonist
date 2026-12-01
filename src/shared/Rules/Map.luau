@@ -1905,4 +1905,69 @@ function MapRules.clampToTerritory(
 	return ax * info.signX, az * info.signZ
 end
 
+-- Conservatory inside (build 17A) -------------------------------------------
+
+-- Where a conservatory statue's middle stands (x, z), and the way it faces
+-- (towards the middle) as a flat direction.
+function MapRules.statueSpot(map: any, statue: any): (number, number, number, number)
+	local c = map.Conservatory
+	local sx, sz = statue.side[1], statue.side[2]
+	return sx * c.statueDistance, sz * c.statueDistance, -sx, -sz
+end
+
+-- A spawn spot in front of `statue`: between it and the fountain, moved
+-- `offset` (-1 to 1) of the spread to one side. Returns x, z and the
+-- facing direction (towards the middle).
+function MapRules.conservatorySpawn(
+	map: any,
+	statue: any,
+	offset: number
+): (number, number, number, number)
+	local spawn = map.Conservatory.spawn
+	local sx, sz = statue.side[1], statue.side[2]
+	-- Sideways is across the statue's facing.
+	local side = offset * spawn.spread
+	return sx * spawn.distance - sz * side, sz * spawn.distance + sx * side, -sx, -sz
+end
+
+-- The statue named `name`, or nil.
+function MapRules.statueNamed(map: any, name: string): any
+	for _, statue in map.Conservatory.statues do
+		if statue.name == name then
+			return statue
+		end
+	end
+	return nil
+end
+
+-- The corner plants: in each corner a bush in the corner, and along each
+-- wall a flower pot then a bush. Each entry is { kind = "bush" or
+-- "flower", x, z, colour (flowers) }.
+function MapRules.cornerPlants(map: any): { any }
+	local c = map.Conservatory
+	local list = {}
+	for _, corner in c.cornerColours do
+		local sx, sz = corner.signX, corner.signZ
+		local far = c.corner
+		table.insert(list, { kind = "bush", x = sx * far, z = sz * far })
+		for _, along in { { c.cornerFlower, "flower" }, { c.cornerBush, "bush" } } do
+			local d, kind = along[1], along[2]
+			local colour = if kind == "flower" then corner.colour else nil
+			-- Along the north or south wall, then along the east or west.
+			table.insert(list, { kind = kind, x = sx * d, z = sz * far, colour = colour })
+			table.insert(list, { kind = kind, x = sx * far, z = sz * d, colour = colour })
+		end
+	end
+	return list
+end
+
+-- The fountain's outer radius (its widest basin).
+function MapRules.fountainRadius(map: any): number
+	local widest = 0
+	for _, tier in map.Conservatory.fountain.tiers do
+		widest = math.max(widest, tier.diameter)
+	end
+	return widest / 2
+end
+
 return table.freeze(MapRules)

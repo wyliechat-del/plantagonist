@@ -5,14 +5,13 @@
 
 local Build = {}
 
-Build.number = "16Z"
-Build.date = "2026-11-27"
+Build.number = "17A"
+Build.date = "2026-12-01"
 
--- Flag size in studs, and how far from the spawn pad it stands (plain
--- numbers so this file loads in Lune too).
+-- Flag size in studs (plain numbers so this file loads in Lune too). Where
+-- it stands is in Map.Conservatory (flagStatue, flagSide, flagBack).
 Build.poleHeight = 14
 Build.flagWidth = 8
 Build.flagHeight = 4.5
-Build.offsetFromSpawn = 9
 
 return table.freeze(Build)

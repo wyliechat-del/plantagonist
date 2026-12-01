@@ -17,6 +17,7 @@ local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Npc = require(ReplicatedStorage.Shared.Config.Npc)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
+local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 local PowerUps = require(ReplicatedStorage.Shared.Rules.PowerUps)
 local Slots = require(ReplicatedStorage.Shared.Rules.Slots)
 
@@ -49,6 +50,7 @@ export type Plant = {
 	holdUntil: number,
 	-- Set while another plant holds this one in its mouth.
 	heldToken: {}?,
+	spinToken: {}?,
 	-- When the plant can jump again after landing, and whether it was in the
 	-- air last time Zones looked.
 	jumpReadyAt: number,
@@ -302,6 +304,45 @@ function Plants.teleport(plant: Plant, position: Vector3)
 	plant.model:PivotTo(CFrame.new(position))
 end
 
+-- Puts a plant at a spawn spot (in front of a random statue) and spins it
+-- round once (Map.Conservatory.spawn). A player's own client spins their
+-- character; the server spins a bot.
+function Plants.arrive(plant: Plant)
+	plant.model:PivotTo(MapBuilder.spawnFrame())
+	local spawn = Map.Conservatory.spawn
+	if plant.player then
+		Effects.send(plant.player, "spin", { seconds = spawn.spinSeconds, turns = spawn.spinTurns })
+		return
+	end
+	local root = plant.root
+	local token = {}
+	plant.spinToken = token
+	local start = os.clock()
+	local base = plant.model:GetPivot()
+	root.Anchored = true
+	local connection
+	connection = RunService.Heartbeat:Connect(function()
+		local t = os.clock() - start
+		local done = t >= spawn.spinSeconds
+			or plant.spinToken ~= token
+			or plant.heldToken ~= nil
+			or root.Parent == nil
+		if done then
+			connection:Disconnect()
+			if plant.spinToken == token then
+				plant.spinToken = nil
+				plant.model:PivotTo(base)
+				if plant.heldToken == nil and root.Parent then
+					root.Anchored = false
+				end
+			end
+			return
+		end
+		local turn = Motion.spin(t, spawn.spinSeconds, spawn.spinTurns)
+		plant.model:PivotTo(base * CFrame.Angles(0, turn, 0))
+	end)
+end
+
 -- Pushes a plant with a velocity. Player characters are moved by their own
 -- client, so the push is sent there.
 function Plants.push(plant: Plant, velocity: Vector3)
@@ -401,7 +442,11 @@ function Plants.respawn(plant: Plant, reason: string, position: Vector3?)
 	PlantModel.setInvisible(plant.model, false)
 	PlantModel.setBall(plant.model, false)
 	PlantModel.setVenomSack(plant.model, false)
-	Plants.teleport(plant, position or MapBuilder.spawnPosition())
+	if position then
+		Plants.teleport(plant, position)
+	else
+		Plants.arrive(plant)
+	end
 	Plants.sync(plant)
 	Plants.respawned:fire(plant, reason)
 end
@@ -502,7 +547,7 @@ function Plants.start()
 			task.wait()
 			local plant = Plants.register(character, player, player.DisplayName)
 			if plant then
-				Plants.teleport(plant, MapBuilder.spawnPosition())
+				Plants.arrive(plant)
 				Plants.respawned:fire(plant, "joined")
 			end
 		end)
