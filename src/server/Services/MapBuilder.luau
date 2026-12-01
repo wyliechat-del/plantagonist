@@ -3074,18 +3074,18 @@ local function buildBigTrees(parent: Instance, layout: any)
 		-- still, on the puffs' sides and undersides.
 		local fruitInfo = FruitModels.byPowerUp[forest.treeFruit[index]]
 		local fruitColour = Util.colour(fruitInfo.colours[fruitInfo.body])
-		local size = FruitModels.height
+		local fruitSize = FruitModels.height
 		for _ = 1, forest.decorFruit do
 			local puff = Util.pick(bigTree.puffs)
 			local angle = Util.random() * math.pi * 2
 			local up = Util.between(forest.decorFruitLowest, forest.decorFruitHighest)
 			local across = math.sqrt(1 - up * up)
 			local direction = Vector3.new(math.cos(angle) * across, up, math.sin(angle) * across)
-			local distance = puff.size / 2 + size / 2 - size * forest.decorFruitSink
+			local distance = puff.size / 2 + fruitSize / 2 - fruitSize * forest.decorFruitSink
 			Util.part({
 				Name = "LeafFruit",
 				Shape = Enum.PartType.Ball,
-				Size = Vector3.one * size,
+				Size = Vector3.one * fruitSize,
 				Position = Vector3.new(puff.x, puff.y, puff.z) + direction * distance,
 				Color = fruitColour,
 				Material = Enum.Material.SmoothPlastic,
