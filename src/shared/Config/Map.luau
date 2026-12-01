@@ -998,8 +998,10 @@ Map.Forest = table.freeze({
 	-- turned `logTopTurnDegrees` away from the log's line. It tapers from
 	-- `logTopBaseDiameter` to `logTopEndDiameter` over `logTopLength`, in
 	-- `logTopSlices` round slices. Its branch leaves `logTopBranchAlong`
-	-- (share of its length) from the wide end, off its top, rising
-	-- `logTopBranchRiseDegrees` and leaning towards the narrow end.
+	-- (share of its length) from the wide end, out of the side away from
+	-- the hollow log, level with the ground (build 16U), turned
+	-- `logTopBranchTurnDegrees` out from the piece's line towards the
+	-- narrow end.
 	logTopGap = 10,
 	logTopSide = 6,
 	logTopTurnDegrees = 30,
@@ -1010,7 +1012,7 @@ Map.Forest = table.freeze({
 	logTopBranchAlong = 0.3,
 	logTopBranchThickness = 2,
 	logTopBranchLength = 9,
-	logTopBranchRiseDegrees = 35,
+	logTopBranchTurnDegrees = 35,
 	-- A plant that grows past this level inside a log is put out at the
 	-- nearer end, `logExitMargin` studs out.
 	logMaxLevel = 3,

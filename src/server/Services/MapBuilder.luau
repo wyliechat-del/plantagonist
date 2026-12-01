@@ -3309,12 +3309,18 @@ local function hollowLog(parent: Instance, log: any)
 	local branchShare = forest.logTopBranchAlong
 	local branchDiameter = forest.logTopBaseDiameter
 		+ (forest.logTopEndDiameter - forest.logTopBaseDiameter) * branchShare
-	-- Out of the top, sunk by its own radius, rising towards the narrow end.
+	-- Out of the side away from the hollow log, level with the ground at
+	-- the piece's middle height, sunk by the piece's radius, angled
+	-- towards the narrow end.
+	local side = Vector3.new(-direction.Z, 0, direction.X)
+	if side:Dot(wide - origin) < 0 then
+		side = -side
+	end
 	local branchBase = wide
 		+ direction * (forest.logTopLength * branchShare)
-		+ Vector3.yAxis * (branchDiameter - forest.logTopBranchThickness / 2)
-	local rise = math.rad(forest.logTopBranchRiseDegrees)
-	local branchDirection = direction * math.cos(rise) + Vector3.yAxis * math.sin(rise)
+		+ Vector3.yAxis * (branchDiameter / 2)
+	local turn = math.rad(forest.logTopBranchTurnDegrees)
+	local branchDirection = direction * math.cos(turn) + side * math.sin(turn)
 	beam(
 		model,
 		"Branch",
