@@ -13,11 +13,13 @@
 
 local AssetService = game:GetService("AssetService")
 local CollectionService = game:GetService("CollectionService")
+local Lighting = game:GetService("Lighting")
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Build = require(ReplicatedStorage.Shared.Config.Build)
+local Environment = require(ReplicatedStorage.Shared.Config.Environment)
 local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
@@ -449,10 +451,19 @@ local function placeStatue(parent: Instance, statue: any)
 	end
 	local model_ = model :: Model
 	model_.Name = statue.name
-	-- The model's own frame: the pedestal's middle less its place in the
-	-- model. Its base is at y = 0 and its front (the name) is -Z.
+	-- The model's own frame: its base under the pedestal's middle, with -Z
+	-- pointing at the name plate (wherever the import left it).
 	local centre = c.statuePedestalCentre
+	local pedestalAt = (pedestal :: BasePart).Position
 	local origin = (pedestal :: BasePart).CFrame * CFrame.new(-centre[1], -centre[2], -centre[3])
+	local plate = model_:FindFirstChild(c.statueNamePlate, true)
+	if plate and plate:IsA("BasePart") then
+		local front = plate.Position - pedestalAt
+		if front.X * front.X + front.Z * front.Z > 0.01 then
+			origin = CFrame.new(pedestalAt.X, pedestalAt.Y - centre[2], pedestalAt.Z)
+				* CFrame.Angles(0, math.atan2(-front.X, -front.Z), 0)
+		end
+	end
 	local target = CFrame.lookAt(
 		Vector3.new(x, GROUND, z),
 		Vector3.new(x + faceX, GROUND, z + faceZ)
@@ -530,7 +541,8 @@ local function flowerPot(parent: Instance, x: number, z: number, colour: { numbe
 			Size = Vector3.new(size[1], size[2], size[3]),
 			CFrame = base
 				* CFrame.Angles(0, 0, math.rad(side * f.leafTilt))
-				* CFrame.new(side * size[1] / 2, 0, 0),
+				* CFrame.new(side * size[1] / 2, 0, 0)
+				* CFrame.Angles(-math.rad(f.leafRoll), 0, 0),
 			Color = stemColour,
 			CanCollide = false,
 			Parent = holder,
@@ -732,22 +744,26 @@ local function buildConservatory()
 			item:Destroy()
 		end
 	end
-	-- A spawn point for Roblox's first placement only: the server moves
-	-- every plant to a corner spawn spot (MapBuilder.spawnFrame).
+	-- Spawn points for Roblox's own first placement, one per corner (Roblox
+	-- picks one); the server then sends each plant to a corner spot
+	-- (MapBuilder.spawnFrame) for its entry.
+	for _, corner in c.cornerColours do
+		local cornerX, cornerZ = MapRules.conservatorySpawn(Map, corner.signX, corner.signZ, 0)
+		local spawn = Instance.new("SpawnLocation")
+		spawn.Name = "ConservatorySpawn"
+		spawn.Anchored = true
+		spawn.Neutral = true
+		spawn.Duration = 0
+		spawn.Size = Vector3.new(2, 0.2, 2)
+		spawn.Position = Vector3.new(cornerX, GROUND + 0.1, cornerZ)
+		spawn.Transparency = 1
+		spawn.CanCollide = false
+		spawn.CanQuery = false
+		spawn.CanTouch = false
+		spawn.Parent = house
+	end
 	local flagX, flagZ = c.flagCorner[1], c.flagCorner[2]
 	local spawnX, spawnZ, faceX, faceZ = MapRules.conservatorySpawn(Map, flagX, flagZ, 0)
-	local spawn = Instance.new("SpawnLocation")
-	spawn.Name = "ConservatorySpawn"
-	spawn.Anchored = true
-	spawn.Neutral = true
-	spawn.Duration = 0
-	spawn.Size = Vector3.new(2, 0.2, 2)
-	spawn.Position = Vector3.new(spawnX, GROUND + 0.1, spawnZ)
-	spawn.Transparency = 1
-	spawn.CanCollide = false
-	spawn.CanQuery = false
-	spawn.CanTouch = false
-	spawn.Parent = house
 
 	-- Flag showing the build number, beside one corner's spawn spot.
 	local poleX = spawnX + faceX * c.flagInset
@@ -4470,7 +4486,38 @@ function MapBuilder.shedExit(position: Vector3): Vector3?
 	return Vector3.new(x, MapBuilder.groundY(x, z), z)
 end
 
+-- Keeps the sun still (Config/Environment Lighting): holds the time of
+-- day and turns off Roblox's moving clouds. Warns once if something else
+-- moves the time.
+local function holdSun()
+	local settings = Environment.Lighting
+	Lighting.ClockTime = settings.clockTime
+	if settings.hideClouds then
+		local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
+		if clouds then
+			clouds.Enabled = false
+		end
+	end
+	task.spawn(function()
+		local warned = false
+		while true do
+			task.wait(settings.checkSeconds)
+			if math.abs(Lighting.ClockTime - settings.clockTime) > 0.01 then
+				if not warned then
+					warned = true
+					warn(
+						"[MapBuilder] something moved the time of day; holding it at "
+							.. settings.clockTime
+					)
+				end
+				Lighting.ClockTime = settings.clockTime
+			end
+		end
+	end)
+end
+
 function MapBuilder.start()
+	holdSun()
 	local existing = workspace:FindFirstChild("Map")
 	if existing then
 		existing:Destroy()

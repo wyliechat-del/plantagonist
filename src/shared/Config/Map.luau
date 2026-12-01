@@ -86,9 +86,11 @@ Map.Conservatory = table.freeze({
 		table.freeze({ name = "Pomona", side = table.freeze({ -1, 0 }) }),
 	}),
 	statueOutside = 16,
-	-- The statue model's pedestal part and its middle in the model (the
-	-- model's front, with the name, is its -Z side).
+	-- The statue model's pedestal part and its middle in the model, and
+	-- the name plate part (which side it is on says which way the statue
+	-- faces).
 	statuePedestal = "Pedestal",
+	statueNamePlate = "Letters",
 	statuePedestalCentre = table.freeze({ 0, 2.427, 0 }),
 	-- Extra turn (degrees) if the imported statues face the wrong way.
 	statueTurn = 0,
@@ -162,6 +164,9 @@ Map.Conservatory = table.freeze({
 		leafTilt = 30,
 		-- Leaves turn this many degrees towards the viewer (the middle).
 		leafTurn = 45,
+		-- Leaves roll this many degrees along their length so the flat face
+		-- tips towards the viewer.
+		leafRoll = 50,
 		petalCount = 6,
 		petalSize = table.freeze({ 1.3, 1.8, 0.35 }),
 		petalDistance = 1.3,

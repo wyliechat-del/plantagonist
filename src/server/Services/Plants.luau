@@ -308,10 +308,17 @@ end
 -- round once (Map.Conservatory.spawn). A player's own client spins their
 -- character; the server spins a bot.
 function Plants.arrive(plant: Plant)
-	plant.model:PivotTo(MapBuilder.spawnFrame())
+	local frame = MapBuilder.spawnFrame()
+	plant.model:PivotTo(frame)
 	local spawn = Map.Conservatory.spawn
 	if plant.player then
-		Effects.send(plant.player, "spin", { seconds = spawn.spinSeconds, turns = spawn.spinTurns })
+		-- The player's own game moves the character too: it controls the
+		-- character, so a move from here alone can be overruled.
+		Effects.send(
+			plant.player,
+			"spin",
+			{ seconds = spawn.spinSeconds, turns = spawn.spinTurns, frame = frame }
+		)
 		return
 	end
 	local root = plant.root
@@ -555,6 +562,7 @@ function Plants.start()
 			task.spawn(function()
 				local plant = Plants.register(player.Character :: Model, player, player.DisplayName)
 				if plant then
+					Plants.arrive(plant)
 					Plants.respawned:fire(plant, "joined")
 				end
 			end)

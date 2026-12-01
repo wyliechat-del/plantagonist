@@ -1,8 +1,18 @@
 --[[
-	World events: rain clouds and rooted trees.
+	World events: rain clouds and rooted trees, and the steady sun.
 ]]
 
 local Environment = {}
+
+-- The sun stays still: the time of day is held at `clockTime` (checked
+-- every `checkSeconds`, in case something else moves it), and Roblox's
+-- moving clouds are turned off when `hideClouds` is true, so the light on
+-- the conservatory floor doesn't come and go.
+Environment.Lighting = table.freeze({
+	clockTime = 14,
+	checkSeconds = 1,
+	hideClouds = true,
+})
 
 Environment.Rain = table.freeze({
 	-- A new rain cloud appears after a random wait in this range.

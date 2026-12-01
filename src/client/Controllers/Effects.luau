@@ -124,12 +124,17 @@ local function entryCamera()
 	end)
 end
 
-local function spin(seconds: number, turns: number)
-	local part = root()
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+local function spin(seconds: number, turns: number, frame: CFrame?)
+	-- Wait a moment for the character if it's still arriving.
+	local character = player.Character or player.CharacterAdded:Wait()
+	local part = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if part == nil or humanoid == nil then
 		return
+	end
+	if frame then
+		character:PivotTo(frame)
+		part.AssemblyLinearVelocity = Vector3.zero
 	end
 	local token = {}
 	spinToken = token
@@ -294,7 +299,12 @@ function Effects.start()
 		elseif kind == "fly" and type(info.seconds) == "number" then
 			fly(info.seconds)
 		elseif kind == "spin" and type(info.seconds) == "number" then
-			spin(info.seconds, if type(info.turns) == "number" then info.turns else 1)
+			task.spawn(
+				spin,
+				info.seconds,
+				if type(info.turns) == "number" then info.turns else 1,
+				if typeof(info.frame) == "CFrame" then info.frame else nil
+			)
 		end
 	end)
 end
