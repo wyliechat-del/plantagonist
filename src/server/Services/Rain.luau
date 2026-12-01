@@ -4,17 +4,21 @@
 	Touching the rain gives rings per level, once per cloud.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 local TweenService = game:GetService("TweenService")
 
 local Environment = require(ReplicatedStorage.Shared.Config.Environment)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
+local RainCloudModel = require(ReplicatedStorage.Shared.Config.RainCloudModel)
 local Rings = require(ReplicatedStorage.Shared.Config.Rings)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 
 local Data = require(script.Parent.Data)
 local Effects = require(script.Parent.Effects)
+local FruitModel = require(script.Parent.FruitModel)
 local MapBuilder = require(script.Parent.MapBuilder)
 local Plants = require(script.Parent.Plants)
 local Util = require(script.Parent.Util)
@@ -23,6 +27,67 @@ local Rain = {}
 
 local Rule = Environment.Rain
 local folder: Folder
+local warnedNoModel = false
+
+-- A copy of Wylie's RainCloud model (ServerStorage), coloured, its preview
+-- only parts removed, each part's rest place kept in attributes (see
+-- FruitModel.place), or nil with one warning.
+local function cloudModel(): Model?
+	local source = ServerStorage:FindFirstChild(RainCloudModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not warnedNoModel then
+			warnedNoModel = true
+			warn(
+				`[Rain] ServerStorage has no model named {RainCloudModel.model}; using the plain cloud.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") or table.find(RainCloudModel.previewOnly, item.Name) then
+			item:Destroy()
+		end
+	end
+	local origin: CFrame
+	local body = model:FindFirstChild(RainCloudModel.body, true)
+	if body and body:IsA("BasePart") then
+		local centre = RainCloudModel.bodyCentre
+		origin = body.CFrame * CFrame.new(-centre[1], -centre[2], -centre[3])
+	else
+		warn(
+			`[Rain] {RainCloudModel.model} has no part named {RainCloudModel.body}; placing it by its box.`
+		)
+		origin = CFrame.new((model:GetBoundingBox()).Position)
+	end
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			local colour = RainCloudModel.colours[part.Name]
+			if colour then
+				part.Color = Util.colour(colour)
+			end
+			part.Material = Enum.Material.SmoothPlastic
+			part:SetAttribute("RestOffset", origin:ToObjectSpace(part.CFrame))
+			part:SetAttribute("RestSize", part.Size)
+			-- Hidden until the client starts the puffs flying in.
+			part.Transparency = 1
+		end
+	end
+	return model
+end
+
+-- Starts a cloud model's event (RainCloudModel.moves) now, lasting
+-- `seconds`; the client plays it.
+local function startEvent(cloud: BasePart, event: string, seconds: number)
+	cloud:SetAttribute("CloudEvent", event)
+	cloud:SetAttribute("CloudEventStart", workspace:GetServerTimeNow())
+	cloud:SetAttribute("CloudEventSeconds", seconds)
+end
 
 local function disc(
 	name: string,
@@ -162,17 +227,29 @@ local function oneCloud()
 		:Play()
 
 	-- The cloud is there from the start, high up, so it can be seen from afar.
+	-- With Wylie's model, an unseen part marks the cloud's middle (the rain
+	-- falls from it) and the model's puffs fly in and join while the shadow
+	-- shrinks (played by each player's client).
+	local model = cloudModel()
 	local cloud = Util.part({
 		Name = "RainCloud",
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.new(Rule.cloudRadius * 2, 8, Rule.cloudRadius * 2),
+		Shape = if model then Enum.PartType.Block else Enum.PartType.Ball,
+		Size = Vector3.new(Rule.cloudRadius * 2, if model then 1 else 8, Rule.cloudRadius * 2),
 		Position = Vector3.new(x, ground + Rule.cloudHeight, z),
 		Color = Color3.fromRGB(80, 80, 100),
+		Transparency = if model then 1 else 0,
 		CanCollide = false,
 		CanQuery = false,
 		CanTouch = false,
-		Parent = folder,
 	})
+	if model then
+		FruitModel.place(model, cloud.CFrame)
+		model.Parent = cloud
+		-- The puffs join over the whole warning.
+		startEvent(cloud, "rainWarning", Rule.shadowSeconds)
+		CollectionService:AddTag(cloud, RainCloudModel.tag)
+	end
+	cloud.Parent = folder
 	task.delay(math.max(Rule.shadowSeconds - Rule.lightningSeconds, 0), function()
 		for _ = 1, Rule.lightningFlashes do
 			if cloud.Parent == nil then
@@ -214,8 +291,14 @@ local function oneCloud()
 		end
 		task.wait(0.25)
 	end
-	cloud:Destroy()
 	shadow:Destroy()
+	if model then
+		-- The puffs shrink and fade, then it's gone.
+		drops.Enabled = false
+		startEvent(cloud, "rainEnd", RainCloudModel.eventSeconds.rainEnd)
+		task.wait(RainCloudModel.eventSeconds.rainEnd)
+	end
+	cloud:Destroy()
 end
 
 function Rain.start()

@@ -26,6 +26,36 @@ return function(t)
 		t.expect(math.abs(Motion.flap(1.2, 1.2, -15, 15) + 15) < 1e-9, "back")
 	end)
 
+	t.test("keyframes: rain cloud puffs fly in, join, then shrink and fade", function()
+		local Cloud = require("../src/shared/Config/RainCloudModel")
+		for _, move in Cloud.moves do
+			local keys = move.keys
+			local offset, scale, turn, opacity = Motion.keys(keys, 1)
+			if move.event == "rainWarning" then
+				local startOffset, startScale = Motion.keys(keys, 0)
+				t.expect(math.abs(startOffset[1]) + math.abs(startOffset[3]) > 10, "starts far out")
+				t.expectEqual(startScale[1], 0)
+				t.expectEqual(offset[1], 0)
+				t.expectEqual(offset[3], 0)
+				t.expectEqual(scale[1], 1)
+				t.expectEqual(turn, 0)
+				t.expectEqual(opacity, 1)
+			else
+				t.expectEqual(opacity, 0)
+				t.expect(scale[1] < 1, "shrinks")
+				local _, _, _, first = Motion.keys(keys, 0)
+				t.expectEqual(first, 1)
+			end
+			t.expect(Cloud.colours[move.parts[1]] ~= nil, "moved part has a colour")
+		end
+		-- Halfway between two keys it is eased between them.
+		local offset = Motion.keys(
+			{ { 0, { 0, 0, 0 }, { 1, 1, 1 }, 0 }, { 1, { 10, 0, 0 }, { 1, 1, 1 }, 0 } },
+			0.5
+		)
+		t.expect(math.abs(offset[1] - 5) < 1e-9, "eased middle")
+	end)
+
 	t.test("fruit models: one for each forest tree's fruit, with a body colour", function()
 		local Map = require("../src/shared/Config/Map")
 		for _, powerUp in Map.Forest.treeFruit do

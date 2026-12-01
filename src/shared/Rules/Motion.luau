@@ -30,4 +30,28 @@ function Motion.flap(t: number, seconds: number, from: number, to: number): numb
 	return from + (to - from) * (1 - math.cos(2 * math.pi * cycle)) / 2
 end
 
+-- Keyframes (as in the previews' `keys` mover) at `share` (0 to 1) of an
+-- event: each key is { share, offset { x, y, z }, scale { x, y, z }, turn
+-- (degrees about up), opacity? }, eased in and out between keys. Returns
+-- the offset, the scale (as { x, y, z }), the turn and the opacity (1 when
+-- the keys don't say).
+function Motion.keys(keys: { any }, share: number): ({ number }, { number }, number, number)
+	local i = 1
+	while i < #keys - 1 and share > keys[i + 1][1] do
+		i += 1
+	end
+	local a, b = keys[i], keys[i + 1] or keys[i]
+	local span = b[1] - a[1]
+	local f = if span > 0 then math.clamp((share - a[1]) / span, 0, 1) else 1
+	f = f * f * (3 - 2 * f)
+	local function mix(x: number, y: number): number
+		return x + (y - x) * f
+	end
+	local offset = { mix(a[2][1], b[2][1]), mix(a[2][2], b[2][2]), mix(a[2][3], b[2][3]) }
+	local scale = { mix(a[3][1], b[3][1]), mix(a[3][2], b[3][2]), mix(a[3][3], b[3][3]) }
+	local turn = mix(a[4] or 0, b[4] or 0)
+	local opacity = if a[5] ~= nil then mix(a[5], b[5] or a[5]) else 1
+	return offset, scale, turn, opacity
+end
+
 return Motion

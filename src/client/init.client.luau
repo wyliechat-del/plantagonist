@@ -3,7 +3,7 @@
 
 local Controllers = script:WaitForChild("Controllers")
 
-for _, name in { "Hud", "Controls", "Effects", "World", "Fruit" } do
+for _, name in { "Hud", "Controls", "Effects", "World", "Fruit", "Cloud" } do
 	local controller = require(Controllers:WaitForChild(name)) :: any
 	local ok, err = pcall(controller.start)
 	if not ok then
