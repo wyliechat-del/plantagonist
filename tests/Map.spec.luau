@@ -1003,39 +1003,46 @@ return function(t)
 		t.expect(shed.doorWidth / 2 + reach < (shed.z1 - shed.z0) / 2, "door clear of the corner")
 	end)
 
-	t.test("conservatory: statues face the middle in front of each door", function()
+	t.test("conservatory: statues stand outside each door, facing out", function()
 		local c = Map.Conservatory
 		t.expectEqual(#c.statues, 4)
 		local half = c.statueBox[1] / 2
 		for _, statue in c.statues do
 			local x, z, fx, fz = MapRules.statueSpot(Map, statue)
-			-- On the door's axis, facing the middle.
+			-- On the door's axis, facing away from the middle.
 			t.expectEqual(x * fz - z * fx, 0)
-			t.expect(x * fx + z * fz < 0, `{statue.name} faces the middle`)
-			-- Inside the walls, past the fountain.
+			t.expect(x * fx + z * fz > 0, `{statue.name} faces out`)
 			local d = MapRules.distanceFromCentre(x, z)
-			t.expect(d + half < c.halfSize - c.wallThickness, `{statue.name} inside`)
-			t.expect(d - half > MapRules.fountainRadius(Map) + 4, `{statue.name} clear of fountain`)
+			t.expect(d - half > c.halfSize + 10, `{statue.name} clear of the door`)
+			t.expect(d + half < Map.Field.radius - 10, `{statue.name} inside the field`)
 		end
-		t.expect(MapRules.statueNamed(Map, c.flagStatue) ~= nil, "flag statue exists")
 	end)
 
-	t.test("conservatory: spawn spots sit between the fountain and a statue", function()
-		local c = Map.Conservatory
-		local fountain = MapRules.fountainRadius(Map)
-		for _, statue in c.statues do
-			local sx, sz = MapRules.statueSpot(Map, statue)
-			for _, offset in { -1, 0, 1 } do
-				local x, z, fx, fz = MapRules.conservatorySpawn(Map, statue, offset)
-				t.expect(MapRules.distanceFromCentre(x, z) > fountain + 2, "clear of the fountain")
-				-- In front of the statue's box, on the middle side.
-				local ahead = (x - sx) * fx + (z - sz) * fz
-				t.expect(ahead > c.statueBox[3] / 2 + 1, "in front of the statue")
-				t.expectEqual(fx, -statue.side[1])
-				t.expectEqual(fz, -statue.side[2])
+	t.test(
+		"conservatory: corner spawn spots face the middle, clear of the corner plants",
+		function()
+			local c = Map.Conservatory
+			local fountain = MapRules.fountainRadius(Map)
+			local plants = MapRules.cornerPlants(Map)
+			for _, corner in c.cornerColours do
+				for _, offset in { -1, 0, 1 } do
+					local x, z, fx, fz =
+						MapRules.conservatorySpawn(Map, corner.signX, corner.signZ, offset)
+					t.expect(
+						MapRules.distanceFromCentre(x, z) > fountain + 4,
+						"clear of the fountain"
+					)
+					t.expect(x * fx + z * fz < 0, "faces the middle")
+					t.expectEqual(math.sign(x), corner.signX)
+					t.expectEqual(math.sign(z), corner.signZ)
+					for _, plant in plants do
+						local gap = math.sqrt((plant.x - x) ^ 2 + (plant.z - z) ^ 2)
+						t.expect(gap > c.bush.potWidth / 2 + 1, "clear of the pots")
+					end
+				end
 			end
 		end
-	end)
+	)
 
 	t.test("conservatory: 12 bushes and 8 flower pots, clear of statues and doors", function()
 		local c = Map.Conservatory

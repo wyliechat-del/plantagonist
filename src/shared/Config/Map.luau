@@ -76,15 +76,16 @@ Map.Conservatory = table.freeze({
 	-- Inside (build 17A, from Wylie's layout drawing). Marsh door is north
 	-- (-Z), Desert east (+X), Farm south (+Z), Forest west (-X).
 	-- The four statues (models of these names in ServerStorage, imported
-	-- from models/statues) stand `statueDistance` from the middle in front
-	-- of a door each, facing the middle. `side` is the door's direction.
+	-- from models/statues) stand outside a door each, `statueOutside`
+	-- studs out from the wall, with the name facing away from the
+	-- building. `side` is the door's direction.
 	statues = table.freeze({
 		table.freeze({ name = "Ceres", side = table.freeze({ 0, -1 }) }),
 		table.freeze({ name = "Diana", side = table.freeze({ 1, 0 }) }),
 		table.freeze({ name = "Flora", side = table.freeze({ 0, 1 }) }),
 		table.freeze({ name = "Pomona", side = table.freeze({ -1, 0 }) }),
 	}),
-	statueDistance = 16,
+	statueOutside = 16,
 	-- The statue model's pedestal part and its middle in the model (the
 	-- model's front, with the name, is its -Z side).
 	statuePedestal = "Pedestal",
@@ -102,35 +103,41 @@ Map.Conservatory = table.freeze({
 		Veins = table.freeze({ 190, 188, 196 }),
 		outline = table.freeze({ 0, 0, 0 }),
 	}),
-	-- Plants appear in front of a random statue, `distance` from the
-	-- middle, up to `spread` to either side, `lift` above the floor, facing
-	-- the middle. On arrival they spin round `turns` times in `spinSeconds`.
+	-- Plants appear in a random corner, in front of the corner bush
+	-- (`corner` from the middle along both axes), up to `spread` to either
+	-- side, `lift` above the floor, facing the middle. On arrival they
+	-- spin round `turns` times in `spinSeconds`, while the camera moves in
+	-- to `cameraClose` studs from the plant over `cameraInSeconds`, then
+	-- back out to Roblox's standard `cameraStandard` over
+	-- `cameraOutSeconds`.
 	spawn = table.freeze({
-		distance = 9.5,
-		spread = 2,
+		corner = 19,
+		spread = 1,
 		lift = 4,
 		spinSeconds = 0.75,
 		spinTurns = 1,
+		cameraClose = 6,
+		cameraStandard = 12.5,
+		cameraInSeconds = 0.75,
+		cameraOutSeconds = 1,
 	}),
-	-- The build flag stands beside the spawn spot of this statue, `side`
-	-- studs to its side and `back` studs nearer the statue.
-	flagStatue = "Flora",
-	flagSide = 6,
-	flagBack = 1.5,
+	-- The build flag stands `flagInset` studs nearer the middle than the
+	-- spawn spot of this corner (signs of x and z).
+	flagCorner = table.freeze({ -1, 1 }),
+	flagInset = 3,
 	-- Corner plants: in each corner a bush right in the corner (`corner`
 	-- from the middle along both axes), then along each wall a flower pot
 	-- at `flower` and a bush at `bush`.
 	corner = 23,
 	cornerFlower = 17,
 	cornerBush = 11,
-	-- Flower colour per corner (from the roof glass), by the corner's
-	-- signs: Marsh/Forest pink, Marsh/Desert yellow, Desert/Farm orange,
-	-- Farm/Forest green.
+	-- Flower colour per corner, by the corner's signs: Marsh/Forest pink,
+	-- Marsh/Desert yellow, Desert/Farm orange, Farm/Forest red.
 	cornerColours = table.freeze({
 		table.freeze({ signX = -1, signZ = -1, colour = table.freeze({ 203, 33, 162 }) }),
 		table.freeze({ signX = 1, signZ = -1, colour = table.freeze({ 222, 211, 20 }) }),
-		table.freeze({ signX = 1, signZ = 1, colour = table.freeze({ 220, 117, 66 }) }),
-		table.freeze({ signX = -1, signZ = 1, colour = table.freeze({ 57, 181, 74 }) }),
+		table.freeze({ signX = 1, signZ = 1, colour = table.freeze({ 240, 115, 25 }) }),
+		table.freeze({ signX = -1, signZ = 1, colour = table.freeze({ 215, 35, 40 }) }),
 	}),
 	-- Bush: a terracotta pot with a ball of leaves.
 	bush = table.freeze({
@@ -153,6 +160,8 @@ Map.Conservatory = table.freeze({
 		leafHeights = table.freeze({ 3.4, 4.3 }),
 		leafSize = table.freeze({ 2.2, 0.25, 1 }),
 		leafTilt = 30,
+		-- Leaves turn this many degrees towards the viewer (the middle).
+		leafTurn = 45,
 		petalCount = 6,
 		petalSize = table.freeze({ 1.3, 1.8, 0.35 }),
 		petalDistance = 1.3,
@@ -162,8 +171,11 @@ Map.Conservatory = table.freeze({
 	-- Fountain in the middle: three round marble basins on stems, from
 	-- the bottom up. `bottom` is above the floor. Each basin has a rim
 	-- (`lipWidth` wide, `lipHeight` above the water) made of
-	-- `lipSegments` pieces. A spout sits on top.
+	-- `lipSegments` pieces. A spout sits on top. It all stands on a round
+	-- plinth.
 	fountain = table.freeze({
+		plinthWidth = 11,
+		plinthHeight = 1,
 		tiers = table.freeze({
 			table.freeze({ diameter = 9.5, bottom = 0, height = 1.6 }),
 			table.freeze({ diameter = 7, bottom = 3.4, height = 1.2 }),

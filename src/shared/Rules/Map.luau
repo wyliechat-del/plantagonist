@@ -1907,37 +1907,30 @@ end
 
 -- Conservatory inside (build 17A) -------------------------------------------
 
--- Where a conservatory statue's middle stands (x, z), and the way it faces
--- (towards the middle) as a flat direction.
+-- Where a conservatory statue's middle stands (x, z), outside its door,
+-- and the way it faces (away from the building) as a flat direction.
 function MapRules.statueSpot(map: any, statue: any): (number, number, number, number)
 	local c = map.Conservatory
 	local sx, sz = statue.side[1], statue.side[2]
-	return sx * c.statueDistance, sz * c.statueDistance, -sx, -sz
+	local distance = c.halfSize + c.statueOutside
+	return sx * distance, sz * distance, sx, sz
 end
 
--- A spawn spot in front of `statue`: between it and the fountain, moved
--- `offset` (-1 to 1) of the spread to one side. Returns x, z and the
--- facing direction (towards the middle).
+-- A spawn spot in the corner with signs (signX, signZ): in front of the
+-- corner bush, moved `offset` (-1 to 1) of the spread to one side.
+-- Returns x, z and the facing direction (towards the middle).
 function MapRules.conservatorySpawn(
 	map: any,
-	statue: any,
+	signX: number,
+	signZ: number,
 	offset: number
 ): (number, number, number, number)
 	local spawn = map.Conservatory.spawn
-	local sx, sz = statue.side[1], statue.side[2]
-	-- Sideways is across the statue's facing.
-	local side = offset * spawn.spread
-	return sx * spawn.distance - sz * side, sz * spawn.distance + sx * side, -sx, -sz
-end
-
--- The statue named `name`, or nil.
-function MapRules.statueNamed(map: any, name: string): any
-	for _, statue in map.Conservatory.statues do
-		if statue.name == name then
-			return statue
-		end
-	end
-	return nil
+	local root = math.sqrt(0.5)
+	local side = offset * spawn.spread * root
+	local x = signX * spawn.corner + side * signZ
+	local z = signZ * spawn.corner - side * signX
+	return x, z, -signX * root, -signZ * root
 end
 
 -- The corner plants: in each corner a bush in the corner, and along each
@@ -1961,9 +1954,9 @@ function MapRules.cornerPlants(map: any): { any }
 	return list
 end
 
--- The fountain's outer radius (its widest basin).
+-- The fountain's outer radius (its plinth or widest basin).
 function MapRules.fountainRadius(map: any): number
-	local widest = 0
+	local widest = map.Conservatory.fountain.plinthWidth
 	for _, tier in map.Conservatory.fountain.tiers do
 		widest = math.max(widest, tier.diameter)
 	end

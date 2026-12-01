@@ -11,6 +11,7 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local ControlsConfig = require(ReplicatedStorage.Shared.Config.Controls)
+local Map = require(ReplicatedStorage.Shared.Config.Map)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
@@ -78,6 +79,50 @@ end
 -- The entry spin when the plant appears: turns round `turns` times in
 -- `seconds`, slowing to a stop. The character can still move meanwhile.
 local spinToken: {}? = nil
+local cameraToken: {}? = nil
+local savedMinZoom, savedMaxZoom = 0.5, 400
+
+-- The entry camera: moves in close to the plant, then back out to the
+-- standard distance (Map.Conservatory.spawn). Holding the zoom limits
+-- together sets the distance; the player's own limits come back after.
+local function entryCamera()
+	local spawn = Map.Conservatory.spawn
+	local token = {}
+	local first = cameraToken == nil
+	cameraToken = token
+	if first then
+		savedMinZoom = player.CameraMinZoomDistance
+		savedMaxZoom = player.CameraMaxZoomDistance
+	end
+	local start = os.clock()
+	local total = spawn.cameraInSeconds + spawn.cameraOutSeconds
+	local connection
+	connection = RunService.RenderStepped:Connect(function()
+		if cameraToken ~= token then
+			connection:Disconnect()
+			return
+		end
+		local t = os.clock() - start
+		local distance
+		if t < spawn.cameraInSeconds then
+			local share = t / spawn.cameraInSeconds
+			distance = spawn.cameraStandard
+				+ (spawn.cameraClose - spawn.cameraStandard) * (1 - (1 - share) ^ 2)
+		else
+			local share = math.min((t - spawn.cameraInSeconds) / spawn.cameraOutSeconds, 1)
+			distance = spawn.cameraClose
+				+ (spawn.cameraStandard - spawn.cameraClose) * share * share * (3 - 2 * share)
+		end
+		player.CameraMinZoomDistance = distance
+		player.CameraMaxZoomDistance = distance
+		if t >= total then
+			connection:Disconnect()
+			cameraToken = nil
+			player.CameraMinZoomDistance = savedMinZoom
+			player.CameraMaxZoomDistance = savedMaxZoom
+		end
+	end)
+end
 
 local function spin(seconds: number, turns: number)
 	local part = root()
@@ -92,6 +137,7 @@ local function spin(seconds: number, turns: number)
 	local startYaw = math.atan2(-look.X, -look.Z)
 	local start = os.clock()
 	humanoid.AutoRotate = false
+	entryCamera()
 	local connection
 	connection = RunService.RenderStepped:Connect(function()
 		local t = os.clock() - start

@@ -521,7 +521,10 @@ local function flowerPot(parent: Instance, x: number, z: number, colour: { numbe
 	for index, height in f.leafHeights do
 		local side = if index % 2 == 1 then 1 else -1
 		local size = f.leafSize
-		local base = CFrame.new(x, GROUND + height, z) * facing.Rotation
+		-- Turned towards the viewer (the -Z side) by leafTurn.
+		local base = CFrame.new(x, GROUND + height, z)
+			* facing.Rotation
+			* CFrame.Angles(0, math.rad(side * f.leafTurn), 0)
 		roundPart({
 			Name = "Leaf",
 			Size = Vector3.new(size[1], size[2], size[3]),
@@ -599,6 +602,13 @@ local function fountain(parent: Instance)
 	local tiers = f.tiers
 	-- Holds the drop attachments; at the world origin so their places are
 	-- world places.
+	-- The plinth the fountain stands on.
+	uprightCylinder({
+		Name = "Plinth",
+		Color = stone,
+		Parent = holder,
+	}, 0, GROUND, 0, f.plinthWidth, f.plinthHeight)
+	local floor = GROUND + f.plinthHeight
 	local dropHolder = Util.part({
 		Name = "DropHolder",
 		Size = Vector3.one,
@@ -610,7 +620,7 @@ local function fountain(parent: Instance)
 		Parent = holder,
 	})
 	for index, tier in tiers do
-		local bottom = GROUND + tier.bottom
+		local bottom = floor + tier.bottom
 		local top = bottom + tier.height
 		local radius = tier.diameter / 2
 		-- Solid bowl up to the water, then the rim round it.
@@ -650,7 +660,7 @@ local function fountain(parent: Instance)
 				Name = "Stem",
 				Color = stone,
 				Parent = holder,
-			}, 0, top, 0, f.stemWidths[index], GROUND + above.bottom - top)
+			}, 0, top, 0, f.stemWidths[index], floor + above.bottom - top)
 		end
 		-- Drops running over the rim (top two basins), streams round it
 		-- leaving outwards.
@@ -676,7 +686,7 @@ local function fountain(parent: Instance)
 	end
 	-- Spout on top, throwing drops up.
 	local last = tiers[#tiers]
-	local spoutBottom = GROUND + last.bottom + last.height - f.lipHeight
+	local spoutBottom = floor + last.bottom + last.height - f.lipHeight
 	uprightCylinder({
 		Name = "Spout",
 		Color = rimColour,
@@ -715,10 +725,17 @@ local function buildConservatory()
 	end
 	conservatoryInside(house)
 
+	-- The place file's own spawn pads (like the template's square) go:
+	-- plants appear in the corners.
+	for _, item in workspace:GetDescendants() do
+		if item:IsA("SpawnLocation") and not item:IsDescendantOf(house) then
+			item:Destroy()
+		end
+	end
 	-- A spawn point for Roblox's first placement only: the server moves
-	-- every plant to a statue spawn spot (MapBuilder.spawnFrame).
-	local flagStatue = MapRules.statueNamed(Map, c.flagStatue)
-	local spawnX, spawnZ = MapRules.conservatorySpawn(Map, flagStatue, 0)
+	-- every plant to a corner spawn spot (MapBuilder.spawnFrame).
+	local flagX, flagZ = c.flagCorner[1], c.flagCorner[2]
+	local spawnX, spawnZ, faceX, faceZ = MapRules.conservatorySpawn(Map, flagX, flagZ, 0)
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "ConservatorySpawn"
 	spawn.Anchored = true
@@ -732,10 +749,9 @@ local function buildConservatory()
 	spawn.CanTouch = false
 	spawn.Parent = house
 
-	-- Flag showing the build number, beside one statue's spawn spot.
-	local _, _, faceX, faceZ = MapRules.conservatorySpawn(Map, flagStatue, 0)
-	local poleX = spawnX + -faceZ * c.flagSide - faceX * c.flagBack
-	local z = spawnZ + faceX * c.flagSide - faceZ * c.flagBack
+	-- Flag showing the build number, beside one corner's spawn spot.
+	local poleX = spawnX + faceX * c.flagInset
+	local z = spawnZ + faceZ * c.flagInset
 	Util.part({
 		Name = "FlagPole",
 		Shape = Enum.PartType.Cylinder,
@@ -4396,12 +4412,13 @@ function MapBuilder.groundY(x: number, z: number): number
 end
 
 -- A random spot inside the conservatory, where plants spawn.
--- Where a plant (re)appears: in front of a random conservatory statue,
--- facing the middle.
+-- Where a plant (re)appears: in a random conservatory corner, in front of
+-- the corner bush, facing the middle.
 function MapBuilder.spawnFrame(): CFrame
 	local c = Map.Conservatory
-	local statue = Util.pick(c.statues)
-	local x, z, faceX, faceZ = MapRules.conservatorySpawn(Map, statue, Util.random() * 2 - 1)
+	local corner = Util.pick(c.cornerColours)
+	local x, z, faceX, faceZ =
+		MapRules.conservatorySpawn(Map, corner.signX, corner.signZ, Util.random() * 2 - 1)
 	local position = Vector3.new(x, GROUND + c.spawn.lift, z)
 	return CFrame.lookAt(position, position + Vector3.new(faceX, 0, faceZ))
 end

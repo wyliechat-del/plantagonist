@@ -304,7 +304,7 @@ function Plants.teleport(plant: Plant, position: Vector3)
 	plant.model:PivotTo(CFrame.new(position))
 end
 
--- Puts a plant at a spawn spot (in front of a random statue) and spins it
+-- Puts a plant at a spawn spot (in a random conservatory corner) and spins it
 -- round once (Map.Conservatory.spawn). A player's own client spins their
 -- character; the server spins a bot.
 function Plants.arrive(plant: Plant)
