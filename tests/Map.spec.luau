@@ -553,7 +553,10 @@ return function(t)
 				local baseAlong = MapRules.logLocal(log, base[1], base[3])
 				local tipAlong = MapRules.logLocal(log, tip[1], tip[3])
 				t.expect(tipAlong > baseAlong, "leans to the top end")
-				t.expect(tip[2] > Map.groundY + forest.logWallHeight, "points up out of the ground")
+				local lowest = if branch.low
+					then Map.groundY + branch.thickness / 2
+					else Map.groundY + forest.logWallHeight
+				t.expect(tip[2] >= lowest, "points up or level, not into the ground")
 				t.expect(math.abs(tipAlong) < log.length / 2 + branch.length, "stays near the log")
 				t.expect(branch.thickness < previous, "thinner towards the top end")
 				previous = branch.thickness
@@ -578,7 +581,7 @@ return function(t)
 					local z = if log.alongZ then log.z + along else log.z + across
 					t.expect(
 						MapRules.distanceToSegment(x, z, topBase, topTip)
-							> forest.logTopBaseDiameter / 2,
+							> forest.logTopDiameter / 2,
 						"fallen top leaves the way in clear"
 					)
 				end

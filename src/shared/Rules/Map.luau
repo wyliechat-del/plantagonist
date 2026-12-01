@@ -1525,7 +1525,7 @@ function MapRules.forestTreeClear(
 		local topBase, topTip = MapRules.logTopPiece(map, log)
 		if
 			MapRules.distanceToSegment(x, z, topBase, topTip)
-			< reach + forest.logTopBaseDiameter / 2
+			< reach + forest.logTopDiameter / 2
 		then
 			return false
 		end
@@ -1600,12 +1600,18 @@ function MapRules.logBranch(
 	local lean = math.rad(forest.logBranchLeanDegrees)
 	local along = branch.along * log.length / 2
 	local sink = branch.thickness / 2
+	-- A low branch leaves the side wall near the ground, level.
+	local middleHeight = forest.logWallHeight
+	if branch.low then
+		outAcross, outUp = if around < 0 then -1 else 1, 0
+		middleHeight = forest.logLowBranchHeight
+	end
 	local function at(distance: number, outShare: number, alongShare: number): { number }
 		local a = along + alongShare * distance
 		local c = outAcross * (radius + outShare * distance)
 		return {
 			log.x + axis[1] * a + across[1] * c,
-			map.groundY + forest.logWallHeight + outUp * (radius + outShare * distance),
+			map.groundY + middleHeight + outUp * (radius + outShare * distance),
 			log.z + axis[2] * a + across[2] * c,
 		}
 	end
@@ -1655,7 +1661,7 @@ function MapRules.logBranchAround(map: any, layout: any, log: any, branch: any):
 		local base, tip = MapRules.logBranch(map, log, branch, around)
 		return MapRules.branchClearOfBridges(map, layout, base, tip, branch.thickness)
 	end
-	if clear(branch.around) then
+	if branch.low or clear(branch.around) then
 		return branch.around
 	end
 	local sign = if branch.around < 0 then -1 else 1

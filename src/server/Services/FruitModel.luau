@@ -18,35 +18,73 @@ local FruitModel = {}
 
 local warned: { [string]: boolean } = {}
 
+local function warnOnce(key: string, message: string)
+	if not warned[key] then
+		warned[key] = true
+		warn(`[FruitModel] {message}`)
+	end
+end
+
 -- A new copy of the fruit model for `powerUp`, or nil (with one warning)
--- if ServerStorage doesn't have it.
+-- if ServerStorage doesn't have it. The model may be anywhere inside
+-- ServerStorage (in a folder too). If its body part has another name, the
+-- model's box places it instead (base at the bottom of the box).
 function FruitModel.make(powerUp: string): Model?
 	local info = FruitModels.byPowerUp[powerUp]
 	if info == nil then
 		return nil
 	end
-	local source = ServerStorage:FindFirstChild(info.model)
-	local body = source and source:FindFirstChild(info.body, true)
-	if source == nil or body == nil or not body:IsA("BasePart") then
-		if not warned[info.model] then
-			warned[info.model] = true
-			warn(
-				`[FruitModel] ServerStorage has no model named {info.model} (with a part {info.body}); using plain fruit.`
-			)
-		end
+	local source = ServerStorage:FindFirstChild(info.model, true)
+	if source == nil then
+		warnOnce(
+			info.model,
+			`ServerStorage has nothing named {info.model}; that fruit stays a plain ball. Import models/creatures/{info.model}.glb and put it in ServerStorage with that name.`
+		)
 		return nil
 	end
-	local model = source:Clone()
+	local model: Model
+	if source:IsA("Model") then
+		model = source:Clone()
+	elseif source:IsA("BasePart") then
+		-- Imported as one mesh: wrap it (no separate leaf to flap).
+		model = Instance.new("Model")
+		local part = source:Clone()
+		part.Parent = model
+		warnOnce(info.model .. "Part", `{info.model} is a single part, so its leaf can't flap.`)
+	else
+		warnOnce(
+			info.model .. "Class",
+			`{info.model} in ServerStorage is a {source.ClassName}, not a model.`
+		)
+		return nil
+	end
+	model.Name = info.model
 	for _, item in model:GetDescendants() do
 		if item:IsA("LuaSourceContainer") then
 			item:Destroy()
 		end
 	end
-	local copyBody = model:FindFirstChild(info.body, true) :: BasePart
-	-- The model's own base point: the body's middle less its place in the
-	-- model.
-	local centre = info.bodyCentre
-	local origin = copyBody.CFrame * CFrame.new(-centre[1], -centre[2], -centre[3])
+	local origin: CFrame
+	local copyBody = model:FindFirstChild(info.body, true)
+	if copyBody and copyBody:IsA("BasePart") then
+		-- The model's own base point: the body's middle less its place in
+		-- the model.
+		local centre = info.bodyCentre
+		origin = copyBody.CFrame * CFrame.new(-centre[1], -centre[2], -centre[3])
+	else
+		local names = {}
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") then
+				table.insert(names, part.Name)
+			end
+		end
+		warnOnce(
+			info.model .. "Body",
+			`{info.model} has no part named {info.body} (it has: {table.concat(names, ", ")}); placing it by its box.`
+		)
+		local box, size = model:GetBoundingBox()
+		origin = CFrame.new(box.Position - Vector3.new(0, size.Y / 2, 0))
+	end
 	local leafParts = {}
 	if info.leaf then
 		for _, name in info.leaf.parts do

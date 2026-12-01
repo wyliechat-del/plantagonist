@@ -3274,50 +3274,32 @@ local function hollowLog(parent: Instance, log: any, layout: any)
 			Enum.Material.Wood
 		)
 	end
-	-- The broken off top lying past the top end: round slices tapering
-	-- from the wide end, each resting on the ground, and one branch.
+	-- The broken off top lying past the top end: one even log on the
+	-- ground, a lighter cut at its near end, and one branch.
 	local topBase, topTip = MapRules.logTopPiece(Map, log)
 	local wide = Vector3.new(topBase[1], GROUND, topBase[2])
 	local narrow = Vector3.new(topTip[1], GROUND, topTip[2])
 	local direction = (narrow - wide).Unit
-	local slices = forest.logTopSlices
-	local sliceLength = forest.logTopLength / slices
-	for i = 1, slices do
-		local share = (i - 0.5) / slices
-		local diameter = forest.logTopBaseDiameter
-			+ (forest.logTopEndDiameter - forest.logTopBaseDiameter) * share
-		local middle = wide + direction * (sliceLength * (i - 0.5)) + Vector3.yAxis * (diameter / 2)
-		Util.part({
-			Name = "FallenTop",
-			Shape = Enum.PartType.Cylinder,
-			-- A little longer so the slices meet with no gaps.
-			Size = Vector3.new(sliceLength + forest.logLining, diameter, diameter),
-			CFrame = CFrame.lookAt(middle, middle + direction) * CFrame.Angles(0, math.rad(90), 0),
-			Color = bark,
-			Material = Enum.Material.Wood,
-			Parent = model,
-		})
-	end
-	-- The flat cut at the wide end, lighter wood.
+	local topDiameter = forest.logTopDiameter
+	local lift = Vector3.yAxis * (topDiameter / 2)
+	beam(model, "FallenTop", wide + lift, narrow + lift, topDiameter, bark, Enum.Material.Wood)
 	Util.part({
 		Name = "FallenTopCut",
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(
 			forest.logLining,
-			forest.logTopBaseDiameter - forest.logLining,
-			forest.logTopBaseDiameter - forest.logLining
+			topDiameter - forest.logLining,
+			topDiameter - forest.logLining
 		),
-		CFrame = CFrame.lookAt(
-			wide + Vector3.yAxis * (forest.logTopBaseDiameter / 2),
-			wide + Vector3.yAxis * (forest.logTopBaseDiameter / 2) + direction
-		) * CFrame.new(0, 0, forest.logLining / 2) * CFrame.Angles(0, math.rad(90), 0),
+		CFrame = CFrame.lookAt(wide + lift, wide + lift + direction)
+			* CFrame.new(0, 0, forest.logLining / 2)
+			* CFrame.Angles(0, math.rad(90), 0),
 		Color = inside,
 		Material = Enum.Material.Wood,
 		Parent = model,
 	})
 	local branchShare = forest.logTopBranchAlong
-	local branchDiameter = forest.logTopBaseDiameter
-		+ (forest.logTopEndDiameter - forest.logTopBaseDiameter) * branchShare
+	local branchDiameter = topDiameter
 	-- Out of the side away from the hollow log, level with the ground at
 	-- the piece's middle height, sunk by the piece's radius, angled
 	-- towards the narrow end.

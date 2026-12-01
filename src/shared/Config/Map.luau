@@ -1036,21 +1036,25 @@ Map.Forest = table.freeze({
 	-- "top" end (+x, or +z for `alongZ` logs), thickest and longest at the
 	-- other end. Each: where along the log (-1 the bottom end, 1 the top
 	-- end), round the log (degrees from straight up, + one side, - the
-	-- other), thickness and length. Each leans `logBranchLeanDegrees` from
+	-- other), thickness and length (`low`: see logLowBranchHeight). Each leans `logBranchLeanDegrees` from
 	-- straight out towards the top end, and is sunk by its own radius.
 	logBranches = table.freeze({
-		table.freeze({ along = -0.6, around = 70, thickness = 3, length = 11 }),
+		table.freeze({ along = -0.6, around = 90, thickness = 3, length = 11, low = true }),
 		table.freeze({ along = -0.2, around = -45, thickness = 2.6, length = 9.5 }),
 		table.freeze({ along = 0.15, around = 15, thickness = 2.3, length = 8 }),
-		table.freeze({ along = 0.5, around = -75, thickness = 2, length = 6.5 }),
+		table.freeze({ along = 0.5, around = -90, thickness = 2, length = 6.5, low = true }),
 	}),
 	logBranchLeanDegrees = 40,
+	-- A `low` branch (build 16W) comes out of the side wall near the ground,
+	-- its middle `logLowBranchHeight` up, level with the ground, on the side
+	-- `around` says (+90 or -90).
+	logLowBranchHeight = 2.5,
 	-- The broken off top of the tree (solid, Wylie's drawing), lying on the
 	-- ground past the log's top end: its wide end `logTopGap` past the
 	-- opening and `logTopSide` to one side (so the way in stays clear),
-	-- turned `logTopTurnDegrees` away from the log's line. It tapers from
-	-- `logTopBaseDiameter` to `logTopEndDiameter` over `logTopLength`, in
-	-- `logTopSlices` round slices. Its branch leaves `logTopBranchAlong`
+	-- turned `logTopTurnDegrees` away from the log's line. It is
+	-- `logTopDiameter` across and `logTopLength` long (one even log since
+	-- build 16W; the stepped taper looked wrong). Its branch leaves `logTopBranchAlong`
 	-- (share of its length) from the wide end, out of the side away from
 	-- the hollow log, level with the ground (build 16U), turned
 	-- `logTopBranchTurnDegrees` out from the piece's line towards the
@@ -1059,9 +1063,7 @@ Map.Forest = table.freeze({
 	logTopSide = 6,
 	logTopTurnDegrees = 30,
 	logTopLength = 20,
-	logTopBaseDiameter = 8,
-	logTopEndDiameter = 4.5,
-	logTopSlices = 8,
+	logTopDiameter = 4.5,
 	logTopBranchAlong = 0.3,
 	logTopBranchThickness = 2,
 	logTopBranchLength = 9,
