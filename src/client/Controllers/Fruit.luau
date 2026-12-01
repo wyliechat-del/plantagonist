@@ -26,8 +26,8 @@ local function step(now: number)
 			continue
 		end
 		-- Each fruit's own place in the bounce (set by the server).
-		local offset = root:GetAttribute("BounceOffset")
-		local t = now + (if type(offset) == "number" then offset else 0)
+		local start = root:GetAttribute("BounceOffset")
+		local t = now + (if type(start) == "number" then start else 0)
 		local hop, squash =
 			Motion.bounce(t, bounce.seconds, bounce.height, bounce.squash, bounce.squashShare)
 		local base = root.CFrame * CFrame.new(0, -FruitModels.height / 2, 0)
