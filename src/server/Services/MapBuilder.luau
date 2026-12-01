@@ -21,11 +21,8 @@ local Build = require(ReplicatedStorage.Shared.Config.Build)
 local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
-local PickupsConfig = require(ReplicatedStorage.Shared.Config.Pickups)
-local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 
-local FruitModel = require(script.Parent.FruitModel)
 local Util = require(script.Parent.Util)
 
 local MapBuilder = {}
@@ -3072,35 +3069,24 @@ local function buildBigTrees(parent: Instance, layout: any)
 			beam(model, "Branch", base, tip, branch.thickness, BARK, Enum.Material.Wood)
 			leafBall(model, "BranchLeaves", tip, forest.branches[i].puff)
 		end
-		-- Fruit in the leaves for looks (the tree's range fruit model, faces
-		-- turned in to the leaves, still), on the puffs' sides and
-		-- undersides. A plain ball if ServerStorage lacks the model.
-		local powerUp = forest.treeFruit[index]
-		local fruitInfo = PowerUpsConfig.creatures[powerUp]
-		local fruitColour = Util.colour(PowerUpsConfig.families[fruitInfo.family].colour)
+		-- Fruit in the leaves for looks (build 16Y: plain balls, the colour
+		-- of the tree's fruit model's body, as big as the fruit to eat),
+		-- still, on the puffs' sides and undersides.
+		local fruitInfo = FruitModels.byPowerUp[forest.treeFruit[index]]
+		local fruitColour = Util.colour(fruitInfo.colours[fruitInfo.body])
+		local size = FruitModels.height
 		for _ = 1, forest.decorFruit do
 			local puff = Util.pick(bigTree.puffs)
 			local angle = Util.random() * math.pi * 2
 			local up = Util.between(forest.decorFruitLowest, forest.decorFruitHighest)
 			local across = math.sqrt(1 - up * up)
 			local direction = Vector3.new(math.cos(angle) * across, up, math.sin(angle) * across)
-			local fruitModel = FruitModel.make(powerUp)
-			local size = if fruitModel then FruitModels.height else PickupsConfig.fruitSize
 			local distance = puff.size / 2 + size / 2 - size * forest.decorFruitSink
-			local middle = Vector3.new(puff.x, puff.y, puff.z) + direction * distance
-			if fruitModel then
-				local inward = Vector3.new(-direction.X, 0, -direction.Z)
-				local base = middle - Vector3.new(0, size / 2, 0)
-				FruitModel.place(fruitModel, CFrame.lookAt(base, base + inward))
-				fruitModel.Name = "LeafFruit"
-				fruitModel.Parent = model
-				continue
-			end
 			Util.part({
 				Name = "LeafFruit",
 				Shape = Enum.PartType.Ball,
 				Size = Vector3.one * size,
-				Position = middle,
+				Position = Vector3.new(puff.x, puff.y, puff.z) + direction * distance,
 				Color = fruitColour,
 				Material = Enum.Material.SmoothPlastic,
 				CanCollide = false,

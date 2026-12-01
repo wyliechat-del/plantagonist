@@ -892,7 +892,7 @@ Map.Forest = table.freeze({
 	-- `decorFruit` per tree, sunk `decorFruitSink` of their size into a
 	-- leaf puff, on its sides or underside (`decorFruitLowest` and
 	-- `decorFruitHighest` limit how far down or up the puff, -1 to 1).
-	decorFruit = 5,
+	decorFruit = 20,
 	decorFruitSink = 0.3,
 	decorFruitLowest = -0.7,
 	decorFruitHighest = 0.3,
