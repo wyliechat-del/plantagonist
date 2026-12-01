@@ -82,11 +82,18 @@ local spinToken: {}? = nil
 local cameraToken: {}? = nil
 local savedMinZoom, savedMaxZoom = 0.5, 400
 
--- The entry camera: moves in close to the plant, then back out to the
--- standard distance (Map.Conservatory.spawn). Holding the zoom limits
--- together sets the distance; the player's own limits come back after.
-local function entryCamera()
+-- The entry camera (Map.Conservatory.spawn): starts above the fountain
+-- looking at the plant's front, moves in close, then eases back out to the
+-- standard distance in front of it and hands back to the normal camera
+-- there. The zoom limits are held at the standard distance for a moment
+-- so the normal camera takes it up; the player's own limits come back
+-- after.
+local function entryCamera(part: BasePart, facing: Vector3)
 	local spawn = Map.Conservatory.spawn
+	local camera = workspace.CurrentCamera
+	if camera == nil then
+		return
+	end
 	local token = {}
 	local first = cameraToken == nil
 	cameraToken = token
@@ -94,32 +101,47 @@ local function entryCamera()
 		savedMinZoom = player.CameraMinZoomDistance
 		savedMaxZoom = player.CameraMaxZoomDistance
 	end
+	local flat = Vector3.new(facing.X, 0, facing.Z)
+	flat = if flat.Magnitude > 0.01 then flat.Unit else Vector3.new(0, 0, -1)
+	local up = Vector3.yAxis
+	local startAt = Vector3.new(0, Map.groundY + spawn.cameraStartHeight, 0)
 	local start = os.clock()
 	local total = spawn.cameraInSeconds + spawn.cameraOutSeconds
+	camera.CameraType = Enum.CameraType.Scriptable
 	local connection
 	connection = RunService.RenderStepped:Connect(function()
-		if cameraToken ~= token then
+		if cameraToken ~= token or part.Parent == nil then
 			connection:Disconnect()
+			if camera.CameraType == Enum.CameraType.Scriptable and cameraToken == nil then
+				camera.CameraType = Enum.CameraType.Custom
+			end
 			return
 		end
 		local t = os.clock() - start
-		local distance
+		local plantAt = part.Position
+		local close = plantAt + flat * spawn.cameraClose + up * spawn.cameraCloseLift
+		local standard = plantAt + flat * spawn.cameraStandard + up * spawn.cameraStandardLift
+		local at
 		if t < spawn.cameraInSeconds then
 			local share = t / spawn.cameraInSeconds
-			distance = spawn.cameraStandard
-				+ (spawn.cameraClose - spawn.cameraStandard) * (1 - (1 - share) ^ 2)
+			at = startAt:Lerp(close, 1 - (1 - share) ^ 2)
 		else
 			local share = math.min((t - spawn.cameraInSeconds) / spawn.cameraOutSeconds, 1)
-			distance = spawn.cameraClose
-				+ (spawn.cameraStandard - spawn.cameraClose) * share * share * (3 - 2 * share)
+			at = close:Lerp(standard, share * share * (3 - 2 * share))
 		end
-		player.CameraMinZoomDistance = distance
-		player.CameraMaxZoomDistance = distance
+		camera.CFrame = CFrame.lookAt(at, plantAt + up * spawn.cameraLookLift)
 		if t >= total then
 			connection:Disconnect()
 			cameraToken = nil
-			player.CameraMinZoomDistance = savedMinZoom
-			player.CameraMaxZoomDistance = savedMaxZoom
+			player.CameraMinZoomDistance = spawn.cameraStandard
+			player.CameraMaxZoomDistance = spawn.cameraStandard
+			camera.CameraType = Enum.CameraType.Custom
+			task.delay(0.1, function()
+				if cameraToken == nil then
+					player.CameraMinZoomDistance = savedMinZoom
+					player.CameraMaxZoomDistance = savedMaxZoom
+				end
+			end)
 		end
 	end)
 end
@@ -142,7 +164,7 @@ local function spin(seconds: number, turns: number, frame: CFrame?)
 	local startYaw = math.atan2(-look.X, -look.Z)
 	local start = os.clock()
 	humanoid.AutoRotate = false
-	entryCamera()
+	entryCamera(part, if frame then frame.LookVector else part.CFrame.LookVector)
 	local connection
 	connection = RunService.RenderStepped:Connect(function()
 		local t = os.clock() - start

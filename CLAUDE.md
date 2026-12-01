@@ -68,3 +68,7 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   be overruled by the player's own client, which controls the character
   (spawns stayed in the middle in build 17B). Send the spot to the client
   too and have it move the character (see the "spin" effect).
+- Studio's model import seems to tilt each MeshPart's frame to fit its
+  mesh, so a part's CFrame rotation isn't the model's. Placing a model from
+  its body part's CFrame tilted the rain cloud and turned the statues
+  (builds 17A to 17C). Place from the part's Position with world axes.

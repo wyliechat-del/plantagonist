@@ -53,7 +53,9 @@ local function cloudModel(): Model?
 	local body = model:FindFirstChild(RainCloudModel.body, true)
 	if body and body:IsA("BasePart") then
 		local centre = RainCloudModel.bodyCentre
-		origin = body.CFrame * CFrame.new(-centre[1], -centre[2], -centre[3])
+		-- World up and down, not the body part's own angle: Studio's import
+		-- tilts each part's frame to fit its mesh.
+		origin = CFrame.new(body.Position) * CFrame.new(-centre[1], -centre[2], -centre[3])
 	else
 		warn(
 			`[Rain] {RainCloudModel.model} has no part named {RainCloudModel.body}; placing it by its box.`

@@ -108,17 +108,23 @@ Map.Conservatory = table.freeze({
 	-- Plants appear in a random corner, in front of the corner bush
 	-- (`corner` from the middle along both axes), up to `spread` to either
 	-- side, `lift` above the floor, facing the middle. On arrival they
-	-- spin round `turns` times in `spinSeconds`, while the camera moves in
-	-- to `cameraClose` studs from the plant over `cameraInSeconds`, then
-	-- back out to Roblox's standard `cameraStandard` over
-	-- `cameraOutSeconds`.
+	-- spin round `turns` times in `spinSeconds`. The camera starts
+	-- `cameraStartHeight` above the floor over the fountain, looking at
+	-- the plant's front (at `cameraLookLift` above its middle), moves in to
+	-- `cameraClose` studs in front of it (`cameraCloseLift` up) over
+	-- `cameraInSeconds`, then back out to Roblox's standard
+	-- `cameraStandard` (`cameraStandardLift` up) over `cameraOutSeconds`.
 	spawn = table.freeze({
 		corner = 19,
 		spread = 1,
 		lift = 4,
 		spinSeconds = 0.75,
 		spinTurns = 1,
+		cameraStartHeight = 12,
+		cameraLookLift = 1,
 		cameraClose = 6,
+		cameraCloseLift = 1.5,
+		cameraStandardLift = 4,
 		cameraStandard = 12.5,
 		cameraInSeconds = 0.75,
 		cameraOutSeconds = 1,

@@ -455,7 +455,7 @@ local function placeStatue(parent: Instance, statue: any)
 	-- pointing at the name plate (wherever the import left it).
 	local centre = c.statuePedestalCentre
 	local pedestalAt = (pedestal :: BasePart).Position
-	local origin = (pedestal :: BasePart).CFrame * CFrame.new(-centre[1], -centre[2], -centre[3])
+	local origin = CFrame.new(pedestalAt - Vector3.new(centre[1], centre[2], centre[3]))
 	local plate = model_:FindFirstChild(c.statueNamePlate, true)
 	if plate and plate:IsA("BasePart") then
 		local front = plate.Position - pedestalAt
