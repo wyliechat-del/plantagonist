@@ -782,7 +782,9 @@ Map.Hills = table.freeze({
 -- trees and the bridges, and hollow logs that levels 1 to 3 fit through.
 Map.Forest = table.freeze({
 	-- Each big tree: its trunk ({ x, z }), and where its low, middle and
-	-- high decks' middles sit from the trunk ({ x, z } offsets). The decks
+	-- high decks' middles sit from the trunk ({ x, z } offsets).
+	-- `rocksAwayFromBridges` puts its rock pile on the clear side furthest
+	-- from the bridges (otherwise the clear side nearest straight out). The decks
 	-- overlap like Wylie's circles, each sticking out far enough past the
 	-- one below to jump up onto (the pattern is Wylie's, turned so no
 	-- bridge passes over or under another deck).
@@ -796,9 +798,11 @@ Map.Forest = table.freeze({
 				table.freeze({ 2.1, -10.4 }),
 			}),
 		}),
-		-- Left.
+		-- Left (its rock pile on the side furthest from the bridges, away
+		-- from its low bridge, build 16T).
 		table.freeze({
 			trunk = table.freeze({ -271, 203 }),
+			rocksAwayFromBridges = true,
 			decks = table.freeze({
 				table.freeze({ 2.2, -8.8 }),
 				table.freeze({ -10.2, 2.0 }),
@@ -960,31 +964,53 @@ Map.Forest = table.freeze({
 		table.freeze({ x = -259, z = 260, length = 50, alongZ = false }),
 		table.freeze({ x = -62, z = 280, length = 40, alongZ = true }),
 	}),
-	-- Inside, a log is the size of a Hills tunnel: a flat floor on the
-	-- ground, `logInnerWidth` wide, `logWallHeight` high at the walls,
-	-- arching to `logClearance` in the middle. The wood is `logThickness`
-	-- thick all round (rounded over the top outside), in `logArchPieces`
-	-- pieces each side of the arch. The inside and the cut ends are lined
-	-- with lighter wood `logLining` thick; the cut ends stick out that far.
-	logInnerWidth = 12,
-	logWallHeight = 7,
+	-- Inside, a log has a flat floor on the ground, `logInnerWidth` wide,
+	-- `logWallHeight` high at the walls, arching to `logClearance` in the
+	-- middle (a half circle when the arch rises half the width, build 16T:
+	-- narrower than a Hills tunnel so it looks round). The wood is
+	-- `logThickness` thick all round, in `logArchPieces` pieces each side
+	-- of the arch. The inside and the cut ends are lined with lighter wood
+	-- `logLining` thick; the cut ends stick out that far.
+	logInnerWidth = 9,
+	logWallHeight = 5.5,
 	logClearance = 10,
 	logThickness = 2,
 	logArchPieces = 8,
 	logLining = 0.3,
 	barkColour = table.freeze({ 95, 70, 50 }),
 	logInsideColour = table.freeze({ 175, 135, 95 }),
-	-- Broken branch stubs: between `logStubsMin` and `logStubsMax` per
-	-- log, at least `logStubEndGap` from either end, sticking out of the
-	-- side or top and tilted up to `logStubTiltDegrees`.
-	logStubsMin = 1,
-	logStubsMax = 2,
-	logStubEndGap = 6,
-	logStubMinDiameter = 1.5,
-	logStubMaxDiameter = 2.5,
-	logStubMinLength = 4,
-	logStubMaxLength = 7,
-	logStubTiltDegrees = 35,
+	-- Branches (Wylie's drawing, build 16T), all leaning towards the log's
+	-- "top" end (+x, or +z for `alongZ` logs), thickest and longest at the
+	-- other end. Each: where along the log (-1 the bottom end, 1 the top
+	-- end), round the log (degrees from straight up, + one side, - the
+	-- other), thickness and length. Each leans `logBranchLeanDegrees` from
+	-- straight out towards the top end, and is sunk by its own radius.
+	logBranches = table.freeze({
+		table.freeze({ along = -0.6, around = 70, thickness = 3, length = 11 }),
+		table.freeze({ along = -0.2, around = -45, thickness = 2.6, length = 9.5 }),
+		table.freeze({ along = 0.15, around = 15, thickness = 2.3, length = 8 }),
+		table.freeze({ along = 0.5, around = -75, thickness = 2, length = 6.5 }),
+	}),
+	logBranchLeanDegrees = 40,
+	-- The broken off top of the tree (solid, Wylie's drawing), lying on the
+	-- ground past the log's top end: its wide end `logTopGap` past the
+	-- opening and `logTopSide` to one side (so the way in stays clear),
+	-- turned `logTopTurnDegrees` away from the log's line. It tapers from
+	-- `logTopBaseDiameter` to `logTopEndDiameter` over `logTopLength`, in
+	-- `logTopSlices` round slices. Its branch leaves `logTopBranchAlong`
+	-- (share of its length) from the wide end, off its top, rising
+	-- `logTopBranchRiseDegrees` and leaning towards the narrow end.
+	logTopGap = 10,
+	logTopSide = 6,
+	logTopTurnDegrees = 30,
+	logTopLength = 20,
+	logTopBaseDiameter = 8,
+	logTopEndDiameter = 4.5,
+	logTopSlices = 8,
+	logTopBranchAlong = 0.3,
+	logTopBranchThickness = 2,
+	logTopBranchLength = 9,
+	logTopBranchRiseDegrees = 35,
 	-- A plant that grows past this level inside a log is put out at the
 	-- nearer end, `logExitMargin` studs out.
 	logMaxLevel = 3,

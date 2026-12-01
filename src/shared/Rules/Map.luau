@@ -1124,7 +1124,11 @@ function MapRules.forestLayout(map: any): any
 				out = { ux, uz },
 			}
 		end
-		table.insert(trees, { trunk = { trunkX, trunkZ }, decks = decks })
+		table.insert(trees, {
+			trunk = { trunkX, trunkZ },
+			decks = decks,
+			rocksAwayFromBridges = info.rocksAwayFromBridges == true,
+		})
 	end
 
 	local function onDeck(deck: any, x: number, z: number, margin: number?): boolean
@@ -1204,8 +1208,61 @@ function MapRules.forestLayout(map: any): any
 			end
 			return true
 		end
+		-- How far the middle line of a pile running (ux, uz) keeps from the
+		-- nearest bridge.
+		local function bridgeGap(ux: number, uz: number): number
+			local sx, sz = low.x + ux * edge, low.z + uz * edge
+			local gap = math.huge
+			for out = 0, pileReach, 1 do
+				for _, bridge in bridges do
+					gap = math.min(
+						gap,
+						MapRules.distanceToSegment(
+							sx + ux * out,
+							sz + uz * out,
+							bridge.from,
+							bridge.to
+						)
+					)
+				end
+			end
+			return gap
+		end
+		-- Whether the main rocks (not the loose ones) running (ux, uz) stay
+		-- out from under the higher decks.
+		local function underDeckClear(ux: number, uz: number): boolean
+			local sx, sz = low.x + ux * edge, low.z + uz * edge
+			local halfWidth = forest.rockPile[1].width / 2
+			for out = 0, pileReach, 1 do
+				for side = -halfWidth, halfWidth, halfWidth do
+					local x = sx + ux * out - uz * side
+					local z = sz + uz * out + ux * side
+					for level = 2, 3 do
+						if onDeck(tree.decks[level], x, z, -2) then
+							return false
+						end
+					end
+				end
+			end
+			return true
+		end
 		local chosenX, chosenZ = low.out[1], low.out[2]
 		local found = false
+		if tree.rocksAwayFromBridges then
+			-- The side furthest from the bridges with the main rocks out
+			-- from under the higher decks.
+			local best = -1
+			for turn = 0, 350, 10 do
+				local angle = baseAngle + math.rad(turn)
+				local ux, uz = math.cos(angle), math.sin(angle)
+				if underDeckClear(ux, uz) then
+					local gap = bridgeGap(ux, uz)
+					if gap > best then
+						best, chosenX, chosenZ, found = gap, ux, uz, true
+					end
+				end
+			end
+		end
 		for turn = 0, 180, 10 do
 			for _, sign in { 1, -1 } do
 				local angle = baseAngle + math.rad(turn * sign)
@@ -1465,6 +1522,13 @@ function MapRules.forestTreeClear(
 		if math.abs(along) < log.length / 2 + reach and math.abs(across) < logHalf + reach then
 			return false
 		end
+		local topBase, topTip = MapRules.logTopPiece(map, log)
+		if
+			MapRules.distanceToSegment(x, z, topBase, topTip)
+			< reach + forest.logTopBaseDiameter / 2
+		then
+			return false
+		end
 	end
 	return true
 end
@@ -1508,6 +1572,59 @@ function MapRules.hollowLogExit(map: any, x: number, height: number, z: number):
 		return log.x, log.z + out
 	end
 	return log.x + out, log.z
+end
+
+-- A hollow log's along and across directions on the ground ({ x, z }).
+local function logAxes(log: any): ({ number }, { number })
+	if log.alongZ then
+		return { 0, 1 }, { 1, 0 }
+	end
+	return { 1, 0 }, { 0, 1 }
+end
+
+-- Where a hollow log's branch (from map.Forest.logBranches) leaves the
+-- bark and where its tip is, as { x, y, z }. The branch sticks out of the
+-- round outside of the arch, leaning towards the log's top end.
+function MapRules.logBranch(map: any, log: any, branch: any): ({ number }, { number })
+	local forest = map.Forest
+	local axis, across = logAxes(log)
+	local radius = forest.logInnerWidth / 2 + forest.logThickness
+	local around = math.rad(branch.around)
+	-- Straight out from the arch's middle line.
+	local outAcross, outUp = math.sin(around), math.cos(around)
+	local lean = math.rad(forest.logBranchLeanDegrees)
+	local along = branch.along * log.length / 2
+	local sink = branch.thickness / 2
+	local function at(distance: number, outShare: number, alongShare: number): { number }
+		local a = along + alongShare * distance
+		local c = outAcross * (radius + outShare * distance)
+		return {
+			log.x + axis[1] * a + across[1] * c,
+			map.groundY + forest.logWallHeight + outUp * (radius + outShare * distance),
+			log.z + axis[2] * a + across[2] * c,
+		}
+	end
+	-- Sunk into the bark by its own radius; the tip leans along the log.
+	return at(-sink, 1, 0), at(branch.length, math.cos(lean), math.sin(lean))
+end
+
+-- The solid broken off top lying past a hollow log's top end: its wide end
+-- and narrow end on the ground ({ x, z }, the middle line).
+function MapRules.logTopPiece(map: any, log: any): ({ number }, { number })
+	local forest = map.Forest
+	local axis, across = logAxes(log)
+	local along = log.length / 2 + forest.logTopGap
+	local side = forest.logTopSide
+	local base = {
+		log.x + axis[1] * along + across[1] * side,
+		log.z + axis[2] * along + across[2] * side,
+	}
+	local turn = math.rad(forest.logTopTurnDegrees)
+	-- Turned away from the log's line, out to the same side.
+	local dx = axis[1] * math.cos(turn) + across[1] * math.sin(turn)
+	local dz = axis[2] * math.cos(turn) + across[2] * math.sin(turn)
+	local tip = { base[1] + dx * forest.logTopLength, base[2] + dz * forest.logTopLength }
+	return base, tip
 end
 
 -- The hollow log's cross section (from the floor's middle: x across, y up)

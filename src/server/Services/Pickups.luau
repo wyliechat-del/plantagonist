@@ -10,11 +10,13 @@
   falls a moment after.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local Creatures = require(ReplicatedStorage.Shared.Config.Creatures)
+local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PickupsConfig = require(ReplicatedStorage.Shared.Config.Pickups)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
@@ -24,6 +26,7 @@ local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 
 local Data = require(script.Parent.Data)
 local Effects = require(script.Parent.Effects)
+local FruitModel = require(script.Parent.FruitModel)
 local MapBuilder = require(script.Parent.MapBuilder)
 local Plants = require(script.Parent.Plants)
 local Util = require(script.Parent.Util)
@@ -120,17 +123,56 @@ function Pickups.dropFruit(origin: Vector3, powerUp: string)
 	end
 end
 
+-- A forest tree's fruit with a face (FruitModel), or a plain fruit if
+-- ServerStorage doesn't have the model. Its base sits at `base`, facing
+-- the way `base` looks. Returns the part plants touch (the model hangs off
+-- it) and the height from its middle down to its base.
+local function treeFruitPart(powerUp: string, base: CFrame): (BasePart?, number)
+	local model = FruitModel.make(powerUp)
+	if model == nil then
+		local fruit = fruitPart(powerUp, base.Position)
+		return fruit, if fruit then fruit.Size.Y / 2 else 0
+	end
+	local creature = PowerUpsConfig.creatures[powerUp]
+	local height = FruitModels.height
+	local root = Util.part({
+		Name = `Fruit_{powerUp}`,
+		Size = Vector3.new(PickupsConfig.fruitSize, height, PickupsConfig.fruitSize),
+		CFrame = base * CFrame.new(0, height / 2, 0),
+		Transparency = 1,
+	})
+	root:SetAttribute("FruitPowerUp", powerUp)
+	FruitModel.place(model, base)
+	model.Parent = root
+	Util.label(root, creature.name, height / 2 + 1)
+	return root, height / 2
+end
+
 -- A forest tree's fruit: pops out of the leaves at height `fromY` over
--- `landing` (a spot on a deck), falls onto it and stays until eaten, then
--- calls `onGone`.
-function Pickups.dropTreeFruit(fromY: number, landing: Vector3, powerUp: string, onGone: () -> ())
-	local fruit = fruitPart(powerUp, Vector3.new(landing.X, fromY, landing.Z))
+-- `landing` (a spot on a deck), falls onto it facing `facing` (flat) and
+-- stays until eaten, then calls `onGone`. Once landed it bounces (the
+-- client moves its parts; see FruitModels.bounceTag).
+function Pickups.dropTreeFruit(
+	fromY: number,
+	landing: Vector3,
+	facing: Vector3,
+	powerUp: string,
+	onGone: () -> ()
+)
+	local function baseAt(y: number): CFrame
+		local position = Vector3.new(landing.X, y, landing.Z)
+		return CFrame.lookAt(position, position + facing)
+	end
+	local fruit, lift = treeFruitPart(powerUp, baseAt(fromY))
 	if fruit == nil then
 		return
 	end
 	local forest = Map.Forest
-	local lift = fruit.Size.Y / 2
 	add("fruit", fruit, math.huge, powerUp, forest.fruitFallSeconds, true, onGone)
+	local model = fruit:FindFirstChildOfClass("Model")
+	if model then
+		CollectionService:AddTag(fruit, FruitModels.bounceTag)
+	end
 	local started = os.clock()
 	local connection
 	connection = RunService.Heartbeat:Connect(function()
@@ -146,9 +188,14 @@ function Pickups.dropTreeFruit(fromY: number, landing: Vector3, powerUp: string,
 			forest.fruitPopShare,
 			share
 		)
-		fruit.Position = Vector3.new(landing.X, y + lift, landing.Z)
+		local base = baseAt(y)
+		fruit.CFrame = base * CFrame.new(0, lift, 0)
+		if model then
+			FruitModel.place(model, base)
+		end
 		if share >= 1 then
 			connection:Disconnect()
+			fruit:SetAttribute("Landed", true)
 		end
 	end)
 end
@@ -260,7 +307,10 @@ function Pickups.start()
 				return
 			end
 			local fromY = MapRules.forestFruitStart(Map, tree, x, top, z)
-			Pickups.dropTreeFruit(fromY, Vector3.new(x, top, z), powerUp, function()
+			-- Its face looks out from the trunk.
+			local out = Vector3.new(x - tree.trunk[1], 0, z - tree.trunk[2])
+			local facing = if out.Magnitude > 0.01 then out.Unit else Vector3.zAxis
+			Pickups.dropTreeFruit(fromY, Vector3.new(x, top, z), facing, powerUp, function()
 				task.delay(Map.Forest.fruitRefillSeconds, drop)
 			end)
 		end

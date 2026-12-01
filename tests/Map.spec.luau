@@ -544,6 +544,39 @@ return function(t)
 		)
 	end)
 
+	t.test("hollow logs: branches lean to the top end, fallen top clear of the way in", function()
+		local forest = Map.Forest
+		for _, log in forest.logs do
+			local previous = math.huge
+			for _, branch in forest.logBranches do
+				local base, tip = MapRules.logBranch(Map, log, branch)
+				local baseAlong = MapRules.logLocal(log, base[1], base[3])
+				local tipAlong = MapRules.logLocal(log, tip[1], tip[3])
+				t.expect(tipAlong > baseAlong, "leans to the top end")
+				t.expect(tip[2] > Map.groundY + forest.logWallHeight, "points up out of the ground")
+				t.expect(math.abs(tipAlong) < log.length / 2 + branch.length, "stays near the log")
+				t.expect(branch.thickness < previous, "thinner towards the top end")
+				previous = branch.thickness
+			end
+			local topBase, topTip = MapRules.logTopPiece(Map, log)
+			-- The way in: the opening and the spot a plant is put out at.
+			local half = forest.logInnerWidth / 2
+			for along = log.length / 2, log.length / 2 + forest.logExitMargin + 2 do
+				for across = -half, half, 1 do
+					local x = if log.alongZ then log.x + across else log.x + along
+					local z = if log.alongZ then log.z + along else log.z + across
+					t.expect(
+						MapRules.distanceToSegment(x, z, topBase, topTip)
+							> forest.logTopBaseDiameter / 2,
+						"fallen top leaves the way in clear"
+					)
+				end
+			end
+			local baseAlong = MapRules.logLocal(log, topBase[1], topBase[2])
+			t.expect(baseAlong > log.length / 2, "in front of the top end")
+		end
+	end)
+
 	t.test("tunnels fit levels 1 to 3 under the arch, logs the same", function()
 		local hills = Map.Hills
 		t.expect(plantHeight(3) < hills.tunnelClearance, "level 3 fits a tunnel")
@@ -563,9 +596,19 @@ return function(t)
 		local forest = Map.Forest
 		t.expect(plantHeight(forest.logMaxLevel) < forest.logClearance, "level 3 fits a log")
 		t.expect(plantHeight(forest.logMaxLevel + 1) > forest.logClearance, "level 4 doesn't")
-		t.expectEqual(forest.logClearance, hills.tunnelClearance, "logs are tunnel sized")
-		t.expectEqual(forest.logWallHeight, hills.tunnelWallHeight)
-		t.expectEqual(forest.logInnerWidth, hills.tunnelArchReach * 2)
+		t.expectEqual(forest.logClearance, hills.tunnelClearance, "logs as high as tunnels")
+		t.expectEqual(
+			forest.logClearance - forest.logWallHeight,
+			forest.logInnerWidth / 2,
+			"log arch is a half circle"
+		)
+		local inLog = MapRules.archHeight(
+			forest.logWallHeight,
+			forest.logClearance,
+			forest.logInnerWidth / 2,
+			radius
+		)
+		t.expect(inLog > plantHeight(3), "level 3 fits beside a log wall")
 		-- Put out past the nearer end, and only from inside.
 		local log = forest.logs[2]
 		local x, z = MapRules.hollowLogExit(Map, log.x + log.length / 2 - 3, 4, log.z)

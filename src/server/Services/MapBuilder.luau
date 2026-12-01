@@ -18,12 +18,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Build = require(ReplicatedStorage.Shared.Config.Build)
+local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PickupsConfig = require(ReplicatedStorage.Shared.Config.Pickups)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 
+local FruitModel = require(script.Parent.FruitModel)
 local Util = require(script.Parent.Util)
 
 local MapBuilder = {}
@@ -3062,9 +3064,11 @@ local function buildBigTrees(parent: Instance, layout: any)
 			beam(model, "Branch", base, tip, branch.thickness, BARK, Enum.Material.Wood)
 			leafBall(model, "BranchLeaves", tip, forest.branches[i].puff)
 		end
-		-- Fruit in the leaves for looks, the colour of the tree's range fruit,
-		-- on the puffs' sides and undersides.
-		local fruitInfo = PowerUpsConfig.creatures[forest.treeFruit[index]]
+		-- Fruit in the leaves for looks (the tree's range fruit model, faces
+		-- turned in to the leaves, still), on the puffs' sides and
+		-- undersides. A plain ball if ServerStorage lacks the model.
+		local powerUp = forest.treeFruit[index]
+		local fruitInfo = PowerUpsConfig.creatures[powerUp]
 		local fruitColour = Util.colour(PowerUpsConfig.families[fruitInfo.family].colour)
 		for _ = 1, forest.decorFruit do
 			local puff = Util.pick(bigTree.puffs)
@@ -3072,13 +3076,23 @@ local function buildBigTrees(parent: Instance, layout: any)
 			local up = Util.between(forest.decorFruitLowest, forest.decorFruitHighest)
 			local across = math.sqrt(1 - up * up)
 			local direction = Vector3.new(math.cos(angle) * across, up, math.sin(angle) * across)
-			local size = PickupsConfig.fruitSize
+			local fruitModel = FruitModel.make(powerUp)
+			local size = if fruitModel then FruitModels.height else PickupsConfig.fruitSize
 			local distance = puff.size / 2 + size / 2 - size * forest.decorFruitSink
+			local middle = Vector3.new(puff.x, puff.y, puff.z) + direction * distance
+			if fruitModel then
+				local inward = Vector3.new(-direction.X, 0, -direction.Z)
+				local base = middle - Vector3.new(0, size / 2, 0)
+				FruitModel.place(fruitModel, CFrame.lookAt(base, base + inward))
+				fruitModel.Name = "LeafFruit"
+				fruitModel.Parent = model
+				continue
+			end
 			Util.part({
 				Name = "LeafFruit",
 				Shape = Enum.PartType.Ball,
 				Size = Vector3.one * size,
-				Position = Vector3.new(puff.x, puff.y, puff.z) + direction * distance,
+				Position = middle,
 				Color = fruitColour,
 				Material = Enum.Material.SmoothPlastic,
 				CanCollide = false,
@@ -3238,34 +3252,78 @@ local function hollowLog(parent: Instance, log: any)
 			"CutEnd"
 		)
 	end
-	-- Broken branch stubs out of the side or top, tilted a little.
-	local centreLine = Vector3.yAxis * forest.logWallHeight
-	for _ = 1, Util.roll(forest.logStubsMin, forest.logStubsMax) do
-		local spot = shellOuter[Util.roll(2, #shellOuter - 1)]
-		local surface = point(spot)
-		local outward = if spot[2] <= forest.logWallHeight
-			then across * math.sign(spot[1])
-			else (surface - centreLine).Unit
-		local tilt = math.rad(Util.between(-forest.logStubTiltDegrees, forest.logStubTiltDegrees))
-		local direction = (outward * math.cos(tilt) + axis * math.sin(tilt)).Unit
-		local length = Util.between(forest.logStubMinLength, forest.logStubMaxLength)
-		local diameter = Util.between(forest.logStubMinDiameter, forest.logStubMaxDiameter)
-		local along = Util.between(
-			-log.length / 2 + forest.logStubEndGap,
-			log.length / 2 - forest.logStubEndGap
-		)
-		-- Sunk into the bark by its own radius.
-		local base = origin + surface + axis * along - direction * (diameter / 2)
+	-- Branches leaning towards the top end, thickest at the bottom end.
+	for _, branch in forest.logBranches do
+		local base, tip = MapRules.logBranch(Map, log, branch)
 		beam(
 			model,
-			"BranchStub",
-			base,
-			base + direction * length,
-			diameter,
+			"Branch",
+			Vector3.new(base[1], base[2], base[3]),
+			Vector3.new(tip[1], tip[2], tip[3]),
+			branch.thickness,
 			bark,
 			Enum.Material.Wood
 		)
 	end
+	-- The broken off top lying past the top end: round slices tapering
+	-- from the wide end, each resting on the ground, and one branch.
+	local topBase, topTip = MapRules.logTopPiece(Map, log)
+	local wide = Vector3.new(topBase[1], GROUND, topBase[2])
+	local narrow = Vector3.new(topTip[1], GROUND, topTip[2])
+	local direction = (narrow - wide).Unit
+	local slices = forest.logTopSlices
+	local sliceLength = forest.logTopLength / slices
+	for i = 1, slices do
+		local share = (i - 0.5) / slices
+		local diameter = forest.logTopBaseDiameter
+			+ (forest.logTopEndDiameter - forest.logTopBaseDiameter) * share
+		local middle = wide + direction * (sliceLength * (i - 0.5)) + Vector3.yAxis * (diameter / 2)
+		Util.part({
+			Name = "FallenTop",
+			Shape = Enum.PartType.Cylinder,
+			-- A little longer so the slices meet with no gaps.
+			Size = Vector3.new(sliceLength + forest.logLining, diameter, diameter),
+			CFrame = CFrame.lookAt(middle, middle + direction) * CFrame.Angles(0, math.rad(90), 0),
+			Color = bark,
+			Material = Enum.Material.Wood,
+			Parent = model,
+		})
+	end
+	-- The flat cut at the wide end, lighter wood.
+	Util.part({
+		Name = "FallenTopCut",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(
+			forest.logLining,
+			forest.logTopBaseDiameter - forest.logLining,
+			forest.logTopBaseDiameter - forest.logLining
+		),
+		CFrame = CFrame.lookAt(
+			wide + Vector3.yAxis * (forest.logTopBaseDiameter / 2),
+			wide + Vector3.yAxis * (forest.logTopBaseDiameter / 2) + direction
+		) * CFrame.new(0, 0, forest.logLining / 2) * CFrame.Angles(0, math.rad(90), 0),
+		Color = inside,
+		Material = Enum.Material.Wood,
+		Parent = model,
+	})
+	local branchShare = forest.logTopBranchAlong
+	local branchDiameter = forest.logTopBaseDiameter
+		+ (forest.logTopEndDiameter - forest.logTopBaseDiameter) * branchShare
+	-- Out of the top, sunk by its own radius, rising towards the narrow end.
+	local branchBase = wide
+		+ direction * (forest.logTopLength * branchShare)
+		+ Vector3.yAxis * (branchDiameter - forest.logTopBranchThickness / 2)
+	local rise = math.rad(forest.logTopBranchRiseDegrees)
+	local branchDirection = direction * math.cos(rise) + Vector3.yAxis * math.sin(rise)
+	beam(
+		model,
+		"Branch",
+		branchBase,
+		branchBase + branchDirection * forest.logTopBranchLength,
+		forest.logTopBranchThickness,
+		bark,
+		Enum.Material.Wood
+	)
 	model.Parent = parent
 end
 
