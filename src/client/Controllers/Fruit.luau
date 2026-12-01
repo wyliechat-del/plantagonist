@@ -17,8 +17,6 @@ local Fruit = {}
 
 local function step(now: number)
 	local bounce = FruitModels.bounce
-	local hop, squash =
-		Motion.bounce(now, bounce.seconds, bounce.height, bounce.squash, bounce.squashShare)
 	for _, root in CollectionService:GetTagged(FruitModels.bounceTag) do
 		if not root:IsA("BasePart") or not root:GetAttribute("Landed") then
 			continue
@@ -27,13 +25,18 @@ local function step(now: number)
 		if info == nil then
 			continue
 		end
+		-- Each fruit's own place in the bounce (set by the server).
+		local offset = root:GetAttribute("BounceOffset")
+		local t = now + (if type(offset) == "number" then offset else 0)
+		local hop, squash =
+			Motion.bounce(t, bounce.seconds, bounce.height, bounce.squash, bounce.squashShare)
 		local base = root.CFrame * CFrame.new(0, -FruitModels.height / 2, 0)
 		local leafTurn = CFrame.identity
 		local leaf = info.leaf
 		if leaf then
 			local hinge = Vector3.new(leaf.hinge[1], leaf.hinge[2], leaf.hinge[3])
 			local axis = Vector3.new(leaf.axis[1], leaf.axis[2], leaf.axis[3])
-			local angle = math.rad(Motion.flap(now, bounce.seconds, leaf.from, leaf.to))
+			local angle = math.rad(Motion.flap(t, bounce.seconds, leaf.from, leaf.to))
 			leafTurn = CFrame.new(hinge) * CFrame.fromAxisAngle(axis, angle) * CFrame.new(-hinge)
 		end
 		for _, part in root:GetDescendants() do

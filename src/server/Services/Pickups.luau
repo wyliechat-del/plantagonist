@@ -171,6 +171,9 @@ function Pickups.dropTreeFruit(
 	add("fruit", fruit, math.huge, powerUp, forest.fruitFallSeconds, true, onGone)
 	local model = fruit:FindFirstChildOfClass("Model")
 	if model then
+		-- Each fruit starts its bounce at its own point, so they don't
+		-- bounce together.
+		fruit:SetAttribute("BounceOffset", Util.random() * FruitModels.bounce.seconds)
 		CollectionService:AddTag(fruit, FruitModels.bounceTag)
 	end
 	local started = os.clock()
