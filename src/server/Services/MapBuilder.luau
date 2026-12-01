@@ -67,12 +67,20 @@ end
 local BARK = Color3.fromRGB(110, 75, 45)
 local LEAVES = Color3.fromRGB(50, 130, 55)
 
-local function tree(parent: Instance, x: number, z: number, height: number, crown: number)
+local function tree(
+	parent: Instance,
+	x: number,
+	z: number,
+	height: number,
+	crown: number,
+	trunk: number?
+)
 	local base = MapBuilder.groundY(x, z)
+	local across = trunk or 2.5
 	Util.part({
 		Name = "Trunk",
 		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(height, 2.5, 2.5),
+		Size = Vector3.new(height, across, across),
 		CFrame = CFrame.new(x, base + height / 2, z) * CFrame.Angles(0, 0, math.rad(90)),
 		Color = BARK,
 		Material = Enum.Material.Wood,
@@ -3193,7 +3201,7 @@ end
 -- One hollow log: an arched shell of bark round a tunnel-sized inside
 -- with a flat floor on the ground, lined with lighter wood inside and on
 -- the cut ends, with a broken branch stub or two.
-local function hollowLog(parent: Instance, log: any)
+local function hollowLog(parent: Instance, log: any, layout: any)
 	local forest = Map.Forest
 	local model = Instance.new("Model")
 	model.Name = "HollowLog"
@@ -3254,7 +3262,8 @@ local function hollowLog(parent: Instance, log: any)
 	end
 	-- Branches leaning towards the top end, thickest at the bottom end.
 	for _, branch in forest.logBranches do
-		local base, tip = MapRules.logBranch(Map, log, branch)
+		local around = MapRules.logBranchAround(Map, layout, log, branch)
+		local base, tip = MapRules.logBranch(Map, log, branch, around)
 		beam(
 			model,
 			"Branch",
@@ -3337,25 +3346,124 @@ local function buildHollowLogs()
 	local logs = Instance.new("Folder")
 	logs.Name = "HollowLogs"
 	logs.Parent = folder
+	local layout = MapRules.forestLayout(Map)
 	for _, log in Map.Forest.logs do
-		hollowLog(logs, log)
+		hollowLog(logs, log, layout)
 	end
+end
+
+-- Flat stacked ovals (like the potting shed's mud), `across` wide at the
+-- bottom, each `shrink` smaller, lying `lift` above the grass at (x, z).
+local function groundStain(
+	parent: Instance,
+	name: string,
+	x: number,
+	z: number,
+	across: number,
+	rings: number,
+	shrink: number,
+	lift: number
+)
+	local shed = Map.Grassland.shed
+	local y = grassSurfaceY(x, z) + lift
+	local size = 1
+	for ring = 1, rings do
+		local mud = Util.part({
+			Name = name,
+			Size = Vector3.new(0.1, across * size, across * size),
+			CFrame = CFrame.new(x, y + 0.02 * ring, z) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Util.colour(shed.floorColour),
+			Material = (Enum.Material :: any)[shed.floorMaterial],
+			Transparency = shed.mudTransparency,
+			CastShadow = false,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			Parent = parent,
+		})
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Cylinder
+		mesh.Parent = mud
+		size *= shrink
+	end
+end
+
+-- Fallen autumn leaves round a big tree's trunk at (x, z): flat ovals of
+-- varied sizes, thicker near the trunk, on the grass.
+local function leafCircle(parent: Instance, x: number, z: number)
+	local forest = Map.Forest
+	local model = Instance.new("Model")
+	model.Name = "FallenLeaves"
+	local inner = forest.trunkDiameter / 2
+	for i = 1, forest.leafCount do
+		local angle = Util.random() * math.pi * 2
+		local distance = inner
+			+ (forest.leafRingRadius - inner) * Util.random() ^ forest.leafCrowding
+		local lx, lz = x + math.cos(angle) * distance, z + math.sin(angle) * distance
+		local length = if Util.random() < forest.bigLeafShare
+			then Util.between(forest.leafMaxLength, forest.bigLeafMaxLength)
+			else Util.between(forest.leafMinLength, forest.leafMaxLength)
+		local tilt = math.rad(forest.leafTiltDegrees)
+		local leaf = Util.part({
+			Name = "Leaf",
+			Size = Vector3.new(0.1, length, length * forest.leafWidthShare),
+			-- Each a hair above the last, so overlapping leaves don't flicker.
+			CFrame = CFrame.new(lx, grassSurfaceY(lx, lz) + forest.leafLift + 0.002 * i, lz)
+				* CFrame.Angles(0, Util.random() * math.pi * 2, 0)
+				* CFrame.Angles(Util.between(-tilt, tilt), 0, math.rad(90)),
+			Color = Util.colour(Util.pick(forest.leafColours)),
+			Material = Enum.Material.SmoothPlastic,
+			CastShadow = false,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			Parent = model,
+		})
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Cylinder
+		mesh.Parent = leaf
+	end
+	model.Parent = parent
 end
 
 local function buildForest()
 	local forest = Instance.new("Folder")
 	forest.Name = "Forest"
 	forest.Parent = folder
+	local config = Map.Forest
+	-- Terrain grass first, so the leaves and mud can sit on it.
+	local territory = Map.territories.Forest
+	grassGround(territory.signX, territory.signZ, function(x, z)
+		return MapRules.forestGrassGround(Map, x, z)
+	end)
 	local layout = MapRules.forestLayout(Map)
 	buildBigTrees(forest, layout)
+	for _, bigTree in layout.trees do
+		leafCircle(forest, bigTree.trunk[1], bigTree.trunk[2])
+	end
 	local placed = 0
 	local tries = 0
-	while placed < Map.Forest.trees and tries < Map.Forest.trees * 20 do
+	while placed < config.trees and tries < config.trees * 20 do
 		tries += 1
 		local x, z = MapRules.randomPointIn(Map, "Forest", Util.random)
-		local crown = 10 + Util.random() * 6
+		local height = if Util.random() < config.bigTreeShare
+			then Util.between(config.bigTreeMinHeight, config.bigTreeMaxHeight)
+			else Util.between(config.treeMinHeight, config.treeMaxHeight)
+		local crown = height
+			* config.treeCrownShare
+			* (1 + Util.between(-config.treeCrownJitter, config.treeCrownJitter))
 		if MapRules.forestTreeClear(Map, layout, x, z, crown) then
-			tree(forest, x, z, 14 + Util.random() * 10, crown)
+			tree(forest, x, z, height, crown, height * config.treeTrunkShare)
+			groundStain(
+				forest,
+				"TreeMud",
+				x,
+				z,
+				crown * config.treeMudShare,
+				config.treeMudRings,
+				config.treeMudShrink,
+				Map.Grassland.shed.mudLift
+			)
 			placed += 1
 		end
 	end

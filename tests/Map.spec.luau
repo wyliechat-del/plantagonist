@@ -558,6 +558,17 @@ return function(t)
 				t.expect(branch.thickness < previous, "thinner towards the top end")
 				previous = branch.thickness
 			end
+			local layout = MapRules.forestLayout(Map)
+			for _, branch in forest.logBranches do
+				local around = MapRules.logBranchAround(Map, layout, log, branch)
+				local base, tip = MapRules.logBranch(Map, log, branch, around)
+				t.expect(
+					MapRules.branchClearOfBridges(Map, layout, base, tip, branch.thickness),
+					"branch clear of the rope bridges"
+				)
+				t.expect(math.abs(around) <= 90, "no branch points into the ground")
+			end
+			t.expect(not MapRules.forestGrassGround(Map, log.x, log.z), "no terrain grass in a log")
 			local topBase, topTip = MapRules.logTopPiece(Map, log)
 			-- The way in: the opening and the spot a plant is put out at.
 			local half = forest.logInnerWidth / 2

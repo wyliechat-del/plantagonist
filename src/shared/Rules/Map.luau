@@ -1585,11 +1585,16 @@ end
 -- Where a hollow log's branch (from map.Forest.logBranches) leaves the
 -- bark and where its tip is, as { x, y, z }. The branch sticks out of the
 -- round outside of the arch, leaning towards the log's top end.
-function MapRules.logBranch(map: any, log: any, branch: any): ({ number }, { number })
+function MapRules.logBranch(
+	map: any,
+	log: any,
+	branch: any,
+	aroundDegrees: number?
+): ({ number }, { number })
 	local forest = map.Forest
 	local axis, across = logAxes(log)
 	local radius = forest.logInnerWidth / 2 + forest.logThickness
-	local around = math.rad(branch.around)
+	local around = math.rad(aroundDegrees or branch.around)
 	-- Straight out from the arch's middle line.
 	local outAcross, outUp = math.sin(around), math.cos(around)
 	local lean = math.rad(forest.logBranchLeanDegrees)
@@ -1606,6 +1611,81 @@ function MapRules.logBranch(map: any, log: any, branch: any): ({ number }, { num
 	end
 	-- Sunk into the bark by its own radius; the tip leans along the log.
 	return at(-sink, 1, 0), at(branch.length, math.cos(lean), math.sin(lean))
+end
+
+-- Whether a branch from `base` to `tip` ({ x, y, z }), `thickness`
+-- across, keeps map.Forest.logBridgeClearance from every rope bridge in
+-- `layout` (its planks, sag and rope rails).
+function MapRules.branchClearOfBridges(
+	map: any,
+	layout: any,
+	base: { number },
+	tip: { number },
+	thickness: number
+): boolean
+	local forest = map.Forest
+	local rope = map.RopeBridge
+	local clearance = forest.logBridgeClearance + thickness / 2
+	local steps = 20
+	for i = 0, steps do
+		local t = i / steps
+		local x = base[1] + (tip[1] - base[1]) * t
+		local y = base[2] + (tip[2] - base[2]) * t
+		local z = base[3] + (tip[3] - base[3]) * t
+		for _, bridge in layout.bridges do
+			local near = MapRules.distanceToSegment(x, z, bridge.from, bridge.to)
+				< rope.width / 2 + clearance
+			local low = bridge.top - forest.bridgeSag - forest.deckThickness - clearance
+			local high = bridge.top + rope.ropeHeight + clearance
+			if near and y > low and y < high then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- How far round a hollow log (degrees from straight up) a branch from
+-- map.Forest.logBranches goes: its own `around`, or, if that touches a rope
+-- bridge, turned towards its side (then the other way) in
+-- `logBranchTurnStep` steps until clear, no further than level.
+function MapRules.logBranchAround(map: any, layout: any, log: any, branch: any): number
+	local forest = map.Forest
+	local function clear(around: number): boolean
+		local base, tip = MapRules.logBranch(map, log, branch, around)
+		return MapRules.branchClearOfBridges(map, layout, base, tip, branch.thickness)
+	end
+	if clear(branch.around) then
+		return branch.around
+	end
+	local sign = if branch.around < 0 then -1 else 1
+	for _, way in { sign, -sign } do
+		local around = branch.around
+		while math.abs(around) <= 90 do
+			if clear(around) then
+				return around
+			end
+			around += way * forest.logBranchTurnStep
+		end
+	end
+	return branch.around
+end
+
+-- Whether the forest's terrain grass goes at (x, z): everywhere but inside
+-- the hollow logs (with map.Forest.grassLogMargin to spare).
+function MapRules.forestGrassGround(map: any, x: number, z: number): boolean
+	local forest = map.Forest
+	local margin = forest.grassLogMargin
+	for _, log in forest.logs do
+		local along, across = MapRules.logLocal(log, x, z)
+		if
+			math.abs(along) <= log.length / 2 + margin
+			and math.abs(across) <= forest.logInnerWidth / 2 + margin
+		then
+			return false
+		end
+	end
+	return true
 end
 
 -- The solid broken off top lying past a hollow log's top end: its wide end

@@ -956,6 +956,59 @@ Map.Forest = table.freeze({
 	-- trees and the bridges.
 	trees = 35,
 	treeClearance = 4,
+	-- Small tree sizes (build 16V: more varied, some much bigger): heights
+	-- between `treeMinHeight` and `treeMaxHeight`, except `bigTreeShare`
+	-- of them between `bigTreeMinHeight` and `bigTreeMaxHeight`. The crown
+	-- is `treeCrownShare` of the height (give or take `treeCrownJitter`),
+	-- the trunk `treeTrunkShare` of the height across.
+	treeMinHeight = 10,
+	treeMaxHeight = 26,
+	bigTreeShare = 0.25,
+	bigTreeMinHeight = 30,
+	bigTreeMaxHeight = 42,
+	treeCrownShare = 0.6,
+	treeCrownJitter = 0.15,
+	treeTrunkShare = 0.13,
+	-- Terrain grass over the forest floor (build 16V, Map.River's ground
+	-- material and colour), kept `grassLogMargin` studs back from inside
+	-- the hollow logs so its blades don't poke through their floors.
+	grassLogMargin = 2,
+	-- Fallen autumn leaves round each big tree's trunk (build 16V):
+	-- `leafCount` flat oval leaves out to `leafRingRadius` from the trunk's
+	-- middle, thicker near the trunk (`leafCrowding`: higher packs them
+	-- closer in), `leafLift` above the grass surface. Most are between
+	-- `leafMinLength` and `leafMaxLength` long, `bigLeafShare` of them up to
+	-- `bigLeafMaxLength`; each is `leafWidthShare` as wide as long.
+	leafCount = 220,
+	leafRingRadius = 16,
+	leafCrowding = 1.6,
+	leafLift = 0.15,
+	leafMinLength = 0.8,
+	leafMaxLength = 2.2,
+	bigLeafShare = 0.15,
+	bigLeafMaxLength = 4,
+	leafWidthShare = 0.6,
+	leafTiltDegrees = 8,
+	leafColours = table.freeze({
+		table.freeze({ 150, 85, 35 }),
+		table.freeze({ 196, 110, 40 }),
+		table.freeze({ 222, 140, 50 }),
+		table.freeze({ 120, 70, 40 }),
+		table.freeze({ 170, 60, 30 }),
+		table.freeze({ 210, 165, 70 }),
+	}),
+	-- A small mud stain round each small tree's foot, like the potting
+	-- shed's (Grassland.shed's mud colour, material and see-through):
+	-- `treeMudShare` of the crown across, in `treeMudRings` stacked ovals
+	-- each `treeMudShrink` smaller.
+	treeMudShare = 0.6,
+	treeMudRings = 3,
+	treeMudShrink = 0.75,
+	-- Hollow log branches turn round the log (towards its side, in
+	-- `logBranchTurnStep` degree steps) until they are `logBridgeClearance`
+	-- studs clear of every rope bridge.
+	logBranchTurnStep = 5,
+	logBridgeClearance = 2,
 	-- Hollow logs, placed from Wylie's forest map (build 16N). `alongZ`
 	-- logs run north to south, the rest east to west.
 	logs = table.freeze({
