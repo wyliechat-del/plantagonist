@@ -64,3 +64,7 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   before they arrive (the rope bridge stood still in build 15C). Look again
   every second, and keep each part's rest pose in an attribute (like
   `SwayBase`) so a second look mid move is safe.
+- Moving a player's character from the server right after it spawns can
+  be overruled by the player's own client, which controls the character
+  (spawns stayed in the middle in build 17B). Send the spot to the client
+  too and have it move the character (see the "spin" effect).
