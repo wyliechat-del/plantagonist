@@ -63,4 +63,12 @@ function Motion.spin(t: number, seconds: number, turns: number): number
 	return eased * turns * 2 * math.pi
 end
 
+-- A rock at time `t`: `swing` degrees either side of upright, once every
+-- `seconds`, shrinking by `shrink` at the ends of the swing and back to
+-- full size when upright. Returns the angle (degrees) and the size scale.
+function Motion.rock(t: number, seconds: number, swing: number, shrink: number): (number, number)
+	local s = math.sin(2 * math.pi * t / seconds)
+	return swing * s, 1 - shrink * math.abs(s)
+end
+
 return Motion

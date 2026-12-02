@@ -179,7 +179,7 @@ local function dressFly(root: BasePart): boolean
 	local centre = if body and body:IsA("BasePart")
 		then body.Position
 		else (model:GetBoundingBox()).Position
-	local origin = CFrame.new(centre)
+	local origin = CFrame.new(centre) * CFrame.Angles(0, math.rad(FlyModel.importTurn), 0)
 	local moveOf = {}
 	for index, move in FlyModel.moves do
 		for _, name in move.parts do

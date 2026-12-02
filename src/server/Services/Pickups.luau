@@ -13,11 +13,13 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local Creatures = require(ReplicatedStorage.Shared.Config.Creatures)
 local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
+local NutModel = require(ReplicatedStorage.Shared.Config.NutModel)
 local PickupsConfig = require(ReplicatedStorage.Shared.Config.Pickups)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
@@ -83,6 +85,61 @@ local function add(
 	})
 end
 
+local nutWarned = false
+
+-- Dresses a nut's root part (the invisible ball a plant touches) with a
+-- copy of the Nut model from ServerStorage, scaled to NutModel.height and
+-- standing on the ball's bottom. Each model part keeps its place from the
+-- base (`RestOffset`) and size (`RestSize`); the client rocks it. Leaves
+-- the plain ball (with one warning) without the model.
+local function dressNut(root: BasePart)
+	local source = ServerStorage:FindFirstChild(NutModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not nutWarned then
+			nutWarned = true
+			warn(
+				`[Pickups] ServerStorage has no model named {NutModel.model}; nuts stay plain balls. Import models/creatures/{NutModel.model}.glb.`
+			)
+		end
+		return
+	end
+	local model = source:Clone()
+	model.Name = "NutModel"
+	local scale = NutModel.height / NutModel.modelHeight
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(NutModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	-- The model's base under the body's middle, on world axes (Studio's
+	-- import tilts part frames), turned back to face the front.
+	local base = CFrame.new(centre - Vector3.new(0, NutModel.bodyCentre[2] * scale, 0))
+		* CFrame.Angles(0, math.rad(NutModel.importTurn), 0)
+	local rootBase = root.CFrame * CFrame.new(0, -root.Size.Y / 2, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			local colour = NutModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			local rest = base:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = rootBase * rest
+		end
+	end
+	root:SetAttribute("RockPhase", Util.random() * NutModel.rockSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, NutModel.tag)
+end
+
 function Pickups.dropNuts(origin: Vector3, count: number)
 	for _ = 1, count do
 		local spot = landingSpot(origin)
@@ -90,10 +147,12 @@ function Pickups.dropNuts(origin: Vector3, count: number)
 			Name = "Nut",
 			Shape = Enum.PartType.Ball,
 			Size = Vector3.new(1, 1, 1),
-			Position = spot + Vector3.new(0, 0.5, 0),
+			CFrame = CFrame.new(spot + Vector3.new(0, 0.5, 0))
+				* CFrame.Angles(0, Util.random() * 2 * math.pi, 0),
 			Color = Color3.fromRGB(150, 100, 50),
 			Material = Enum.Material.Wood,
 		})
+		dressNut(nut)
 		add("nut", nut, PickupsConfig.nutLifetime)
 	end
 end

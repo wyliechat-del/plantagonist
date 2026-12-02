@@ -16,6 +16,9 @@ FlyModel.bodyCentre = table.freeze({ 0, -0.096, -0.01 })
 -- height the game scales it to.
 FlyModel.modelHeight = 2.418
 FlyModel.height = 1.5
+-- Studio's import turns the model round (degrees about up); this turns it
+-- back so the eyes lead (they flew backwards in build 17E).
+FlyModel.importTurn = 180
 FlyModel.colours = table.freeze({
 	Body = table.freeze({ 98, 98, 98 }),
 	Eyes = table.freeze({ 140, 198, 63 }),

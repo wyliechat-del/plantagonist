@@ -2,6 +2,7 @@ local FlyModel = require("../src/shared/Config/FlyModel")
 local FruitModels = require("../src/shared/Config/FruitModels")
 local Map = require("../src/shared/Config/Map")
 local Motion = require("../src/shared/Rules/Motion")
+local NutModel = require("../src/shared/Config/NutModel")
 
 return function(t)
 	t.test("bounce: hops, lands, squishes and comes back", function()
@@ -94,5 +95,20 @@ return function(t)
 		end
 		t.expect(FlyModel.colours[FlyModel.body] ~= nil, "body has a colour")
 		t.expect(FlyModel.height > 0 and FlyModel.height < FlyModel.modelHeight * 2)
+	end)
+
+	t.test("nut rock: upright and full size at the start, smaller at the ends", function()
+		local angle, size = Motion.rock(0, NutModel.rockSeconds, NutModel.swing, NutModel.shrink)
+		t.expectEqual(angle, 0)
+		t.expectEqual(size, 1)
+		angle, size = Motion.rock(
+			NutModel.rockSeconds / 4,
+			NutModel.rockSeconds,
+			NutModel.swing,
+			NutModel.shrink
+		)
+		t.expect(math.abs(angle - NutModel.swing) < 1e-9, "full swing")
+		t.expect(math.abs(size - (1 - NutModel.shrink)) < 1e-9, "shrunk")
+		t.expect(NutModel.colours[NutModel.body] ~= nil, "body has a colour")
 	end)
 end
