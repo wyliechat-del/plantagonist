@@ -4548,6 +4548,10 @@ local function buildForestGate(parent: Instance)
 	end
 	local sag = gate.chainLinkLength * 0.6
 	local chainHalf = (gate.chainLinks - 1) / 2
+	-- Links spaced so the chain reaches from post to post.
+	local linkStep = (2 * gate.leafWidth - gate.chainLinkLength) / (gate.chainLinks - 1)
+	local chainZ = boardFace - gate.chainOut
+	local lockZ = boardFace - gate.padlockOut
 	for _, side in { -1, 1 } do
 		local hingeX = gx + side * gate.leafWidth
 		local leaf = Instance.new("Model")
@@ -4642,10 +4646,10 @@ local function buildForestGate(parent: Instance)
 		-- This leaf's half of the chain (links turn flat and edge on in
 		-- turn, sagging in the middle).
 		for k = 0, gate.chainLinks - 1 do
-			local offset = (k - chainHalf) * gate.chainLinkLength * 0.8
+			local offset = (k - chainHalf) * linkStep
 			local mine = if side < 0 then offset <= 0 else offset > 0
 			if mine then
-				local share = offset / (chainHalf * gate.chainLinkLength * 0.8)
+				local share = offset / (chainHalf * linkStep)
 				local edgeOn = k % 2 == 1
 				Util.part(props({
 					Name = "ChainLink",
@@ -4657,10 +4661,11 @@ local function buildForestGate(parent: Instance)
 					CFrame = CFrame.new(
 						gx + offset,
 						bottom + gate.chainHeight - sag * (1 - share * share),
-						boardFace - 0.3
+						chainZ
 					) * CFrame.Angles(if edgeOn then math.rad(90) else 0, 0, 0),
 					Color = Util.colour(gate.chainColour),
 					Material = Enum.Material.Metal,
+					Reflectance = gate.chainReflectance,
 					Parent = leaf,
 				}))
 			end
@@ -4671,21 +4676,23 @@ local function buildForestGate(parent: Instance)
 			Util.part(props({
 				Name = "Padlock",
 				Size = Vector3.new(lock[1], lock[2], lock[3]),
-				Position = Vector3.new(gx, lockY, boardFace - 0.4),
+				Position = Vector3.new(gx, lockY, lockZ),
 				Color = Util.colour(gate.padlockColour),
 				Material = Enum.Material.Metal,
+				Reflectance = gate.chainReflectance,
 				Parent = leaf,
 			}))
 			-- The shackle: two sides and a top, up to the chain.
-			local shackleHeight = gate.padlockDrop - lock[2] / 2 + 0.2
+			local bar = gate.shackleThickness
+			local shackleHeight = gate.padlockDrop - lock[2] / 2 + bar
 			for _, sx in { -1, 1 } do
 				Util.part(props({
 					Name = "Shackle",
-					Size = Vector3.new(0.2, shackleHeight, 0.2),
+					Size = Vector3.new(bar, shackleHeight, bar),
 					Position = Vector3.new(
 						gx + sx * lock[1] * 0.3,
 						lockY + lock[2] / 2 + shackleHeight / 2,
-						boardFace - 0.4
+						lockZ
 					),
 					Color = Util.colour(gate.chainColour),
 					Material = Enum.Material.Metal,
@@ -4694,8 +4701,8 @@ local function buildForestGate(parent: Instance)
 			end
 			Util.part(props({
 				Name = "Shackle",
-				Size = Vector3.new(lock[1] * 0.6 + 0.2, 0.2, 0.2),
-				Position = Vector3.new(gx, lockY + lock[2] / 2 + shackleHeight, boardFace - 0.4),
+				Size = Vector3.new(lock[1] * 0.6 + bar, bar, bar),
+				Position = Vector3.new(gx, lockY + lock[2] / 2 + shackleHeight, lockZ),
 				Color = Util.colour(gate.chainColour),
 				Material = Enum.Material.Metal,
 				Parent = leaf,
