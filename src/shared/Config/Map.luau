@@ -1260,11 +1260,8 @@ Map.Forest = table.freeze({
 	-- inside at `braceHeights`. Each leaf hangs on two big arrow shaped
 	-- iron hinges (`hingeLength` long strap ending in an arrow head
 	-- `arrowSize` across) at the brace heights, from a post `postDiameter`
-	-- across and `postHeight` tall. A steel chain of `chainLinks` links
-	-- `chainLinkLength` long runs the full width of the gate, post to post,
-	-- at `chainHeight`, `chainOut` in front of the boards, with a padlock
-	-- (`padlockOut` in front) hanging from its middle (build 20: links 3
-	-- times and the lock 2 times build 19's size, both silver grey).
+	-- across and `postHeight` tall. The marsh gate's padlock (Map.Gate)
+	-- hangs where the leaves meet (build 21; the chain is gone).
 	gate = table.freeze({
 		x = -175,
 		leafWidth = 8,
@@ -1281,25 +1278,13 @@ Map.Forest = table.freeze({
 		hingeWidth = 0.6,
 		arrowSize = 1.4,
 		hingeBarrel = 0.7,
-		chainHeight = 6,
-		chainLinks = 13,
-		chainLinkLength = 1.8,
-		chainLinkThickness = 0.45,
-		chainOut = 0.55,
-		chainReflectance = 0.25,
-		padlockSize = table.freeze({ 2.8, 3.2, 1 }),
-		padlockDrop = 2.2,
-		padlockOut = 1,
-		shackleThickness = 0.4,
 		logColour = table.freeze({ 104, 70, 44 }),
 		logTopColour = table.freeze({ 150, 110, 70 }),
 		braceColour = table.freeze({ 85, 55, 35 }),
 		hingeColour = table.freeze({ 125, 65, 35 }),
-		chainColour = table.freeze({ 170, 175, 180 }),
-		padlockColour = table.freeze({ 190, 195, 200 }),
 		-- Every `bangSeconds` something on the other side hits the gate:
 		-- the leaves jolt `joltDegrees` open (into the forest) over
-		-- `joltOpenSeconds`, the chain stops them, and they swing back shut
+		-- `joltOpenSeconds`, the lock stops them, and they swing back shut
 		-- over `joltCloseSeconds`, with sound `bangSound` (Config/Sounds).
 		bangSeconds = 15,
 		joltDegrees = 6,

@@ -1250,6 +1250,62 @@ local function buildPath(parent: Instance)
 	end
 end
 
+-- The marsh gate's big padlock (Map.Gate padlock settings): a brass body
+-- with an iron shackle and keyhole, its middle at (x, y, z), its front
+-- facing `facing` (1 or -1) along z. `solid` makes it collide. Used on
+-- the marsh gate and the forest gate (build 21).
+local function padlock(
+	parent: Instance,
+	x: number,
+	y: number,
+	z: number,
+	facing: number,
+	solid: boolean
+)
+	local gate = Map.Gate
+	local size = gate.padlockSize
+	local iron = Util.colour(gate.ironColour)
+	local function piece(props: { [string]: any })
+		props.Material = props.Material or Enum.Material.Metal
+		props.CanCollide = solid
+		props.CanQuery = solid
+		props.CanTouch = false
+		props.Parent = parent
+		return Util.part(props)
+	end
+	piece({
+		Name = "Padlock",
+		Size = Vector3.new(size, size * 0.85, size * 0.35),
+		Position = Vector3.new(x, y, z),
+		Color = Util.colour(gate.padlockColour),
+	})
+	-- Shackle: two legs and a rounded top.
+	local legHeight = size * 0.45
+	local legGap = size * 0.32
+	for _, side in { -1, 1 } do
+		piece({
+			Name = "Shackle",
+			Size = Vector3.new(size * 0.13, legHeight, size * 0.13),
+			Position = Vector3.new(x + side * legGap, y + size * 0.42 + legHeight / 2, z),
+			Color = iron,
+		})
+	end
+	piece({
+		Name = "Shackle",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(size * 0.13, legGap * 2 + size * 0.13, legGap * 2 + size * 0.13),
+		CFrame = CFrame.new(x, y + size * 0.42 + legHeight, z) * CFrame.Angles(0, math.rad(90), 0),
+		Color = iron,
+	})
+	piece({
+		Name = "Keyhole",
+		Size = Vector3.new(size * 0.12, size * 0.3, 0.1),
+		Position = Vector3.new(x, y - size * 0.1, z + facing * size * 0.18),
+		Color = iron,
+		Material = Enum.Material.SmoothPlastic,
+	})
+end
+
 -- Decorative iron gate in the top wall: cream pillars with lamps, a small
 -- side gate and a big double gate with an arched top rail and spear tips.
 local function buildGate(parent: Instance)
@@ -1420,52 +1476,7 @@ local function buildGate(parent: Instance)
 	)
 
 	-- Big padlock on the middle post, facing into the map.
-	local lockSize = gate.padlockSize
-	local lockX = bigX0 + half
-	local lockY = GROUND + gate.padlockHeight
-	local lockZ = wallZ + 0.8
-	local brass = Util.colour(gate.padlockColour)
-	block(
-		"Padlock",
-		Vector3.new(lockSize, lockSize * 0.85, lockSize * 0.35),
-		Vector3.new(lockX, lockY, lockZ),
-		brass,
-		Enum.Material.Metal
-	)
-	-- Shackle: two legs and a rounded top.
-	local legHeight = lockSize * 0.45
-	local legGap = lockSize * 0.32
-	for _, side in { -1, 1 } do
-		block(
-			"Shackle",
-			Vector3.new(lockSize * 0.13, legHeight, lockSize * 0.13),
-			Vector3.new(lockX + side * legGap, lockY + lockSize * 0.42 + legHeight / 2, lockZ),
-			iron,
-			Enum.Material.Metal
-		)
-	end
-	Util.part({
-		Name = "Shackle",
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(
-			lockSize * 0.13,
-			legGap * 2 + lockSize * 0.13,
-			legGap * 2 + lockSize * 0.13
-		),
-		CFrame = CFrame.new(lockX, lockY + lockSize * 0.42 + legHeight, lockZ)
-			* CFrame.Angles(0, math.rad(90), 0),
-		Color = iron,
-		Material = Enum.Material.Metal,
-		Parent = model,
-	})
-	-- Keyhole.
-	block(
-		"Keyhole",
-		Vector3.new(lockSize * 0.12, lockSize * 0.3, 0.1),
-		Vector3.new(lockX, lockY - lockSize * 0.1, lockZ + lockSize * 0.18),
-		iron,
-		Enum.Material.SmoothPlastic
-	)
+	padlock(model, bigX0 + half, GROUND + gate.padlockHeight, wallZ + 0.8, 1, true)
 end
 
 -- Loose (dry) stone wall: a dark core with irregular stones on the inner
@@ -4494,8 +4505,8 @@ local function buildPalisade(parent: Instance)
 end
 
 -- The locked forest gate (Map.Forest.gate) in the palisade's bottom edge:
--- two leaves of round topped logs on posts, arrow hinges, and a chain with
--- a padlock across the middle. Each leaf is a model pivoting on its hinge
+-- two leaves of round topped logs on posts, arrow hinges, and the marsh
+-- gate's padlock where they meet. Each leaf is a model pivoting on its hinge
 -- part, with `HingeRest` (its shut pivot) and `OpenSign` (which way turns
 -- it into the forest); the client jolts them when `BangAt` changes.
 local function buildForestGate(parent: Instance)
@@ -4546,12 +4557,6 @@ local function buildForestGate(parent: Instance)
 			Parent = model,
 		}))
 	end
-	local sag = gate.chainLinkLength * 0.6
-	local chainHalf = (gate.chainLinks - 1) / 2
-	-- Links spaced so the chain reaches from post to post.
-	local linkStep = (2 * gate.leafWidth - gate.chainLinkLength) / (gate.chainLinks - 1)
-	local chainZ = boardFace - gate.chainOut
-	local lockZ = boardFace - gate.padlockOut
 	for _, side in { -1, 1 } do
 		local hingeX = gx + side * gate.leafWidth
 		local leaf = Instance.new("Model")
@@ -4643,70 +4648,17 @@ local function buildForestGate(parent: Instance)
 				gate.hingeWidth * 2
 			)
 		end
-		-- This leaf's half of the chain (links turn flat and edge on in
-		-- turn, sagging in the middle).
-		for k = 0, gate.chainLinks - 1 do
-			local offset = (k - chainHalf) * linkStep
-			local mine = if side < 0 then offset <= 0 else offset > 0
-			if mine then
-				local share = offset / (chainHalf * linkStep)
-				local edgeOn = k % 2 == 1
-				Util.part(props({
-					Name = "ChainLink",
-					Size = Vector3.new(
-						gate.chainLinkLength,
-						gate.chainLinkLength * 0.5,
-						gate.chainLinkThickness
-					),
-					CFrame = CFrame.new(
-						gx + offset,
-						bottom + gate.chainHeight - sag * (1 - share * share),
-						chainZ
-					) * CFrame.Angles(if edgeOn then math.rad(90) else 0, 0, 0),
-					Color = Util.colour(gate.chainColour),
-					Material = Enum.Material.Metal,
-					Reflectance = gate.chainReflectance,
-					Parent = leaf,
-				}))
-			end
-		end
+		-- The marsh gate's padlock where the leaves meet, facing into the
+		-- map; it jolts with the left leaf.
 		if side < 0 then
-			local lock = gate.padlockSize
-			local lockY = bottom + gate.chainHeight - sag - gate.padlockDrop
-			Util.part(props({
-				Name = "Padlock",
-				Size = Vector3.new(lock[1], lock[2], lock[3]),
-				Position = Vector3.new(gx, lockY, lockZ),
-				Color = Util.colour(gate.padlockColour),
-				Material = Enum.Material.Metal,
-				Reflectance = gate.chainReflectance,
-				Parent = leaf,
-			}))
-			-- The shackle: two sides and a top, up to the chain.
-			local bar = gate.shackleThickness
-			local shackleHeight = gate.padlockDrop - lock[2] / 2 + bar
-			for _, sx in { -1, 1 } do
-				Util.part(props({
-					Name = "Shackle",
-					Size = Vector3.new(bar, shackleHeight, bar),
-					Position = Vector3.new(
-						gx + sx * lock[1] * 0.3,
-						lockY + lock[2] / 2 + shackleHeight / 2,
-						lockZ
-					),
-					Color = Util.colour(gate.chainColour),
-					Material = Enum.Material.Metal,
-					Parent = leaf,
-				}))
-			end
-			Util.part(props({
-				Name = "Shackle",
-				Size = Vector3.new(lock[1] * 0.6 + bar, bar, bar),
-				Position = Vector3.new(gx, lockY + lock[2] / 2 + shackleHeight, lockZ),
-				Color = Util.colour(gate.chainColour),
-				Material = Enum.Material.Metal,
-				Parent = leaf,
-			}))
+			padlock(
+				leaf,
+				gx,
+				bottom + gate.sink + Map.Gate.padlockHeight,
+				boardFace - Map.Gate.padlockSize * 0.35 / 2,
+				-1,
+				false
+			)
 		end
 		leaf:SetAttribute("HingeRest", hinge.CFrame)
 		leaf:SetAttribute("OpenSign", -side)

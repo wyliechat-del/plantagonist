@@ -2,7 +2,7 @@
 	The locked forest gate (Map.Forest.gate): when the server's `BangAt`
 	time changes, something has hit it from outside. Plays the bang at the
 	gate and jolts both leaves open a few degrees (Motion.jolt) until the
-	chain stops them and they swing back shut. Each leaf keeps its shut
+	lock stops them and they swing back shut. Each leaf keeps its shut
 	pivot in `HingeRest` and which way opens it in `OpenSign`.
 ]]
 
