@@ -15,7 +15,7 @@ NutModel.bodyCentre = table.freeze({ 0, 1.062, 0 })
 -- The model's height in its own space, and the height the game scales
 -- it to.
 NutModel.modelHeight = 3.051
-NutModel.height = 1.5
+NutModel.height = 4.5
 -- Studio's import turns the model round (degrees about up); this turns
 -- it back so the face is at the front.
 NutModel.importTurn = 180

@@ -411,7 +411,12 @@ local function updateHighlight()
 		Ui.colour(if plantsOnly then ControlsConfig.primedColour else ControlsConfig.reachColour)
 	highlight.OutlineColor = colour
 	highlight.FillColor = colour
-	highlight.Adornee = target
+	-- A creature dressed with a model (like the fly) has an invisible catch
+	-- ball, which a Highlight can't show; light up its model instead.
+	local dressed = if target and target:IsA("BasePart")
+		then target:FindFirstChildOfClass("Model")
+		else nil
+	highlight.Adornee = dressed or target
 	-- With no target a Highlight outlines its parent (Workspace), which lit
 	-- up the river's terrain water and the ford rocks. Turn it off instead.
 	highlight.Enabled = target ~= nil
