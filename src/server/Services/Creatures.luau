@@ -10,10 +10,13 @@
 	the same spot a few seconds after one is eaten.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
+local FlyModel = require(ReplicatedStorage.Shared.Config.FlyModel)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
@@ -149,6 +152,69 @@ local function groundFor(area: string, x: number, z: number): number
 	return MapBuilder.groundY(x, z)
 end
 
+local flyWarned = false
+
+-- Dresses a fly's root part (the invisible ball that is caught and eaten)
+-- with a copy of the Fly model from ServerStorage, scaled to
+-- FlyModel.height. Each model part keeps its place from the root
+-- (`RestOffset`) and which move it belongs to (`FlyMove`); the client
+-- animates it. Returns false (with one warning) without the model.
+local function dressFly(root: BasePart): boolean
+	local source = ServerStorage:FindFirstChild(FlyModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not flyWarned then
+			flyWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {FlyModel.model}; flies stay plain balls. Import models/creatures/{FlyModel.model}.glb.`
+			)
+		end
+		return false
+	end
+	local model = source:Clone()
+	model.Name = "FlyModel"
+	local scale = FlyModel.height / FlyModel.modelHeight
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(FlyModel.body, true)
+	-- World axes from the body's middle (Studio's import tilts part frames).
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local origin = CFrame.new(centre)
+	local moveOf = {}
+	for index, move in FlyModel.moves do
+		for _, name in move.parts do
+			moveOf[name] = index
+		end
+	end
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = FlyModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			item.Transparency = FlyModel.transparency[item.Name] or 0
+			item:SetAttribute("RestOffset", origin:ToObjectSpace(item.CFrame))
+			if moveOf[item.Name] then
+				item:SetAttribute("FlyMove", moveOf[item.Name])
+			end
+			item.CFrame = root.CFrame * origin:ToObjectSpace(item.CFrame)
+		end
+	end
+	root:SetAttribute("FlyScale", scale)
+	root:SetAttribute("FlyPhase", Util.random() * FlyModel.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, FlyModel.tag)
+	return true
+end
+
 local function spawnCreature(id: string, territory: string, native: boolean)
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
@@ -176,7 +242,9 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 		Parent = folder,
 	})
 	part:SetAttribute("CreatureId", id)
-	if id ~= "fly" then
+	if id == "fly" then
+		dressFly(part)
+	else
 		Util.label(part, label, size / 2 + 1)
 	end
 	local creature: Creature = {

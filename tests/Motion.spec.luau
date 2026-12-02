@@ -1,3 +1,4 @@
+local FlyModel = require("../src/shared/Config/FlyModel")
 local FruitModels = require("../src/shared/Config/FruitModels")
 local Map = require("../src/shared/Config/Map")
 local Motion = require("../src/shared/Rules/Motion")
@@ -78,5 +79,20 @@ return function(t)
 		local last = Motion.spin(seconds, seconds, turns)
 			- Motion.spin(seconds * 3 / 4, seconds, turns)
 		t.expect(first > last, "faster at the start")
+	end)
+
+	t.test("fly model: every moving part has a colour, moves loop in step with the clip", function()
+		for _, move in FlyModel.moves do
+			for _, name in move.parts do
+				t.expect(FlyModel.colours[name] ~= nil, `{name} has a colour`)
+			end
+			local seconds = FlyModel.loopSeconds / move.cycles
+			t.expect(math.abs(Motion.flap(0, seconds, move.from, move.to) - move.from) < 1e-9)
+			t.expect(
+				math.abs(Motion.flap(seconds / 2, seconds, move.from, move.to) - move.to) < 1e-9
+			)
+		end
+		t.expect(FlyModel.colours[FlyModel.body] ~= nil, "body has a colour")
+		t.expect(FlyModel.height > 0 and FlyModel.height < FlyModel.modelHeight * 2)
 	end)
 end
