@@ -72,8 +72,12 @@ function Simulator.session(profile: any, sessionSeconds: number, rng: Random.Ran
 	local reachedAt = { [1] = 0 }
 	local ringsFrom = { flies = 0, creatures = 0, plants = 0, rain = 0, lost = 0 }
 
+	-- The cause each source counts as in the game (Levels.plantRingCauses).
+	local causes = { flies = "fly", creatures = "creature", plants = "bitePlant", rain = "rain" }
+
 	local function gain(source: string, amount: number)
 		local before = rings
+		amount = Growth.allowedRings(Levels, rings, amount, causes[source] or source)
 		rings = Growth.addRings(rings, amount, Levels.rootRings)
 		ringsFrom[source] += rings - before
 		local level = Growth.levelFor(Levels.list, rings)

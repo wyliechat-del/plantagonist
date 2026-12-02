@@ -252,11 +252,19 @@ function Plants.setRings(plant: Plant, rings: number, cause: string): { string }
 	return popped
 end
 
+-- Plants told that only rings from other plants count now.
+local toldPlantRingsOnly: { [Plant]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
 function Plants.addRings(plant: Plant, amount: number, cause: string)
-	if amount == 0 then
+	local allowed = Growth.allowedRings(Levels, plant.rings, amount, cause)
+	if allowed < amount and not toldPlantRingsOnly[plant] then
+		toldPlantRingsOnly[plant] = true
+		Effects.notify(plant.player, "Only rings from other plants grow you now.", "info")
+	end
+	if allowed == 0 then
 		return
 	end
-	Plants.setRings(plant, plant.rings + amount, cause)
+	Plants.setRings(plant, plant.rings + allowed, cause)
 end
 
 -- Puts a power up into a slot of the right type. Returns true if it was kept.

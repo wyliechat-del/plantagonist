@@ -57,4 +57,17 @@ return function(t)
 	t.test("rain pays per level", function()
 		t.expectEqual(Growth.rainRings(Rings, 4), 4)
 	end)
+
+	t.test("level 6: only rings from other plants count past the top of level 5", function()
+		local cap = Levels.list[Levels.plantRingsOnlyLevel].minRings - 1
+		t.expectEqual(cap, 56)
+		t.expectEqual(Growth.allowedRings(Levels, 50, 3, "fly"), 3)
+		t.expectEqual(Growth.allowedRings(Levels, 55, 3, "creature"), 1)
+		t.expectEqual(Growth.allowedRings(Levels, 56, 3, "rain"), 0)
+		t.expectEqual(Growth.allowedRings(Levels, 56, 3, "fruit"), 0)
+		t.expectEqual(Growth.allowedRings(Levels, 56, 3, "bitePlant"), 3)
+		t.expectEqual(Growth.allowedRings(Levels, 60, 2, "eatPlant"), 2)
+		t.expectEqual(Growth.allowedRings(Levels, 60, 1, "nut"), 1)
+		t.expectEqual(Growth.allowedRings(Levels, 60, -4, "bitten"), -4)
+	end)
 end

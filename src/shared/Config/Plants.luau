@@ -35,8 +35,10 @@ Plants.jumpRefreshSeconds = 1
 -- How far below a plant's root (at scale 1) to look for what it stands on.
 Plants.floorCheckDepth = 8
 
--- Blowfish ball: bounce speed away from danger.
+-- Blowfish ball: when an attack hits it, it bounces away from the attacker
+-- at this speed, and up at `ballBounceLift`.
 Plants.ballBounceSpeed = 60
+Plants.ballBounceLift = 20
 
 -- Bat flight: rise at `flyLiftSpeed` to `flyHeight` studs above the ground
 -- (above a level 6 plant), fly at `flySpeedMultiplier` times level 1 speed for

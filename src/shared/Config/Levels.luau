@@ -55,6 +55,13 @@ Levels.list = table.freeze({
 	}),
 })
 
+-- From the top of the level below `plantRingsOnlyLevel` (56 rings), only
+-- rings taken from other plants count: these causes (biting or eating a
+-- plant, picking up nuts). Flies, creatures, fruit and rain stop giving
+-- rings there; creatures still give power ups. Build 18.
+Levels.plantRingsOnlyLevel = 6
+Levels.plantRingCauses = table.freeze({ "bitePlant", "eatPlant", "nut" })
+
 -- At this many rings a plant may choose to take root. Rings never go higher.
 Levels.rootRings = 80
 

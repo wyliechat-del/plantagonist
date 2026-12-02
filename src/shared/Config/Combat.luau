@@ -28,10 +28,11 @@ Combat.spawnProtectionSeconds = 3
 
 -- Ranged power ups reach `rangeBaseStuds + rangeStudsPerLevel * level` and fly
 -- at `projectileStudsPerSecond`, so they can be dodged. Since playtest 3 every
--- level has the same range.
-Combat.rangeBaseStuds = 50
+-- level has the same range. Build 18: 3 times as far, a full range shot
+-- taking 4 seconds.
+Combat.rangeBaseStuds = 150
 Combat.rangeStudsPerLevel = 0
-Combat.projectileStudsPerSecond = 20
+Combat.projectileStudsPerSecond = 37.5
 
 -- Bite and melee reach from the plant's edge, the same for creatures and
 -- plants and for every level since playtest 3 (big plants still reach a bit

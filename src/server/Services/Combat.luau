@@ -85,6 +85,26 @@ end
 
 -- Bites one plant by another. `multiplier` doubles damage for Slash.
 -- Returns true if the bite landed.
+-- A blowfish ball can't be hurt: an attack that hits it bounces it away
+-- from the attacker instead. Returns true if `victim` is a ball.
+local function ballBounce(victim: Plant, attacker: Plant, now: number): boolean
+	if now >= victim.ballUntil then
+		return false
+	end
+	if attacker.level > victim.level then
+		Data.count(victim.player, "blowfishEscapes")
+	end
+	local offset = victim.root.Position - attacker.root.Position
+	local away = Vector3.new(offset.X, 0, offset.Z)
+	local direction = if away.Magnitude > 0.01 then away.Unit else -victim.root.CFrame.LookVector
+	Plants.push(
+		victim,
+		direction * PlantsConfig.ballBounceSpeed + Vector3.new(0, PlantsConfig.ballBounceLift, 0)
+	)
+	Effects.notify(attacker.player, `{victim.name} bounced it off!`, "info")
+	return true
+end
+
 function Combat.bitePlant(
 	attacker: Plant,
 	victim: Plant,
@@ -92,7 +112,10 @@ function Combat.bitePlant(
 	cause: string?
 ): boolean
 	local now = Plants.now()
-	if victim == attacker or not victim.alive or Plants.isProtected(victim, now) then
+	if victim == attacker or not victim.alive then
+		return false
+	end
+	if ballBounce(victim, attacker, now) or Plants.isProtected(victim, now) then
 		return false
 	end
 	local victimLevel = victim.level
@@ -288,6 +311,9 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 			return false
 		end
 		attacker.lastBiteAt = now
+		if ballBounce(victim, attacker, now) then
+			return false
+		end
 		if Plants.isProtected(victim, now) then
 			Effects.notify(attacker.player, `{victim.name} is safe right now.`, "info")
 			return false
@@ -310,11 +336,7 @@ function Combat.powerUpHit(attacker: Plant, victim: Plant, id: string, boost: st
 	if not victim.alive or victim == attacker then
 		return false
 	end
-	if now < victim.ballUntil then
-		if attacker.level > victim.level then
-			Data.count(victim.player, "blowfishEscapes")
-		end
-		Effects.notify(attacker.player, `{victim.name} bounced it off!`, "info")
+	if ballBounce(victim, attacker, now) then
 		return false
 	end
 	if Plants.isProtected(victim, now) then
@@ -511,19 +533,8 @@ local function useSpecial(plant: Plant, id: string, now: number)
 	end
 	if effect.ballSeconds > 0 then
 		plant.ballUntil = now + effect.ballSeconds
+		-- It bounces only when something hits it (ballBounce).
 		PlantModel.setBall(plant.model, true)
-		-- Bounce away from the nearest bigger plant (or backwards).
-		local away = -plant.root.CFrame.LookVector
-		local nearest = math.huge
-		for _, other in Plants.all() do
-			local offset = plant.root.Position - other.root.Position
-			if other ~= plant and other.level > plant.level and offset.Magnitude < nearest then
-				nearest = offset.Magnitude
-				away = Vector3.new(offset.X, 0, offset.Z)
-			end
-		end
-		local direction = if away.Magnitude > 0.01 then away.Unit else Vector3.xAxis
-		Plants.push(plant, direction * PlantsConfig.ballBounceSpeed + Vector3.new(0, 20, 0))
 	end
 	if effect.speedBurstSeconds > 0 then
 		plant.burstUntil = now + effect.speedBurstSeconds
@@ -572,6 +583,9 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 			victim == nil or outOfReach(plant, victim.root.Position, Plants.radius(victim), reach)
 		then
 			Effects.notify(plant.player, "Get closer to a plant to use that.", "info")
+			return false
+		end
+		if ballBounce(victim :: Plant, plant, now) then
 			return false
 		end
 		if Plants.isProtected(victim, now) then

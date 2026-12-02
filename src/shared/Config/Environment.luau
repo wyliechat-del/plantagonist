@@ -24,7 +24,12 @@ Environment.Rain = table.freeze({
 	-- radius over `shadowSeconds`, warning players where the rain will fall.
 	shadowSeconds = 10,
 	shadowStartRadius = 60,
-	cloudRadius = 14,
+	-- Build 18: 3 times the old 14, to match the cloud model grown by
+	-- `cloudGrowth`.
+	cloudRadius = 42,
+	-- The cloud model starts at its own size and grows to this many times
+	-- it by the time its puffs have joined, staying that size after.
+	cloudGrowth = 3,
 	cloudHeight = 45,
 	shadowTransparency = 0.15,
 	-- Glowing rings sweep in across the territory to the spot where rain

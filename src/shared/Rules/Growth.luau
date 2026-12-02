@@ -82,4 +82,16 @@ function Growth.rainRings(ringConfig: any, level: number): number
 	return ringConfig.rainPerLevel * level
 end
 
+-- How many of `amount` new rings from `cause` count for a plant with
+-- `rings`: past the top of the level below `plantRingsOnlyLevel`, only
+-- rings taken from other plants (`plantRingCauses`) count. Losses always
+-- count.
+function Growth.allowedRings(levelConfig: any, rings: number, amount: number, cause: string): number
+	if amount <= 0 or table.find(levelConfig.plantRingCauses, cause) then
+		return amount
+	end
+	local cap = levelConfig.list[levelConfig.plantRingsOnlyLevel].minRings - 1
+	return math.max(0, math.min(amount, cap - rings))
+end
+
 return table.freeze(Growth)

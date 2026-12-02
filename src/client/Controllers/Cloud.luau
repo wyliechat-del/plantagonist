@@ -10,6 +10,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Environment = require(ReplicatedStorage.Shared.Config.Environment)
 local RainCloudModel = require(ReplicatedStorage.Shared.Config.RainCloudModel)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 
@@ -37,6 +38,10 @@ local function step(now: number)
 		end
 		local moves = movesFor[event] or {}
 		local share = math.clamp((now - started) / seconds, 0, 1)
+		-- The whole cloud grows from its own size while the puffs join,
+		-- and stays grown after.
+		local growth = Environment.Rain.cloudGrowth
+		local grow = if event == "rainWarning" then 1 + (growth - 1) * share else growth
 		local origin = root.CFrame
 		for _, part in root:GetDescendants() do
 			local rest = part:GetAttribute("RestOffset")
@@ -50,8 +55,8 @@ local function step(now: number)
 			end
 			local move = moves[part.Name]
 			if move == nil then
-				part.CFrame = origin * rest
-				part.Size = size
+				part.CFrame = origin * (CFrame.new(rest.Position * grow) * rest.Rotation)
+				part.Size = size * grow
 				part.Transparency = 0
 				continue
 			end
@@ -63,9 +68,9 @@ local function step(now: number)
 			local spin = CFrame.Angles(0, math.rad(turn), 0)
 			local fromHinge = (rest.Position - hinge) * scaleVector
 			local position = hinge + Vector3.new(offset[1], offset[2], offset[3]) + spin * fromHinge
-			part.CFrame = origin * (CFrame.new(position) * spin * rest.Rotation)
+			part.CFrame = origin * (CFrame.new(position * grow) * spin * rest.Rotation)
 			-- A part can't be 0 across.
-			part.Size = (size * scaleVector):Max(Vector3.one * 0.05)
+			part.Size = (size * scaleVector * grow):Max(Vector3.one * 0.05)
 			part.Transparency = if scale[1] <= 0 then 1 else 1 - opacity
 		end
 	end

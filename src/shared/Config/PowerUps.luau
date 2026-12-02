@@ -173,8 +173,8 @@ PowerUps.creatures = table.freeze({
 		size = "Large",
 		effect = table.freeze({ flySeconds = 6 }),
 	}),
-	-- Blowfish: ignore all attacks, puff into a ball and bounce away. The
-	-- design gives no duration yet; 2 seconds is a placeholder.
+	-- Blowfish: puff into a ball that no attack can hurt for `ballSeconds`;
+	-- an attack that hits the ball bounces it away from the attacker.
 	blowfish = table.freeze({
 		moveName = "Puff",
 		name = "Blowfish",
@@ -183,7 +183,7 @@ PowerUps.creatures = table.freeze({
 		kind = "special",
 		territory = "River",
 		size = "Large",
-		effect = table.freeze({ ballSeconds = 2 }),
+		effect = table.freeze({ ballSeconds = 3 }),
 	}),
 	centipede = table.freeze({
 		moveName = "Dash",
