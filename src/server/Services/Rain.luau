@@ -15,6 +15,7 @@ local RainCloudModel = require(ReplicatedStorage.Shared.Config.RainCloudModel)
 local Rings = require(ReplicatedStorage.Shared.Config.Rings)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
+local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 
 local Data = require(script.Parent.Data)
 local Effects = require(script.Parent.Effects)
@@ -78,6 +79,25 @@ local function cloudModel(): Model?
 			part:SetAttribute("RestSize", part.Size)
 			-- Hidden until the client starts the puffs flying in.
 			part.Transparency = 1
+		end
+	end
+	-- The model's ring of puffs is tipped; the client turns the whole
+	-- cloud by `Flatten` (in the model's own space) so the ring lies flat.
+	if RainCloudModel.flatten then
+		local points = {}
+		for _, part in model:GetDescendants() do
+			local rest = part:GetAttribute("RestOffset")
+			if typeof(rest) == "CFrame" then
+				table.insert(points, { rest.X, rest.Y, rest.Z })
+			end
+		end
+		local up, middle = Motion.flatTilt(points)
+		local upVector = Vector3.new(up[1], up[2], up[3])
+		local axis = upVector:Cross(Vector3.yAxis)
+		if axis.Magnitude > 1e-6 then
+			local centre = Vector3.new(middle[1], middle[2], middle[3])
+			local turn = CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(up[2], -1, 1)))
+			model:SetAttribute("Flatten", CFrame.new(centre) * turn * CFrame.new(-centre))
 		end
 	end
 	return model

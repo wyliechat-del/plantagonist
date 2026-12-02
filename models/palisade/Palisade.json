@@ -1,0 +1,73 @@
+{
+ "parts": {
+  "Logs": {
+   "triangles": 600,
+   "colour": [
+    104,
+    70,
+    44
+   ],
+   "transparency": 0.0,
+   "centre": [
+    0.047,
+    5.487,
+    -0.034
+   ],
+   "size": [
+    20.102,
+    11.065,
+    2.494
+   ]
+  },
+  "Tips": {
+   "triangles": 400,
+   "colour": [
+    196,
+    156,
+    104
+   ],
+   "transparency": 0.0,
+   "centre": [
+    0.047,
+    10.952,
+    -0.034
+   ],
+   "size": [
+    20.102,
+    3.673,
+    2.494
+   ]
+  },
+  "Outline": {
+   "triangles": 1000,
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "transparency": 0.0,
+   "centre": [
+    0.047,
+    6.383,
+    -0.034
+   ],
+   "size": [
+    20.244,
+    12.965,
+    2.627
+   ]
+  }
+ },
+ "triangles": 2000,
+ "size": [
+  20.244,
+  12.965,
+  2.627
+ ],
+ "sectionLength": 20,
+ "logs": 10,
+ "motionView": {
+  "azimuth": 0,
+  "elevation": 8
+ }
+}

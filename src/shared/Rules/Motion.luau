@@ -71,4 +71,55 @@ function Motion.rock(t: number, seconds: number, swing: number, shrink: number):
 	return swing * s, 1 - shrink * math.abs(s)
 end
 
+-- The tilt of a ring of points { x, y, z } (a cloud's puffs): fits the
+-- flat plane y = a x + b z + c through them. Returns the plane's up
+-- direction { x, y, z } (unit length, y > 0) and the points' middle. Two
+-- or fewer points, or points in a line, give straight up.
+function Motion.flatTilt(points: { { number } }): ({ number }, { number })
+	local count = #points
+	local mx, my, mz = 0, 0, 0
+	for _, p in points do
+		mx += p[1]
+		my += p[2]
+		mz += p[3]
+	end
+	if count == 0 then
+		return { 0, 1, 0 }, { 0, 0, 0 }
+	end
+	mx, my, mz = mx / count, my / count, mz / count
+	local sxx, sxz, szz, sxy, szy = 0, 0, 0, 0, 0
+	for _, p in points do
+		local dx, dy, dz = p[1] - mx, p[2] - my, p[3] - mz
+		sxx += dx * dx
+		sxz += dx * dz
+		szz += dz * dz
+		sxy += dx * dy
+		szy += dz * dy
+	end
+	local det = sxx * szz - sxz * sxz
+	if count < 3 or math.abs(det) < 1e-9 then
+		return { 0, 1, 0 }, { mx, my, mz }
+	end
+	local a = (sxy * szz - szy * sxz) / det
+	local b = (szy * sxx - sxy * sxz) / det
+	local length = math.sqrt(a * a + 1 + b * b)
+	return { -a / length, 1 / length, -b / length }, { mx, my, mz }
+end
+
+-- A gate hit from behind at time `t` (seconds since the hit): it jolts
+-- open to `degrees` over `openSeconds` (fast, eased out), is stopped, and
+-- swings back shut over `closeSeconds` with one small rebound. Returns
+-- the opening in degrees, 0 before the hit and after it settles.
+function Motion.jolt(t: number, degrees: number, openSeconds: number, closeSeconds: number): number
+	if t <= 0 or t >= openSeconds + closeSeconds then
+		return 0
+	end
+	if t < openSeconds then
+		return degrees * math.sin(t / openSeconds * math.pi / 2)
+	end
+	local share = (t - openSeconds) / closeSeconds
+	-- Falls to shut at 1/3 of the way, opens a little and shuts again.
+	return degrees * (1 - share) ^ 2 * math.abs(math.cos(share * math.pi * 1.5))
+end
+
 return Motion

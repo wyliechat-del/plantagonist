@@ -20,6 +20,7 @@ Sounds.ids = table.freeze({
 	miss = "rbxasset://sounds/swordlunge.wav",
 	roar = "rbxasset://sounds/uuhhh.mp3",
 	toss = "rbxasset://sounds/uuhhh.mp3",
+	gateBang = "rbxasset://sounds/collide.wav",
 })
 
 Sounds.volume = 0.6

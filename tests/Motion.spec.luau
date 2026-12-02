@@ -111,4 +111,69 @@ return function(t)
 		t.expect(math.abs(size - (1 - NutModel.shrink)) < 1e-9, "shrunk")
 		t.expect(NutModel.colours[NutModel.body] ~= nil, "body has a colour")
 	end)
+
+	t.test("flatTilt: finds a tipped ring's up and gives straight up for a flat one", function()
+		-- A ring tipped 45 degrees: y rises with z.
+		local tipped = {}
+		local flat = {}
+		for i = 0, 5 do
+			local angle = i * math.pi / 3
+			local x, z = math.cos(angle) * 8, math.sin(angle) * 5
+			table.insert(tipped, { x + 3, z + 2, z })
+			table.insert(flat, { x, 4, z })
+		end
+		local up, middle = Motion.flatTilt(tipped)
+		t.expect(math.abs(up[1]) < 1e-9, "no tilt sideways")
+		t.expect(math.abs(up[2] - math.sqrt(0.5)) < 1e-9, "45 degrees")
+		t.expect(math.abs(up[3] + math.sqrt(0.5)) < 1e-9, "leans back")
+		t.expect(math.abs(middle[1] - 3) < 1e-9 and math.abs(middle[2] - 2) < 1e-9, "middle")
+		up = Motion.flatTilt(flat)
+		t.expect(math.abs(up[2] - 1) < 1e-9, "flat ring is straight up")
+		up = Motion.flatTilt({ { 0, 0, 0 }, { 1, 1, 1 } })
+		t.expectEqual(up[2], 1)
+	end)
+
+	t.test("flatTilt: the rain cloud model's puffs are tipped up", function()
+		-- Blob middles from models/creatures/RainCloud.json.
+		local up = Motion.flatTilt({
+			{ -2.401, -0.463, -4.5 },
+			{ 6.802, 1.252, -1.487 },
+			{ 6.503, 5.071, 1.444 },
+			{ 1.5, 7.989, 4.5 },
+			{ -6.102, 5.471, 1.458 },
+			{ -7.803, 1.402, -0.97 },
+		})
+		local degrees = math.deg(math.acos(up[2]))
+		t.expect(degrees > 30 and degrees < 60, `tipped about 45 degrees, got {degrees}`)
+	end)
+
+	t.test("jolt: the forest gate jumps open, is stopped and swings shut", function()
+		local gate = Map.Forest.gate
+		local function at(seconds)
+			return Motion.jolt(
+				seconds,
+				gate.joltDegrees,
+				gate.joltOpenSeconds,
+				gate.joltCloseSeconds
+			)
+		end
+		t.expectEqual(at(-1), 0)
+		t.expectEqual(at(0), 0)
+		t.expect(
+			math.abs(at(gate.joltOpenSeconds) - gate.joltDegrees) < 1e-6,
+			"stopped at the most"
+		)
+		t.expectEqual(at(gate.joltOpenSeconds + gate.joltCloseSeconds), 0)
+		local most = 0
+		for i = 1, 100 do
+			local value = at(i / 100 * (gate.joltOpenSeconds + gate.joltCloseSeconds))
+			t.expect(value >= 0, "never swings the other way")
+			most = math.max(most, value)
+		end
+		t.expect(most <= gate.joltDegrees + 1e-9, "never past the chain")
+		t.expect(
+			gate.bangSeconds > gate.joltOpenSeconds + gate.joltCloseSeconds,
+			"settles between bangs"
+		)
+	end)
 end

@@ -1963,4 +1963,38 @@ function MapRules.fountainRadius(map: any): number
 	return widest / 2
 end
 
+-- The forest palisade (map.Forest.palisade): the line it stands on (studs
+-- in from the map edge to the logs' middle), the gap the gate needs, and
+-- each section as { x, z, alongX, length }: its middle, whether it runs
+-- along x (the bottom edge) or z (the left edge), and its length. Each run
+-- is cut into whole sections close to `sectionLength`.
+function MapRules.palisadeSections(map: any): { { any } }
+	local palisade = map.Forest.palisade
+	local gate = map.Forest.gate
+	local line = map.halfSize - palisade.inset
+	local gapHalf = gate.leafWidth + gate.postDiameter
+	local sections = {}
+	local function run(from: number, to: number, alongX: boolean)
+		local length = to - from
+		if length <= 0 then
+			return
+		end
+		local count = math.max(1, math.round(length / palisade.sectionLength))
+		local each = length / count
+		for i = 1, count do
+			local along = from + (i - 0.5) * each
+			if alongX then
+				table.insert(sections, { along, line, true, each })
+			else
+				table.insert(sections, { -line, along, false, each })
+			end
+		end
+	end
+	-- Left edge stops short of the corner the bottom edge fills.
+	run(palisade.left[1], math.min(palisade.left[2], line - palisade.inset), false)
+	run(palisade.bottom[1], gate.x - gapHalf, true)
+	run(gate.x + gapHalf, palisade.bottom[2], true)
+	return sections
+end
+
 return table.freeze(MapRules)

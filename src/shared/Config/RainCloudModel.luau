@@ -14,6 +14,10 @@ local RainCloudModel = {}
 RainCloudModel.model = "RainCloud"
 RainCloudModel.body = "Blob1"
 RainCloudModel.bodyCentre = table.freeze({ -2.401, -0.463, -4.5 })
+-- The model's ring of puffs is tipped up (about 45 degrees, back to
+-- front). When `flatten` is on the game turns the whole cloud so the ring
+-- lies flat (build 19).
+RainCloudModel.flatten = true
 -- Parts only for the preview pictures; the game removes them.
 RainCloudModel.previewOnly = table.freeze({ "PreviewShadow" })
 RainCloudModel.colours = table.freeze({

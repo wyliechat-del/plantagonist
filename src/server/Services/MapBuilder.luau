@@ -736,6 +736,13 @@ local function buildConservatory()
 		roofLights(house)
 	end
 	conservatoryInside(house)
+	if not c.castShadows then
+		for _, part in house:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.CastShadow = false
+			end
+		end
+	end
 
 	-- The place file's own spawn pads (like the template's square) go:
 	-- plants appear in the corners.
@@ -3690,17 +3697,22 @@ local function groundStain(
 end
 
 -- Fallen autumn leaves round a big tree's trunk at (x, z): flat ovals of
--- varied sizes, thicker near the trunk, on the grass.
-local function leafCircle(parent: Instance, x: number, z: number)
+-- varied sizes, thicker near the trunk, on the grass. `inner` (default the
+-- trunk's radius) is where they start; with `maxZ` only leaves on the
+-- smaller z side of it are kept (the forest gate's leaves stay inside).
+local function leafCircle(parent: Instance, x: number, z: number, inner: number?, maxZ: number?)
 	local forest = Map.Forest
 	local model = Instance.new("Model")
 	model.Name = "FallenLeaves"
-	local inner = forest.trunkDiameter / 2
+	local from = inner or forest.trunkDiameter / 2
 	for i = 1, forest.leafCount do
-		local angle = Util.random() * math.pi * 2
-		local distance = inner
-			+ (forest.leafRingRadius - inner) * Util.random() ^ forest.leafCrowding
-		local lx, lz = x + math.cos(angle) * distance, z + math.sin(angle) * distance
+		local lx, lz
+		repeat
+			local angle = Util.random() * math.pi * 2
+			local distance = from
+				+ (forest.leafRingRadius - from) * Util.random() ^ forest.leafCrowding
+			lx, lz = x + math.cos(angle) * distance, z + math.sin(angle) * distance
+		until maxZ == nil or lz <= maxZ
 		local length = if Util.random() < forest.bigLeafShare
 			then Util.between(forest.leafMaxLength, forest.bigLeafMaxLength)
 			else Util.between(forest.leafMinLength, forest.leafMaxLength)
@@ -4388,6 +4400,332 @@ local function buildShed(parent: Instance)
 	end
 end
 
+-- The forest palisade's model, ready to copy: coloured, its pivot at the
+-- middle of its feet with x along the section, scaled so it is
+-- `modelLength` long. nil (with one warning) until Wylie imports it.
+local function palisadeTemplate(): Model?
+	local palisade = Map.Forest.palisade
+	local model = storedModel(palisade.model)
+	if model == nil then
+		return nil
+	end
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			local colour = palisade.colours[part.Name]
+			if colour then
+				part.Color = Util.colour(colour)
+			end
+			part.CastShadow = part.Name ~= "Outline"
+		end
+	end
+	local box, size = model:GetBoundingBox()
+	local body = model:FindFirstChild(palisade.body, true)
+	-- World up, not the part's own angle (Studio's import tilts part frames).
+	local origin = if body and body:IsA("BasePart")
+		then CFrame.new(body.Position - Vector3.new(0, palisade.bodyCentre[2], 0))
+		else CFrame.new(box.Position - Vector3.new(0, size.Y / 2, 0))
+	if size.Z > size.X then
+		origin *= CFrame.Angles(0, math.rad(90), 0)
+	end
+	model.WorldPivot = origin
+	local length = math.max(size.X, size.Z)
+	if length > 0 then
+		model:ScaleTo(model:GetScale() * palisade.modelLength / length)
+	end
+	return model
+end
+
+-- The palisade of sharp posts along the forest's left and bottom edges,
+-- with an invisible wall (pen wall group) along each edge.
+local function buildPalisade(parent: Instance)
+	ensureCollisionGroups()
+	local palisade = Map.Forest.palisade
+	local fence = Map.Grassland.penFence
+	local model = Instance.new("Model")
+	model.Name = "Palisade"
+	model.Parent = parent
+	local template = palisadeTemplate()
+	for i, section in MapRules.palisadeSections(Map) do
+		local x, z, alongX, length = section[1], section[2], section[3], section[4]
+		local flip = if palisade.flipEveryOther and i % 2 == 0 then math.pi else 0
+		local turn = CFrame.Angles(0, (if alongX then 0 else math.pi / 2) + flip, 0)
+		local y = grassSurfaceY(x, z) - palisade.sink
+		if template then
+			local copy = template:Clone()
+			copy:ScaleTo(template:GetScale() * length / palisade.sectionLength)
+			copy:PivotTo(CFrame.new(x, y, z) * turn)
+			copy.Name = "PalisadeSection"
+			copy.Parent = model
+		else
+			local plain = palisade.plainSize
+			Util.part({
+				Name = "PalisadeSection",
+				Size = Vector3.new(length, plain[2], plain[3]),
+				CFrame = CFrame.new(x, y + plain[2] / 2, z) * turn,
+				Color = Util.colour(palisade.plainColour),
+				Material = Enum.Material.Wood,
+				CanCollide = false,
+				CanQuery = false,
+				CanTouch = false,
+				Parent = model,
+			})
+		end
+	end
+	local line = Map.halfSize - palisade.inset
+	local half = Map.halfSize
+	for _, wall in
+		{
+			{ Vector3.new(-line, 0, half / 2), Vector3.new(palisade.wallThickness, 0, half) },
+			{ Vector3.new(-half / 2, 0, line), Vector3.new(half, 0, palisade.wallThickness) },
+		}
+	do
+		Util.part({
+			Name = "PalisadeWall",
+			Size = wall[2] + Vector3.new(0, palisade.wallHeight, 0),
+			Position = wall[1] + Vector3.new(0, GROUND + palisade.wallHeight / 2, 0),
+			Transparency = 1,
+			CanCollide = true,
+			CanQuery = false,
+			CanTouch = false,
+			CollisionGroup = fence.wallGroup,
+			Parent = model,
+		})
+	end
+end
+
+-- The locked forest gate (Map.Forest.gate) in the palisade's bottom edge:
+-- two leaves of round topped logs on posts, arrow hinges, and a chain with
+-- a padlock across the middle. Each leaf is a model pivoting on its hinge
+-- part, with `HingeRest` (its shut pivot) and `OpenSign` (which way turns
+-- it into the forest); the client jolts them when `BangAt` changes.
+local function buildForestGate(parent: Instance)
+	local gate = Map.Forest.gate
+	local line = Map.halfSize - Map.Forest.palisade.inset
+	local gx = gate.x
+	local d = gate.logDiameter
+	local bottom = grassSurfaceY(gx, line - gate.leafWidth / 2) - gate.sink
+	local model = Instance.new("Model")
+	model.Name = "ForestGate"
+	local plain = {
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+	}
+	local function props(extra: { [string]: any }): { [string]: any }
+		local all = table.clone(plain)
+		for key, value in extra do
+			all[key] = value
+		end
+		return all
+	end
+	-- Inside face (towards the arena) of the logs, and of the boards on it.
+	local logFace = line - d / 2
+	local boardFace = logFace - gate.braceSize[2]
+	-- Posts with round tops.
+	for _, side in { -1, 1 } do
+		local px = gx + side * (gate.leafWidth + gate.postDiameter / 2)
+		uprightCylinder(
+			props({
+				Name = "GatePost",
+				Color = Util.colour(gate.logColour),
+				Material = Enum.Material.Wood,
+				Parent = model,
+			}),
+			px,
+			bottom,
+			line,
+			gate.postDiameter,
+			gate.postHeight
+		)
+		roundPart(props({
+			Name = "GatePostTop",
+			Size = Vector3.one * gate.postDiameter,
+			Position = Vector3.new(px, bottom + gate.postHeight, line),
+			Color = Util.colour(gate.logTopColour),
+			Material = Enum.Material.Wood,
+			Parent = model,
+		}))
+	end
+	local sag = gate.chainLinkLength * 0.6
+	local chainHalf = (gate.chainLinks - 1) / 2
+	for _, side in { -1, 1 } do
+		local hingeX = gx + side * gate.leafWidth
+		local leaf = Instance.new("Model")
+		leaf.Name = if side < 0 then "LeftLeaf" else "RightLeaf"
+		local hinge = Util.part(props({
+			Name = "Hinge",
+			Size = Vector3.one * 0.2,
+			Position = Vector3.new(hingeX, bottom, line),
+			Transparency = 1,
+			Parent = leaf,
+		}))
+		leaf.PrimaryPart = hinge
+		-- Logs from the post to the middle, taller towards the middle.
+		for i = 1, gate.logsPerLeaf do
+			local lx = hingeX - side * (i - 0.5) * d
+			local u = math.clamp(math.abs(lx - gx) / gate.leafWidth, 0, 1)
+			local height = gate.sideHeight + gate.middleRise * math.sqrt(1 - u * u)
+			uprightCylinder(
+				props({
+					Name = "GateLog",
+					Color = Util.colour(gate.logColour),
+					Material = Enum.Material.Wood,
+					Parent = leaf,
+				}),
+				lx,
+				bottom,
+				line,
+				d,
+				height
+			)
+			roundPart(props({
+				Name = "GateLogTop",
+				Size = Vector3.one * d,
+				Position = Vector3.new(lx, bottom + height, line),
+				Color = Util.colour(gate.logTopColour),
+				Material = Enum.Material.Wood,
+				Parent = leaf,
+			}))
+		end
+		local leafMiddle = hingeX - side * gate.leafWidth / 2
+		for _, height in gate.braceHeights do
+			Util.part(props({
+				Name = "GateBoard",
+				Size = Vector3.new(gate.leafWidth - 0.2, gate.braceSize[1], gate.braceSize[2]),
+				Position = Vector3.new(
+					leafMiddle,
+					bottom + height,
+					logFace - gate.braceSize[2] / 2
+				),
+				Color = Util.colour(gate.braceColour),
+				Material = Enum.Material.Wood,
+				Parent = leaf,
+			}))
+			-- Arrow hinge: a strap from the post with a diamond head
+			-- pointing to the middle, and a barrel on the post.
+			local strapZ = boardFace - 0.1
+			Util.part(props({
+				Name = "HingeStrap",
+				Size = Vector3.new(gate.hingeLength, gate.hingeWidth, 0.2),
+				Position = Vector3.new(
+					hingeX - side * gate.hingeLength / 2,
+					bottom + height,
+					strapZ
+				),
+				Color = Util.colour(gate.hingeColour),
+				Material = Enum.Material.CorrodedMetal,
+				Parent = leaf,
+			}))
+			Util.part(props({
+				Name = "HingeArrow",
+				Size = Vector3.new(gate.arrowSize, gate.arrowSize, 0.2),
+				CFrame = CFrame.new(hingeX - side * gate.hingeLength, bottom + height, strapZ)
+					* CFrame.Angles(0, 0, math.rad(45)),
+				Color = Util.colour(gate.hingeColour),
+				Material = Enum.Material.CorrodedMetal,
+				Parent = leaf,
+			}))
+			uprightCylinder(
+				props({
+					Name = "HingeBarrel",
+					Color = Util.colour(gate.hingeColour),
+					Material = Enum.Material.CorrodedMetal,
+					Parent = leaf,
+				}),
+				hingeX,
+				bottom + height - gate.hingeWidth,
+				strapZ,
+				gate.hingeBarrel,
+				gate.hingeWidth * 2
+			)
+		end
+		-- This leaf's half of the chain (links turn flat and edge on in
+		-- turn, sagging in the middle).
+		for k = 0, gate.chainLinks - 1 do
+			local offset = (k - chainHalf) * gate.chainLinkLength * 0.8
+			local mine = if side < 0 then offset <= 0 else offset > 0
+			if mine then
+				local share = offset / (chainHalf * gate.chainLinkLength * 0.8)
+				local edgeOn = k % 2 == 1
+				Util.part(props({
+					Name = "ChainLink",
+					Size = Vector3.new(
+						gate.chainLinkLength,
+						gate.chainLinkLength * 0.5,
+						gate.chainLinkThickness
+					),
+					CFrame = CFrame.new(
+						gx + offset,
+						bottom + gate.chainHeight - sag * (1 - share * share),
+						boardFace - 0.3
+					) * CFrame.Angles(if edgeOn then math.rad(90) else 0, 0, 0),
+					Color = Util.colour(gate.chainColour),
+					Material = Enum.Material.Metal,
+					Parent = leaf,
+				}))
+			end
+		end
+		if side < 0 then
+			local lock = gate.padlockSize
+			local lockY = bottom + gate.chainHeight - sag - gate.padlockDrop
+			Util.part(props({
+				Name = "Padlock",
+				Size = Vector3.new(lock[1], lock[2], lock[3]),
+				Position = Vector3.new(gx, lockY, boardFace - 0.4),
+				Color = Util.colour(gate.padlockColour),
+				Material = Enum.Material.Metal,
+				Parent = leaf,
+			}))
+			-- The shackle: two sides and a top, up to the chain.
+			local shackleHeight = gate.padlockDrop - lock[2] / 2 + 0.2
+			for _, sx in { -1, 1 } do
+				Util.part(props({
+					Name = "Shackle",
+					Size = Vector3.new(0.2, shackleHeight, 0.2),
+					Position = Vector3.new(
+						gx + sx * lock[1] * 0.3,
+						lockY + lock[2] / 2 + shackleHeight / 2,
+						boardFace - 0.4
+					),
+					Color = Util.colour(gate.chainColour),
+					Material = Enum.Material.Metal,
+					Parent = leaf,
+				}))
+			end
+			Util.part(props({
+				Name = "Shackle",
+				Size = Vector3.new(lock[1] * 0.6 + 0.2, 0.2, 0.2),
+				Position = Vector3.new(gx, lockY + lock[2] / 2 + shackleHeight, boardFace - 0.4),
+				Color = Util.colour(gate.chainColour),
+				Material = Enum.Material.Metal,
+				Parent = leaf,
+			}))
+		end
+		leaf:SetAttribute("HingeRest", hinge.CFrame)
+		leaf:SetAttribute("OpenSign", -side)
+		leaf.Parent = model
+	end
+	model.Parent = parent
+	CollectionService:AddTag(model, gate.tag)
+	-- Fallen leaves on the inside at the gate's foot.
+	leafCircle(parent, gx, line, 0, line - d)
+	-- Something hits the gate from outside every `bangSeconds`; the client
+	-- jolts the leaves and plays the bang.
+	task.spawn(function()
+		while model.Parent do
+			task.wait(gate.bangSeconds)
+			model:SetAttribute("BangAt", workspace:GetServerTimeNow())
+		end
+	end)
+end
+
+-- The forest's outer edges: the palisade and its locked gate (build 19).
+local function buildForestEdge()
+	local forest = folder:FindFirstChild("Forest") or folder
+	buildPalisade(forest)
+	buildForestGate(forest)
+end
+
 local function buildGrassland()
 	local grass = Instance.new("Folder")
 	grass.Name = "Grassland"
@@ -4412,6 +4750,14 @@ local function buildGrassland()
 			Parent = grass,
 		})
 		buildPenFence(grass, field)
+	end
+	-- The pen fence along the outer edges (build 19).
+	ensureCollisionGroups()
+	local edgeFence = Instance.new("Model")
+	edgeFence.Name = "EdgeFence"
+	edgeFence.Parent = grass
+	for _, run in Map.Grassland.edgeFence do
+		penFenceRun(edgeFence, run, penFencePieces())
 	end
 	buildHayBales(grass)
 	buildShed(grass)
@@ -4544,6 +4890,7 @@ function MapBuilder.start()
 	buildForest()
 	buildHollowLogs()
 	buildGrassland()
+	buildForestEdge()
 	local blockers = table.clone(rayParams.FilterDescendantsInstances)
 	-- Attacks don't go through the hollow logs' wood.
 	table.insert(blockers, folder:FindFirstChild("HollowLogs") :: Instance)

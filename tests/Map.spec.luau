@@ -1080,4 +1080,40 @@ return function(t)
 		end
 		t.expectEqual(count, 4)
 	end)
+
+	t.test("palisade: forest's left and bottom edges, with a gap for the gate", function()
+		local palisade = Map.Forest.palisade
+		local gate = Map.Forest.gate
+		local line = Map.halfSize - palisade.inset
+		local sections = MapRules.palisadeSections(Map)
+		t.expect(#sections > 20, "many sections")
+		local leftCover, bottomCover = 0, 0
+		for _, section in sections do
+			local x, z, alongX, length = section[1], section[2], section[3], section[4]
+			t.expect(
+				math.abs(length - palisade.sectionLength) < palisade.sectionLength * 0.2,
+				"about one model long"
+			)
+			if alongX then
+				t.expectEqual(z, line)
+				t.expect(
+					x - length / 2 >= palisade.bottom[1] - 1e-9 and x + length / 2 <= 1e-9,
+					"in the forest"
+				)
+				local gapHalf = gate.leafWidth + gate.postDiameter
+				t.expect(math.abs(x - gate.x) >= gapHalf + length / 2 - 1e-9, "clear of the gate")
+				bottomCover += length
+			else
+				t.expectEqual(x, -line)
+				t.expect(z - length / 2 >= -1e-9 and z + length / 2 <= line, "in the forest")
+				leftCover += length
+			end
+		end
+		t.expect(leftCover > Map.halfSize - 5, "left edge covered")
+		t.expect(
+			bottomCover > Map.halfSize - 2 * (gate.leafWidth + gate.postDiameter) - 1e-9,
+			"bottom covered"
+		)
+		t.expect(gate.x < 0 and gate.x > -Map.halfSize, "gate in the forest's bottom edge")
+	end)
 end

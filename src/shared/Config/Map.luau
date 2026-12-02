@@ -42,6 +42,9 @@ Map.Conservatory = table.freeze({
 		Grille = table.freeze({ 142, 142, 142 }),
 	}),
 	glassTransparency = 0.6,
+	-- Off so the sun never throws bright patches and shadows on the floor
+	-- (build 19, Wylie prefers the plain floor).
+	castShadows = false,
 	-- The roof and signs are shown as decals, which keep the see-through
 	-- parts of their images (the roof image has opaque leading and 60%
 	-- see-through glass). This is how far each decal part sits off its
@@ -1215,6 +1218,91 @@ Map.Forest = table.freeze({
 	-- nearer end, `logExitMargin` studs out.
 	logMaxLevel = 3,
 	logExitMargin = 4,
+	-- The palisade of sharp posts round the forest's outer edges (build 19):
+	-- copies of Wylie's `model` (scripts/models/build_palisade.py), one
+	-- section `sectionLength` long (`modelLength` across with its outline)
+	-- after another, along the left edge (`left`: z from, z to) and the
+	-- bottom edge (`bottom`: x from, x to, with a gap for the gate). The
+	-- logs' middle is `inset` in from the map edge, and their feet sink
+	-- `sink` into the grass. The model is placed by its `body` part, whose
+	-- middle is `bodyCentre` in the model's own space (feet at y 0). An
+	-- invisible wall (pen wall group: only plants bump it) stands on the
+	-- line, `wallHeight` tall and `wallThickness` thick. Until the model is
+	-- imported each section is a plain block of `plainSize` in `plainColour`.
+	palisade = table.freeze({
+		model = "Palisade",
+		body = "Logs",
+		bodyCentre = table.freeze({ 0.047, 5.487, -0.034 }),
+		sectionLength = 20,
+		modelLength = 20.244,
+		inset = 1.3,
+		sink = 1,
+		left = table.freeze({ 0, 350 }),
+		bottom = table.freeze({ -350, 0 }),
+		wallHeight = 12,
+		wallThickness = 2,
+		plainSize = table.freeze({ 20, 11, 2 }),
+		plainColour = table.freeze({ 104, 70, 44 }),
+		-- Part colours, from models/palisade/Palisade.json.
+		colours = table.freeze({
+			Logs = table.freeze({ 104, 70, 44 }),
+			Tips = table.freeze({ 196, 156, 104 }),
+			Outline = table.freeze({ 0, 0, 0 }),
+		}),
+		-- Every other section is turned round, so the repeats show less.
+		flipEveryOther = true,
+	}),
+	-- The locked gate in the middle of the palisade's bottom edge (build 19,
+	-- Wylie's reference picture): two leaves of upright logs, `leafWidth`
+	-- each, `logsPerLeaf` logs `logDiameter` across with round tops. The
+	-- logs are `sideHeight` tall at the posts and rise to `middleRise` more
+	-- at the middle, so the pair has a round top. Two cross boards on the
+	-- inside at `braceHeights`. Each leaf hangs on two big arrow shaped
+	-- iron hinges (`hingeLength` long strap ending in an arrow head
+	-- `arrowSize` across) at the brace heights, from a post `postDiameter`
+	-- across and `postHeight` tall. A chain of `chainLinks` links
+	-- `chainLinkLength` long runs across the middle at `chainHeight`, with a
+	-- padlock hanging from it.
+	gate = table.freeze({
+		x = -175,
+		leafWidth = 8,
+		logsPerLeaf = 5,
+		logDiameter = 1.6,
+		sideHeight = 10,
+		middleRise = 3,
+		sink = 0.5,
+		braceHeights = table.freeze({ 2.5, 7.5 }),
+		braceSize = table.freeze({ 0.9, 0.35 }),
+		postDiameter = 2.2,
+		postHeight = 13,
+		hingeLength = 5,
+		hingeWidth = 0.6,
+		arrowSize = 1.4,
+		hingeBarrel = 0.7,
+		chainHeight = 5,
+		chainLinks = 9,
+		chainLinkLength = 0.6,
+		chainLinkThickness = 0.15,
+		padlockSize = table.freeze({ 1.4, 1.6, 0.5 }),
+		padlockDrop = 1.3,
+		logColour = table.freeze({ 104, 70, 44 }),
+		logTopColour = table.freeze({ 150, 110, 70 }),
+		braceColour = table.freeze({ 85, 55, 35 }),
+		hingeColour = table.freeze({ 125, 65, 35 }),
+		chainColour = table.freeze({ 70, 70, 75 }),
+		padlockColour = table.freeze({ 60, 55, 50 }),
+		-- Every `bangSeconds` something on the other side hits the gate:
+		-- the leaves jolt `joltDegrees` open (into the forest) over
+		-- `joltOpenSeconds`, the chain stops them, and they swing back shut
+		-- over `joltCloseSeconds`, with sound `bangSound` (Config/Sounds).
+		bangSeconds = 15,
+		joltDegrees = 6,
+		joltOpenSeconds = 0.08,
+		joltCloseSeconds = 0.7,
+		bangSound = "gateBang",
+		soundMaxDistance = 160,
+		tag = "ForestGate",
+	}),
 })
 
 -- Grassland: tall grass to hide in, and cow fields (laid out from Wylie's
@@ -1446,6 +1534,13 @@ Map.Grassland = table.freeze({
 	cowFields = table.freeze({
 		table.freeze({ x = 96, z = 180, size = 90 }),
 		table.freeze({ x = 280, z = 90, size = 60 }),
+	}),
+	-- The pen fence along the Grassland's outer edges (build 19): from the
+	-- end of the Hills cliff wall down the right edge to the corner, then
+	-- along the bottom edge to the forest. Each run is { x0, z0, x1, z1 }.
+	edgeFence = table.freeze({
+		table.freeze({ 349, 0, 349, 349 }),
+		table.freeze({ 349, 349, 0, 349 }),
 	}),
 })
 

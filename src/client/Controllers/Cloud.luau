@@ -43,6 +43,16 @@ local function step(now: number)
 		local growth = Environment.Rain.cloudGrowth
 		local grow = if event == "rainWarning" then 1 + (growth - 1) * share else growth
 		local origin = root.CFrame
+		-- Turns the tipped ring of puffs flat (set by the server).
+		local model = root:FindFirstChildWhichIsA("Model")
+		local flatten = if model then model:GetAttribute("Flatten") else nil
+		if typeof(flatten) ~= "CFrame" then
+			flatten = CFrame.identity
+		end
+		local function place(own: CFrame): CFrame
+			local flat = flatten * own
+			return origin * (CFrame.new(flat.Position * grow) * flat.Rotation)
+		end
 		for _, part in root:GetDescendants() do
 			local rest = part:GetAttribute("RestOffset")
 			local size = part:GetAttribute("RestSize")
@@ -55,7 +65,7 @@ local function step(now: number)
 			end
 			local move = moves[part.Name]
 			if move == nil then
-				part.CFrame = origin * (CFrame.new(rest.Position * grow) * rest.Rotation)
+				part.CFrame = place(rest)
 				part.Size = size * grow
 				part.Transparency = 0
 				continue
@@ -68,7 +78,7 @@ local function step(now: number)
 			local spin = CFrame.Angles(0, math.rad(turn), 0)
 			local fromHinge = (rest.Position - hinge) * scaleVector
 			local position = hinge + Vector3.new(offset[1], offset[2], offset[3]) + spin * fromHinge
-			part.CFrame = origin * (CFrame.new(position * grow) * spin * rest.Rotation)
+			part.CFrame = place(CFrame.new(position) * spin * rest.Rotation)
 			-- A part can't be 0 across.
 			part.Size = (size * scaleVector * grow):Max(Vector3.one * 0.05)
 			part.Transparency = if scale[1] <= 0 then 1 else 1 - opacity
