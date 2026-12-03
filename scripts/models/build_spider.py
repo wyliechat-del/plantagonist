@@ -1,6 +1,6 @@
 """Builds the Spider from Wylie's sketch (models/creatures/art/spider-sketch.png):
-a magenta body in three parts (small head with a boxy jaw, a round middle
-and a big oval abdomen), four eyes on the front (two big, two small), eight
+a magenta body in three parts (a wedge head pointing forward, a round
+middle and a big oval abdomen), four eyes on the front (two big, two small), eight
 straight black legs bent at the knee, and a black keyline.
 
 Usage (from the repo root):
@@ -17,7 +17,7 @@ pushes back while the other set swings. Keyframes in the JSON "moving" list
 on each step. One loop is LOOP_SECONDS.
 
 Parts:
-  Body     magenta head, middle, abdomen and jaw
+  Body     magenta head, middle and abdomen
   Eyes     white of the four eyes
   Outline  black keyline round body and eyes, plus pupils
   LegR1-4, LegL1-4  the legs, front to back (black, so no keyline)
@@ -42,11 +42,17 @@ BLACK = (0, 0, 0, 255)
 
 ABDOMEN = ((0, 0.95, 0.85), (0.85, 0.72, 1.0))
 MIDDLE = ((0, 0.8, -0.4), (0.55, 0.42, 0.58))
-HEAD = ((0, 0.86, -0.95), (0.4, 0.38, 0.34))
-JAW = ((0, 0.52, -1.08), (0.34, 0.28, 0.26))      # centre, size of a tapered box
+# Head (Wylie's face references): a wedge seen from the side, tall at the
+# back, the top sloping down to a point facing straight forward, then back
+# underneath. Side outline as (z, y), front is -z.
+HEAD_SIDE = [(-0.78, 1.18), (-1.5, 0.66), (-1.2, 0.38), (-0.78, 0.38)]
+POINT = (-1.5, 0.66)
+HEAD_HALF_WIDTH = (0.2, 0.33)    # studs, at the bottom and at the top: wider at the top, like the front view
 
-BIG_EYES = [((s * 0.19, 0.84, -1.25), 0.19) for s in (1, -1)]      # big, like the sketch
-SMALL_EYES = [((s * 0.14, 1.12, -1.15), 0.13) for s in (1, -1)]
+# Wylie: big eyes wide apart (overhanging the sides of the head), small
+# eyes higher up and further back between them.
+BIG_EYES = [((s * 0.3, 0.88, -1.27), 0.2) for s in (1, -1)]
+SMALL_EYES = [((s * 0.13, 1.16, -1.0), 0.14) for s in (1, -1)]
 
 # Legs, front to back: hip z, and the angle each points at from straight
 # out sideways (positive is forward), how far out the foot lands.
@@ -57,15 +63,31 @@ KNEE_OUT = 0.32              # share of the way out to the foot
 LEG_R = 0.08
 
 
+def head():
+    """The wedge head: the side outline pushed out sideways, wider at the top."""
+    m = kit.flat_shape([(z, y) for z, y in HEAD_SIDE], 1.0)
+    lo, hi = HEAD_SIDE[2][1], HEAD_SIDE[0][1]
+    verts = []
+    for z, y, x in m.vertices:
+        t = (y - lo) / (hi - lo)
+        half = HEAD_HALF_WIDTH[0] + (HEAD_HALF_WIDTH[1] - HEAD_HALF_WIDTH[0]) * t
+        verts.append((x * 2 * half, y, z))
+    m.vertices = np.array(verts)
+    m.fix_normals()
+    return m
+
+
 def body():
-    parts = [kit.ellipsoid(c, r, rings=14, segments=20) for c, r in (ABDOMEN, MIDDLE, HEAD)]
-    (cx, cy, cz), (w, h, d) = JAW
-    jaw = kit.trimesh.creation.box(extents=(w, h, d))
-    # Narrower at the bottom, like the trapezoid in the front view.
-    v = jaw.vertices
-    v[:, 0] *= np.where(v[:, 1] < 0, 0.7, 1.0)
-    jaw.vertices = v + (cx, cy, cz)
-    return parts + [jaw]
+    parts = [kit.ellipsoid(c, r, rings=14, segments=20) for c, r in (ABDOMEN, MIDDLE)]
+    return parts + [head()]
+
+
+def point_line():
+    """Black line across the point of the face (the line in the front view)."""
+    z, y = POINT
+    t = (y - HEAD_SIDE[2][1]) / (HEAD_SIDE[0][1] - HEAD_SIDE[2][1])
+    half = HEAD_HALF_WIDTH[0] + (HEAD_HALF_WIDTH[1] - HEAD_HALF_WIDTH[0]) * t
+    return kit.tube([(-half, y, z - 0.01), (half, y, z - 0.01)], 0.03, sections=6)
 
 
 def eye(c, r, pupil):
@@ -101,7 +123,7 @@ def build():
         w, p = eye(c, r, 0.5)
         whites.append(w)
         blacks.append(p)
-    outline = [kit.outline_shell(s, KEYLINE_W) for s in shapes + whites] + blacks
+    outline = [kit.outline_shell(s, KEYLINE_W) for s in shapes + whites] + blacks + [point_line()]
     parts = {
         "Body": kit.trimesh.util.concatenate(shapes),
         "Eyes": kit.trimesh.util.concatenate(whites),
