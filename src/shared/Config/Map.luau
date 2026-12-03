@@ -1218,6 +1218,10 @@ Map.Forest = table.freeze({
 	-- nearer end, `logExitMargin` studs out.
 	logMaxLevel = 3,
 	logExitMargin = 4,
+	-- Build 22: an invisible wall across each log end (collision group
+	-- `logWallGroup`) stops plants above `logMaxLevel` going in; smaller
+	-- plants and everything else pass through.
+	logWallGroup = "LogWall",
 	-- The palisade of sharp posts round the forest's outer edges (build 19):
 	-- copies of Wylie's `model` (scripts/models/build_palisade.py), one
 	-- section `sectionLength` long (`modelLength` across with its outline)
@@ -1364,6 +1368,9 @@ Map.Grassland = table.freeze({
 		-- Plants above Map.MoonBridge.passUnderMaxLevel move to this group
 		-- (pen walls stop them too).
 		bigPlantGroup = "BigPlants",
+		-- Plants above Map.Forest.logMaxLevel (and not big) move to this
+		-- group: the hollow log end walls stop them (build 22).
+		midPlantGroup = "MidPlants",
 	}),
 	-- Hay bale stacks (build 16G), from the yellow rectangles on Wylie's
 	-- map: each of `rows` is a rectangle (middle x, z; length, width;

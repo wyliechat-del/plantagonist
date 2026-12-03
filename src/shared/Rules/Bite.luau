@@ -25,15 +25,19 @@ function Bite.damage(combat: any, attackerLevel: number, multiplier: number?): n
 end
 
 -- `victimFloor` is the ring count the victim drops to when it loses a level.
+-- `fixedDamage` (power up attacks since build 22) replaces the level based
+-- bite damage.
 function Bite.resolve(
 	combat: any,
 	attackerLevel: number,
 	victimRings: number,
 	victimFloor: number,
-	multiplier: number?
+	multiplier: number?,
+	fixedDamage: number?
 ): BiteResult
 	local room = math.max(victimRings - victimFloor, 0)
-	local taken = math.min(Bite.damage(combat, attackerLevel, multiplier), room)
+	local damage = fixedDamage or Bite.damage(combat, attackerLevel, multiplier)
+	local taken = math.min(damage, room)
 	local toBiter = math.ceil(taken * combat.biterShare)
 	local after = victimRings - taken
 	return {

@@ -5,8 +5,8 @@
 
 local Build = {}
 
-Build.number = "21"
-Build.date = "2026-12-02"
+Build.number = "22"
+Build.date = "2026-12-03"
 
 -- Flag size in studs (plain numbers so this file loads in Lune too). Where
 -- it stands is in Map.Conservatory (flagStatue, flagSide, flagBack).

@@ -2,8 +2,9 @@
 	What each power up does when used. Takes `Config/PowerUps.luau` as
 	`powerUps`.
 
-	Attack power ups ("melee" and "range") hit a target, do normal bite damage
-	(times any `damageMultiplier`) and apply their effect. "special" power ups
+	Attack power ups ("melee" and "range") hit a target, take
+	`damageByKind` rings (times any `damageMultiplier`) and apply their
+	effect. "special" power ups
 	act on the user. "defence" power ups sit in defence slots and block one
 	power up attack of their own family, then are used up. Defences never
 	block the basic bite. "boost" power ups ride on an attack of their family
@@ -14,10 +15,12 @@ local PowerUps = {}
 
 export type AttackEffect = {
 	damageMultiplier: number,
+	damage: number, -- rings taken from a plant (kind's damage times the multiplier)
 	lockoutSeconds: number, -- target can't use power ups
 	holdSeconds: number, -- target can't move
 	removeOldestPowerUp: boolean,
-	sticky: boolean, -- show a venom sack stuck to the target
+	sticky: boolean, -- show a sting stuck in the target
+	stingSeconds: number, -- how long the sting stays
 }
 
 export type SelfEffect = {
@@ -86,17 +89,23 @@ function PowerUps.attackEffect(
 ): AttackEffect
 	assert(PowerUps.isAttack(powerUps, id), `"{id}" is not an attack power up`)
 	local effect = PowerUps.effectOf(powerUps, id)
+	local multiplier = effect.damageMultiplier or 1
+	local perKind = powerUps.damageByKind and powerUps.damageByKind[PowerUps.kindOf(powerUps, id)]
 	local result: AttackEffect = {
-		damageMultiplier = effect.damageMultiplier or 1,
-		lockoutSeconds = (effect.lockoutSecondsPerLevel or 0) * attackerLevel,
-		holdSeconds = (effect.holdSecondsPerLevel or 0) * attackerLevel,
+		damageMultiplier = multiplier,
+		damage = (perKind or 0) * multiplier,
+		lockoutSeconds = (effect.lockoutSeconds or 0)
+			+ (effect.lockoutSecondsPerLevel or 0) * attackerLevel,
+		holdSeconds = (effect.holdSeconds or 0) + (effect.holdSecondsPerLevel or 0) * attackerLevel,
 		removeOldestPowerUp = effect.removeOldestPowerUp == true,
 		sticky = effect.sticky == true,
+		stingSeconds = effect.stingSeconds or 0,
 	}
 	if boostId and PowerUps.canBoost(powerUps, boostId, id) then
 		local boost = PowerUps.effectOf(powerUps, boostId)
 		result.lockoutSeconds *= boost.lockoutMultiplier or 1
 		result.sticky = result.sticky or boost.sticky == true
+		result.stingSeconds = math.max(result.stingSeconds, boost.stingSeconds or 0)
 		result.removeOldestPowerUp = result.removeOldestPowerUp or boost.removeOldestPowerUp == true
 	end
 	return result

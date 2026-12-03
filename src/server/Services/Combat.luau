@@ -4,15 +4,20 @@
 	every request (cooldown, reach, protection) before anything happens.
 ]]
 
+local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+local TweenService = game:GetService("TweenService")
 
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
 local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
+local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
+local RainCloudModel = require(ReplicatedStorage.Shared.Config.RainCloudModel)
 local Rings = require(ReplicatedStorage.Shared.Config.Rings)
 local AwardsConfig = require(ReplicatedStorage.Shared.Config.Awards)
 local AwardRules = require(ReplicatedStorage.Shared.Rules.Awards)
@@ -20,6 +25,7 @@ local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
 local Bite = require(ReplicatedStorage.Shared.Rules.Bite)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
 local HitCheck = require(ReplicatedStorage.Shared.Rules.HitCheck)
+local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 local PowerUps = require(ReplicatedStorage.Shared.Rules.PowerUps)
 local Slots = require(ReplicatedStorage.Shared.Rules.Slots)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -109,7 +115,8 @@ function Combat.bitePlant(
 	attacker: Plant,
 	victim: Plant,
 	multiplier: number?,
-	cause: string?
+	cause: string?,
+	fixedDamage: number?
 ): boolean
 	local now = Plants.now()
 	if victim == attacker or not victim.alive then
@@ -121,7 +128,8 @@ function Combat.bitePlant(
 	local victimLevel = victim.level
 	victim.fightStartLevels[attacker.id] = victim.fightStartLevels[attacker.id] or victimLevel
 	local floor = Growth.dropFloor(Levels.list, victimLevel)
-	local result = Bite.resolve(CombatConfig, attacker.level, victim.rings, floor, multiplier)
+	local result =
+		Bite.resolve(CombatConfig, attacker.level, victim.rings, floor, multiplier, fixedDamage)
 	if result.taken <= 0 then
 		return false
 	end
@@ -331,6 +339,98 @@ end
 
 -- A power up attack lands on a victim. Defences and the blowfish ball can
 -- stop it. Returns true if it hit at all.
+local effectsFolder: Folder
+
+-- A part only for looks: no collisions, clicks or touches.
+local function lookPart(props: { [string]: any }): Part
+	props.CanCollide = false
+	props.CanQuery = false
+	props.CanTouch = false
+	props.CastShadow = false
+	props.Parent = props.Parent or effectsFolder
+	return Util.part(props)
+end
+
+-- Skunk: a see-through orange cloud in the rain cloud's shape over the
+-- plant (Config/PowerUpLooks.skunkCloud). It stays where it appeared and
+-- fades away.
+local function skunkCloud(victim: Plant)
+	local look = PowerUpLooks.skunkCloud
+	local colour = Util.colour(look.colour)
+	local centre = victim.root.Position
+	local width = Plants.radius(victim) * 2 * look.widthShare
+	local cloud = Instance.new("Model")
+	cloud.Name = "SkunkCloud"
+	local source = ServerStorage:FindFirstChild(RainCloudModel.model, true)
+	if source and source:IsA("Model") then
+		local model = source:Clone()
+		local points = {}
+		for _, item in model:GetDescendants() do
+			if
+				item:IsA("LuaSourceContainer") or table.find(RainCloudModel.previewOnly, item.Name)
+			then
+				item:Destroy()
+			elseif item:IsA("BasePart") then
+				item.Anchored = true
+				item.CanCollide = false
+				item.CanQuery = false
+				item.CanTouch = false
+				item.CastShadow = false
+				item.Color = colour
+				item.Material = Enum.Material.SmoothPlastic
+				item.Transparency = look.transparency
+				table.insert(points, { item.Position.X, item.Position.Y, item.Position.Z })
+			end
+		end
+		-- The model's ring of puffs is tipped: turn it flat.
+		local up, middle = Motion.flatTilt(points)
+		local axis = Vector3.new(up[1], up[2], up[3]):Cross(Vector3.yAxis)
+		if axis.Magnitude > 1e-6 then
+			local pivot = Vector3.new(middle[1], middle[2], middle[3])
+			local turn = CFrame.new(pivot)
+				* CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(up[2], -1, 1)))
+				* CFrame.new(-pivot)
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") then
+					part.CFrame = turn * part.CFrame
+				end
+			end
+		end
+		local box, size = model:GetBoundingBox()
+		model.WorldPivot = CFrame.new(box.Position)
+		local across = math.max(size.X, size.Z)
+		if across > 0 then
+			model:ScaleTo(model:GetScale() * width / across)
+		end
+		model:PivotTo(CFrame.new(centre))
+		model.Parent = cloud
+	else
+		for i = 1, look.plainPuffs do
+			local angle = i / look.plainPuffs * math.pi * 2
+			lookPart({
+				Name = "SkunkPuff",
+				Shape = Enum.PartType.Ball,
+				Size = Vector3.one * width * 0.45,
+				Position = centre + Vector3.new(math.cos(angle), 0, math.sin(angle)) * width * 0.25,
+				Color = colour,
+				Material = Enum.Material.SmoothPlastic,
+				Transparency = look.transparency,
+				Parent = cloud,
+			})
+		end
+	end
+	cloud.Parent = effectsFolder
+	task.delay(look.showSeconds, function()
+		for _, part in cloud:GetDescendants() do
+			if part:IsA("BasePart") then
+				TweenService:Create(part, TweenInfo.new(look.fadeSeconds), { Transparency = 1 })
+					:Play()
+			end
+		end
+	end)
+	Debris:AddItem(cloud, look.showSeconds + look.fadeSeconds)
+end
+
 function Combat.powerUpHit(attacker: Plant, victim: Plant, id: string, boost: string?): boolean
 	local now = Plants.now()
 	if not victim.alive or victim == attacker then
@@ -353,6 +453,9 @@ function Combat.powerUpHit(attacker: Plant, victim: Plant, id: string, boost: st
 			then PowerUpsConfig.creatures[defenceId].name
 			else "defence"
 		Effects.notify(victim.player, `Your {defenceName} blocked a {name}!`, "good")
+		if defenceId == "skunk" then
+			skunkCloud(victim)
+		end
 		Effects.notify(
 			attacker.player,
 			`{victim.name}'s {defenceName} blocked your {name}.`,
@@ -368,8 +471,8 @@ function Combat.powerUpHit(attacker: Plant, victim: Plant, id: string, boost: st
 		victim.lockoutUntil = math.max(victim.lockoutUntil, now + effect.lockoutSeconds)
 		Effects.notify(victim.player, `Venom! No power ups for {effect.lockoutSeconds} s.`, "bad")
 		if effect.sticky then
-			victim.stickyUntil = now + effect.lockoutSeconds
-			PlantModel.setVenomSack(victim.model, true)
+			victim.stickyUntil = now + effect.stingSeconds
+			PlantModel.setSting(victim.model, true, attacker.root.Position)
 		end
 	end
 	if effect.holdSeconds > 0 then
@@ -393,12 +496,20 @@ function Combat.powerUpHit(attacker: Plant, victim: Plant, id: string, boost: st
 			end
 		end
 	end
-	Combat.bitePlant(attacker, victim, effect.damageMultiplier, id)
+	Combat.bitePlant(attacker, victim, effect.damageMultiplier, id, effect.damage)
 	Plants.sync(victim)
 	return true
 end
 
--- Ranged power ups fly as a ball at the projectile speed and can be dodged.
+-- Ranged power ups fly at the projectile speed and can be dodged: a ball,
+-- the Wasp's purple squirt, or (Snake, Chameleon) an invisible tip that
+-- tongues or tendrils stretch to from the plant's mouth.
+type Strands = {
+	owner: Plant,
+	look: any,
+	parts: { BasePart },
+	fork: { BasePart },
+}
 type Shot = {
 	part: BasePart,
 	owner: Plant,
@@ -409,9 +520,145 @@ type Shot = {
 	range: number,
 	-- Shots fired while flying home in on this plant.
 	homing: Plant?,
+	strands: Strands?,
 }
 local projectiles: { Shot } = {}
 local projectileFolder: Folder
+-- Strands pulling back after their shot ended.
+local retracting: { { strands: Strands, tip: Vector3, started: number } } = {}
+
+local function mouthOf(plant: Plant): Vector3
+	return plant.root.Position + Vector3.new(0, 2 * Plants.scale(plant), 0)
+end
+
+local function isSquirt(id: string): boolean
+	return table.find(PowerUpLooks.squirt.ids, id) ~= nil
+end
+
+-- The Wasp's squirt: a blob at the front and smaller drops behind, welded
+-- to the blob (the part that moves), `length` long in all.
+local function squirtPart(start: Vector3, direction: Vector3): BasePart
+	local look = PowerUpLooks.squirt
+	local colour = Util.colour(look.colour)
+	local blob = lookPart({
+		Name = "Projectile_squirt",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.one * look.blobSize,
+		CFrame = CFrame.lookAt(start, start + direction),
+		Color = colour,
+		Material = Enum.Material.SmoothPlastic,
+		Parent = projectileFolder,
+	})
+	local count = #look.tailSizes
+	local last = look.tailSizes[count] or 0
+	local reach = look.length - look.blobSize / 2 - last / 2
+	for i, size in look.tailSizes do
+		local drop = lookPart({
+			Name = "SquirtDrop",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * size,
+			CFrame = blob.CFrame * CFrame.new(0, 0, reach * i / count),
+			Color = colour,
+			Material = Enum.Material.SmoothPlastic,
+			Anchored = false,
+			Massless = true,
+			Parent = blob,
+		})
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = blob
+		weld.Part1 = drop
+		weld.Parent = drop
+	end
+	return blob
+end
+
+-- A missed squirt's purple splat, flat on the surface at `position` facing
+-- `normal`, for a moment.
+local function splat(position: Vector3, normal: Vector3)
+	local look = PowerUpLooks.squirt
+	local part = lookPart({
+		Name = "Splat",
+		Size = Vector3.new(0.1, look.splatSize, look.splatSize),
+		CFrame = CFrame.lookAt(position + normal * 0.06, position + normal * 2)
+			* CFrame.Angles(0, math.rad(90), 0),
+		Color = Util.colour(look.colour),
+		Material = Enum.Material.SmoothPlastic,
+	})
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.Cylinder
+	mesh.Parent = part
+	Debris:AddItem(part, look.splatSeconds)
+end
+
+local function newStrands(owner: Plant, look: any): Strands
+	local colour = Util.colour(look.colour)
+	local strands: Strands = { owner = owner, look = look, parts = {}, fork = {} }
+	for _ = 1, look.count do
+		table.insert(
+			strands.parts,
+			lookPart({ Name = "Strand", Color = colour, Material = Enum.Material.SmoothPlastic })
+		)
+	end
+	if look.forkLength > 0 then
+		for _ = 1, 2 do
+			table.insert(
+				strands.fork,
+				lookPart({
+					Name = "StrandFork",
+					Color = colour,
+					Material = Enum.Material.SmoothPlastic,
+				})
+			)
+		end
+	end
+	return strands
+end
+
+-- Stretches the strands from the owner's mouth to `tip`.
+local function drawStrands(strands: Strands, tip: Vector3)
+	local look = strands.look
+	local scale = Plants.scale(strands.owner)
+	local mouth = mouthOf(strands.owner)
+	local along = tip - mouth
+	local hidden = along.Magnitude < 0.05
+	local forward = if hidden then Vector3.zAxis else along.Unit
+	local right = forward:Cross(Vector3.yAxis)
+	right = if right.Magnitude > 0.01 then right.Unit else Vector3.xAxis
+	local count = #strands.parts
+	for i, part in strands.parts do
+		local side = (i - (count + 1) / 2) * look.spread * scale
+		local from = mouth + right * side
+		local to = tip + right * side * 0.3
+		local length = (to - from).Magnitude
+		if hidden or length < 0.05 then
+			part.Transparency = 1
+			continue
+		end
+		part.Transparency = 0
+		part.Size = Vector3.new(look.thickness, look.thickness, length)
+		part.CFrame = CFrame.lookAt((from + to) / 2, to)
+	end
+	for i, part in strands.fork do
+		if hidden then
+			part.Transparency = 1
+			continue
+		end
+		part.Transparency = 0
+		part.Size = Vector3.new(look.thickness * 0.7, look.thickness * 0.7, look.forkLength)
+		part.CFrame = CFrame.lookAt(tip, tip + forward)
+			* CFrame.Angles(0, math.rad(if i == 1 then 25 else -25), 0)
+			* CFrame.new(0, 0, -look.forkLength / 2)
+	end
+end
+
+local function removeStrands(strands: Strands)
+	for _, part in strands.parts do
+		part:Destroy()
+	end
+	for _, part in strands.fork do
+		part:Destroy()
+	end
+end
 
 -- Fires at `target`, or flat toward `point` (where the player clicked), or
 -- straight ahead.
@@ -454,19 +701,22 @@ local function fireProjectile(
 		then direction.Unit
 		else attacker.root.CFrame.LookVector
 	local creature = PowerUpsConfig.creatures[id]
-	local part = Util.part({
-		Name = `Projectile_{id}`,
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.one * 1.2,
-		Position = start,
-		Color = Util.colour(PowerUpsConfig.families[creature.family].colour),
-		Material = Enum.Material.Neon,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		Parent = projectileFolder,
-	})
+	local strandLook = PowerUpLooks.strands[id]
+	local part = if isSquirt(id)
+		then squirtPart(start, direction)
+		else lookPart({
+			Name = `Projectile_{id}`,
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * 1.2,
+			Position = start,
+			Color = Util.colour(PowerUpsConfig.families[creature.family].colour),
+			Material = Enum.Material.Neon,
+			-- Tongues and tendrils show instead of the ball.
+			Transparency = if strandLook then 1 else 0,
+			Parent = projectileFolder,
+		})
 	table.insert(projectiles, {
+		strands = if strandLook then newStrands(attacker, strandLook) else nil,
 		part = part,
 		owner = attacker,
 		boost = boost,
@@ -493,9 +743,15 @@ local function stepProjectiles(dt: number)
 		end
 		local step = shot.velocity * dt
 		local position = shot.part.Position + step
-		local intoRock = rockBetween(shot.part.Position, position, true)
+		local rock = if step.Magnitude > 0.01
+			then workspace:Raycast(shot.part.Position, step, MapBuilder.shotParams())
+			else nil
+		local intoRock = rock ~= nil
 		shot.travelled += step.Magnitude
-		shot.part.CFrame = CFrame.new(position)
+		shot.part.CFrame = CFrame.lookAt(position, position + step)
+		if shot.strands then
+			drawStrands(shot.strands, position)
+		end
 		local hit: Plant? = nil
 		for _, plant in plants do
 			if
@@ -512,9 +768,42 @@ local function stepProjectiles(dt: number)
 		if intoRock or hit or shot.travelled >= shot.range or not shot.owner.alive then
 			if hit and shot.owner.alive then
 				Combat.powerUpHit(shot.owner, hit, shot.id, shot.boost)
+			elseif isSquirt(shot.id) then
+				-- A miss: splat on the rock, or on the ground under it.
+				if rock then
+					splat(rock.Position, rock.Normal)
+				else
+					local ground = workspace:Raycast(
+						position,
+						Vector3.new(0, -100, 0),
+						MapBuilder.raycastParams()
+					)
+					if ground then
+						splat(ground.Position, ground.Normal)
+					end
+				end
+			end
+			if shot.strands then
+				table.insert(
+					retracting,
+					{ strands = shot.strands, tip = position, started = os.clock() }
+				)
 			end
 			shot.part:Destroy()
 			table.remove(projectiles, index)
+		end
+	end
+	-- Tongues and tendrils pull back into the mouth.
+	for index = #retracting, 1, -1 do
+		local item = retracting[index]
+		local share = (os.clock() - item.started) / PowerUpLooks.retractSeconds
+		local owner = item.strands.owner
+		if share >= 1 or not owner.alive or owner.root.Parent == nil then
+			removeStrands(item.strands)
+			table.remove(retracting, index)
+		else
+			local mouth = mouthOf(owner)
+			drawStrands(item.strands, mouth + (item.tip - mouth) * (1 - share))
 		end
 	end
 end
@@ -636,6 +925,7 @@ end
 
 function Combat.start()
 	projectileFolder = Util.folder("Projectiles")
+	effectsFolder = Util.folder("AttackLooks")
 	local function asPoint(value: any): Vector3?
 		return if typeof(value) == "Vector3" then value else nil
 	end

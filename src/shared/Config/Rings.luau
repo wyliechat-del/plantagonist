@@ -5,8 +5,9 @@
 
 local Rings = {}
 
--- Rings for eating a creature, by its size.
-Rings.bySize = table.freeze({ Small = 2, Medium = 3, Large = 4 })
+-- Rings for eating a creature, by its size (build 22: 1 for every
+-- creature; it was 2, 3 and 4).
+Rings.bySize = table.freeze({ Small = 1, Medium = 1, Large = 1 })
 
 -- Flies give rings only while the eater has fewer than `fliesMaxRings`
 -- rings, so they feed Seedlings and never take anyone past 4 rings.

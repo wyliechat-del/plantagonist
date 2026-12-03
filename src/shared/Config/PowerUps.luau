@@ -16,7 +16,8 @@
 	  boost, it is what the boost adds to the attack.
 	- `moveName` (special moves): shown on the slot button instead of a family.
 
-	Durations that say "PerLevel" are multiplied by the user's level.
+	Durations that say "PerLevel" are multiplied by the user's level; the
+	others are the same at every level.
 	Colours are { red, green, blue } from 0 to 255.
 ]]
 
@@ -26,8 +27,9 @@ PowerUps.families = table.freeze({
 	Venom = table.freeze({
 		name = "Venom",
 		colour = table.freeze({ 150, 70, 200 }),
-		-- Target can't use power ups for this long per attacker level.
-		effect = table.freeze({ lockoutSecondsPerLevel = 0.5 }),
+		-- Target can't use power ups for this long (build 22: the same at
+		-- every level).
+		effect = table.freeze({ lockoutSeconds = 2 }),
 	}),
 	-- The key stays "BiteAndSlash" so saved codex progress keeps working;
 	-- players see "Slash" (Bite is the normal attack).
@@ -40,8 +42,9 @@ PowerUps.families = table.freeze({
 	Strangle = table.freeze({
 		name = "Strangle",
 		colour = table.freeze({ 240, 140, 30 }),
-		-- Target can't move for this long per attacker level.
-		effect = table.freeze({ holdSecondsPerLevel = 0.5 }),
+		-- Target can't move for this long (build 22: the same at every
+		-- level).
+		effect = table.freeze({ holdSeconds = 2 }),
 	}),
 	SpecialMove = table.freeze({
 		name = "Special move",
@@ -49,6 +52,11 @@ PowerUps.families = table.freeze({
 		effect = table.freeze({}),
 	}),
 })
+
+-- Rings a power up attack takes from a plant, by kind, at any level
+-- (build 22), times the family's `damageMultiplier` (Slash doubles: Bull
+-- ant 4, Snake 2). The normal bite is in Config/Combat.
+PowerUps.damageByKind = table.freeze({ melee = 2, range = 1 })
 
 PowerUps.creatures = table.freeze({
 	-- Venom
@@ -76,8 +84,8 @@ PowerUps.creatures = table.freeze({
 		territory = "River",
 		size = "Medium",
 	}),
-	-- Bee (boost): the next Venom attack's venom lasts twice as long and a
-	-- venom sack sticks to the target.
+	-- Bee (boost): the next Venom attack's venom lasts twice as long and
+	-- its sting sticks in the target for `stingSeconds` (build 22).
 	bee = table.freeze({
 		name = "Bee",
 		showAt = "Head",
@@ -85,7 +93,7 @@ PowerUps.creatures = table.freeze({
 		kind = "boost",
 		territory = "Hills",
 		size = "Medium",
-		effect = table.freeze({ lockoutMultiplier = 2, sticky = true }),
+		effect = table.freeze({ lockoutMultiplier = 2, sticky = true, stingSeconds = 1.5 }),
 	}),
 
 	-- Slash

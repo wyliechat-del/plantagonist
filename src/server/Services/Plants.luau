@@ -190,9 +190,14 @@ local function applyScale(plant: Plant)
 		plant.model:ScaleTo(scale)
 	end
 	-- Too big to pass under the moon bridge: its barriers stop it.
+	-- Too big for a hollow log: its end walls stop it.
 	local big = plant.level > Map.MoonBridge.passUnderMaxLevel
-	if (plant.model:GetAttribute("BigPlant") == true) ~= big then
-		MapBuilder.setPlantSize(plant.model, big)
+	local mid = plant.level > Map.Forest.logMaxLevel
+	if
+		(plant.model:GetAttribute("BigPlant") == true) ~= big
+		or (plant.model:GetAttribute("MidPlant") == true) ~= mid
+	then
+		MapBuilder.setPlantSize(plant.model, big, mid)
 	end
 end
 
@@ -456,7 +461,7 @@ function Plants.respawn(plant: Plant, reason: string, position: Vector3?)
 	applyScale(plant)
 	PlantModel.setInvisible(plant.model, false)
 	PlantModel.setBall(plant.model, false)
-	PlantModel.setVenomSack(plant.model, false)
+	PlantModel.setSting(plant.model, false)
 	if position then
 		Plants.teleport(plant, position)
 	else

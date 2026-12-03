@@ -25,6 +25,48 @@ for _, move in RainCloudModel.moves do
 	end
 end
 
+-- The model's ring of puffs is tipped. When RainCloudModel.flatten is on,
+-- the whole cloud turns so the ring lies flat, all through the fly in, the
+-- rain and the fade. Worked out once per cloud from where its puffs rest
+-- (build 22: here on the client instead of an attribute from the server,
+-- which left the cloud tipped).
+local flattens: { [Instance]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
+
+local puffParts = 0
+for _ in RainCloudModel.colours do
+	puffParts += 1
+end
+
+local function flattenOf(root: Instance): CFrame
+	local known = flattens[root]
+	if known then
+		return known
+	end
+	local flatten = CFrame.identity
+	if RainCloudModel.flatten then
+		local points = {}
+		for _, part in root:GetDescendants() do
+			local rest = part:GetAttribute("RestOffset")
+			if typeof(rest) == "CFrame" then
+				table.insert(points, { rest.X, rest.Y, rest.Z })
+			end
+		end
+		if #points < puffParts then
+			-- Not all here yet: look again next frame.
+			return flatten
+		end
+		local up, middle = Motion.flatTilt(points)
+		local axis = Vector3.new(up[1], up[2], up[3]):Cross(Vector3.yAxis)
+		if axis.Magnitude > 1e-6 then
+			local centre = Vector3.new(middle[1], middle[2], middle[3])
+			local turn = CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(up[2], -1, 1)))
+			flatten = CFrame.new(centre) * turn * CFrame.new(-centre)
+		end
+	end
+	flattens[root] = flatten
+	return flatten
+end
+
 local function step(now: number)
 	for _, root in CollectionService:GetTagged(RainCloudModel.tag) do
 		if not root:IsA("BasePart") then
@@ -43,12 +85,8 @@ local function step(now: number)
 		local growth = Environment.Rain.cloudGrowth
 		local grow = if event == "rainWarning" then 1 + (growth - 1) * share else growth
 		local origin = root.CFrame
-		-- Turns the tipped ring of puffs flat (set by the server).
-		local model = root:FindFirstChildWhichIsA("Model")
-		local flatten = if model then model:GetAttribute("Flatten") else nil
-		if typeof(flatten) ~= "CFrame" then
-			flatten = CFrame.identity
-		end
+		local flatten = flattenOf(root)
+		local unflat = flatten.Rotation:Inverse()
 		local function place(own: CFrame): CFrame
 			local flat = flatten * own
 			return origin * (CFrame.new(flat.Position * grow) * flat.Rotation)
@@ -74,10 +112,13 @@ local function step(now: number)
 			local hinge = Vector3.new(move.hinge[1], move.hinge[2], move.hinge[3])
 			local scaleVector = Vector3.new(scale[1], scale[2], scale[3])
 			-- Turned about up and scaled about the hinge, which moves by
-			-- `offset`.
-			local spin = CFrame.Angles(0, math.rad(turn), 0)
+			-- `offset`. The flight in and the turn stay level with the
+			-- world once the cloud is turned flat.
+			local spin = unflat * CFrame.Angles(0, math.rad(turn), 0) * flatten.Rotation
 			local fromHinge = (rest.Position - hinge) * scaleVector
-			local position = hinge + Vector3.new(offset[1], offset[2], offset[3]) + spin * fromHinge
+			local position = hinge
+				+ unflat * Vector3.new(offset[1], offset[2], offset[3])
+				+ spin * fromHinge
 			part.CFrame = place(CFrame.new(position) * spin * rest.Rotation)
 			-- A part can't be 0 across.
 			part.Size = (size * scaleVector * grow):Max(Vector3.one * 0.05)

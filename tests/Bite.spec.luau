@@ -107,4 +107,14 @@ return function(t)
 		-- A full range shot takes 4 seconds (build 18).
 		t.expectEqual(Bite.flightSeconds(Combat, 150), 4)
 	end)
+
+	t.test("power up hits take a fixed number of rings at any level", function()
+		local result = Bite.resolve(Combat, 6, 50, 30, 2, 4)
+		t.expectEqual(result.taken, 4)
+		result = Bite.resolve(Combat, 1, 50, 30, nil, 1)
+		t.expectEqual(result.taken, 1)
+		-- Still stops at the level drop.
+		result = Bite.resolve(Combat, 1, 31, 30, nil, 2)
+		t.expectEqual(result.taken, 1)
+	end)
 end

@@ -106,7 +106,7 @@ local function step()
 		end
 		if plant.stickyUntil > 0 and now >= plant.stickyUntil then
 			plant.stickyUntil = 0
-			PlantModel.setVenomSack(model, false)
+			PlantModel.setSting(model, false)
 		end
 		-- Small plants in hiding grass vanish for other players (clients
 		-- hide models with this attribute; the name tag stays).

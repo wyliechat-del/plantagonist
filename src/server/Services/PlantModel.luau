@@ -14,6 +14,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Plants = require(ReplicatedStorage.Shared.Config.Plants)
+local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local PowerUps = require(ReplicatedStorage.Shared.Config.PowerUps)
 
 local Util = require(script.Parent.Util)
@@ -255,11 +256,16 @@ function PlantModel.setBall(character: Model, on: boolean)
 	weldTo(ball, root)
 end
 
--- Bee: a venom sack stuck to the plant while the venom lasts.
-function PlantModel.setVenomSack(character: Model, on: boolean)
-	local existing = character:FindFirstChild("VenomSack", true)
-	if existing then
-		existing:Destroy()
+-- Bee: a sting stuck in the plant's head, sticking out towards `from`
+-- (where the attacker was), with a venom ball on the end
+-- (Config/PowerUpLooks.sting).
+function PlantModel.setSting(character: Model, on: boolean, from: Vector3?)
+	for _, name in { "Sting", "StingBall" } do
+		local existing = character:FindFirstChild(name, true)
+		while existing do
+			existing:Destroy()
+			existing = character:FindFirstChild(name, true)
+		end
 	end
 	if not on then
 		return
@@ -269,22 +275,44 @@ function PlantModel.setVenomSack(character: Model, on: boolean)
 	if head == nil then
 		return
 	end
-	local scale = character:GetScale()
-	local sack = Util.part({
-		Name = "VenomSack",
+	local look = PowerUpLooks.sting
+	local centre = head.Position
+	local out = if from then Vector3.new(from.X - centre.X, 0, from.Z - centre.Z) else Vector3.zero
+	out = if out.Magnitude > 0.01 then out.Unit else head.CFrame.LookVector
+	-- Slightly upward, like it went in from a flying bee.
+	out = (out + Vector3.yAxis * 0.3).Unit
+	local surface = math.min(head.Size.X, head.Size.Z) / 2
+	local base = centre + out * (surface - look.sunk)
+	local tip = base + out * look.length
+	local sting = Util.part({
+		Name = "Sting",
+		Size = Vector3.new(look.thickness, look.thickness, look.length),
+		CFrame = CFrame.lookAt((base + tip) / 2, tip),
+		Color = Util.colour(look.colour),
+		Material = Enum.Material.SmoothPlastic,
+		Anchored = false,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Massless = true,
+		Parent = visual,
+	})
+	weldTo(sting, head)
+	local ball = Util.part({
+		Name = "StingBall",
 		Shape = Enum.PartType.Ball,
-		Size = Vector3.one * 1.2 * scale,
-		Color = Util.colour(PowerUps.families.Venom.colour),
+		Size = Vector3.one * look.ballSize,
+		Position = tip,
+		Color = Util.colour(look.ballColour),
 		Material = Enum.Material.Neon,
 		Anchored = false,
 		CanCollide = false,
 		CanQuery = false,
 		CanTouch = false,
 		Massless = true,
-		CFrame = head.CFrame * CFrame.new(1.3 * scale, 0.4 * scale, 0),
 		Parent = visual,
 	})
-	weldTo(sack, head)
+	weldTo(ball, head)
 end
 
 -- Name and level label above the plant.

@@ -61,6 +61,19 @@ local function ensureCollisionGroups()
 	PhysicsService:CollisionGroupSetCollidable(barrier, fence.wallGroup, false)
 	PhysicsService:CollisionGroupSetCollidable(barrier, fence.plantGroup, false)
 	PhysicsService:CollisionGroupSetCollidable(barrier, fence.bigPlantGroup, true)
+	-- Plants too big for a hollow log (but not big): stopped by pen walls
+	-- and log end walls, not by the bridge barriers.
+	local logWall = Map.Forest.logWallGroup
+	PhysicsService:RegisterCollisionGroup(fence.midPlantGroup)
+	PhysicsService:RegisterCollisionGroup(logWall)
+	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, fence.midPlantGroup, true)
+	PhysicsService:CollisionGroupSetCollidable(barrier, fence.midPlantGroup, false)
+	PhysicsService:CollisionGroupSetCollidable(logWall, "Default", false)
+	PhysicsService:CollisionGroupSetCollidable(logWall, fence.wallGroup, false)
+	PhysicsService:CollisionGroupSetCollidable(logWall, barrier, false)
+	PhysicsService:CollisionGroupSetCollidable(logWall, fence.plantGroup, false)
+	PhysicsService:CollisionGroupSetCollidable(logWall, fence.midPlantGroup, true)
+	PhysicsService:CollisionGroupSetCollidable(logWall, fence.bigPlantGroup, true)
 end
 
 local BARK = Color3.fromRGB(110, 75, 45)
@@ -3596,6 +3609,24 @@ local function hollowLog(parent: Instance, log: any, layout: any)
 			inside,
 			"CutEnd"
 		)
+		-- Invisible wall across the opening: only plants too big for the
+		-- log bump it.
+		ensureCollisionGroups()
+		Util.part({
+			Name = "LogEndWall",
+			Size = across * forest.logInnerWidth
+				+ Vector3.yAxis * forest.logClearance
+				+ axis * forest.logLining,
+			Position = origin
+				+ Vector3.yAxis * (forest.logClearance / 2)
+				+ axis * side * (log.length / 2 + forest.logLining / 2),
+			Transparency = 1,
+			CanCollide = true,
+			CanQuery = false,
+			CanTouch = false,
+			CollisionGroup = forest.logWallGroup,
+			Parent = model,
+		})
 	end
 	-- Branches leaning towards the top end, thickest at the bottom end.
 	for _, branch in forest.logBranches do
@@ -3798,7 +3829,10 @@ end
 -- barriers.
 local function plantGroupOf(model: Model): string
 	local fence = Map.Grassland.penFence
-	return if model:GetAttribute("BigPlant") then fence.bigPlantGroup else fence.plantGroup
+	if model:GetAttribute("BigPlant") then
+		return fence.bigPlantGroup
+	end
+	return if model:GetAttribute("MidPlant") then fence.midPlantGroup else fence.plantGroup
 end
 
 -- Puts a plant's parts (and any added later) in the plants' collision
@@ -3817,9 +3851,11 @@ function MapBuilder.joinPlantGroup(model: Model)
 end
 
 -- Marks a plant big (above Map.MoonBridge.passUnderMaxLevel) or not, and
--- moves its parts to the matching collision group.
-function MapBuilder.setPlantSize(model: Model, big: boolean)
+-- mid (above Map.Forest.logMaxLevel) or not, and moves its parts to the
+-- matching collision group.
+function MapBuilder.setPlantSize(model: Model, big: boolean, mid: boolean)
 	model:SetAttribute("BigPlant", big)
+	model:SetAttribute("MidPlant", mid)
 	local group = plantGroupOf(model)
 	for _, item in model:GetDescendants() do
 		if item:IsA("BasePart") then
