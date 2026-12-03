@@ -29,12 +29,13 @@ import numpy as np
 
 import creature_kit as kit
 
-LENGTH = 3.0                 # studs, roughly, jaw to the back of the abdomen
+LENGTH = 4.4                 # studs, roughly, face point to the back of the abdomen
 LOOP_SECONDS = 0.8           # one walk loop (4 steps)
 SWING = 14                   # degrees each leg swings either side of its rest angle
 LIFT = 0.22                  # studs a leg lifts as it swings forward
 BOB = 0.05                   # studs the body bobs on each step
 KEYLINE_W = 0.035
+BODY_SCALE = 1.3             # body, head and eyes (not the legs); Wylie wanted the body about 1 stud longer
 
 MAGENTA = (188, 57, 127, 255)   # bc397f, picked from the sketch
 WHITE = (255, 255, 255, 255)
@@ -99,7 +100,7 @@ def eye(c, r, pupil):
 def leg(side, hip_z, angle, reach):
     a = math.radians(angle)
     d = np.array([side * math.cos(a), 0, -math.sin(a)])
-    hip = np.array([side * HIP[0], HIP[1], hip_z])
+    hip = np.array([side * HIP[0], HIP[1], hip_z]) * BODY_SCALE   # hips move with the bigger body
     knee = hip + d * reach * KNEE_OUT + (0, KNEE_UP, 0)
     foot = hip + d * reach
     foot[1] = LEG_R
@@ -123,7 +124,11 @@ def build():
         w, p = eye(c, r, 0.5)
         whites.append(w)
         blacks.append(p)
-    outline = [kit.outline_shell(s, KEYLINE_W) for s in shapes + whites] + blacks + [point_line()]
+    line = point_line()
+    # Wylie: body bigger next to the legs, about 1 stud longer.
+    for m in shapes + whites + blacks + [line]:
+        m.apply_scale(BODY_SCALE)
+    outline = [kit.outline_shell(s, KEYLINE_W) for s in shapes + whites] + blacks + [line]
     parts = {
         "Body": kit.trimesh.util.concatenate(shapes),
         "Eyes": kit.trimesh.util.concatenate(whites),
