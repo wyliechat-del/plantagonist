@@ -201,7 +201,8 @@ PowerUps.creatures = table.freeze({
 		kind = "special",
 		territory = "Forest",
 		size = "Small",
-		effect = table.freeze({ speedBurst = 6, speedBurstSecondsPerLevel = 0.5 }),
+		-- Build 24: 3 s at every level.
+		effect = table.freeze({ speedBurst = 6, speedBurstSeconds = 3 }),
 	}),
 	stickInsect = table.freeze({
 		moveName = "Hide",
@@ -211,7 +212,8 @@ PowerUps.creatures = table.freeze({
 		kind = "special",
 		territory = "Grassland",
 		size = "Small",
-		effect = table.freeze({ invisibleSecondsPerLevel = 1 }),
+		-- Build 24: 3 s at every level.
+		effect = table.freeze({ invisibleSeconds = 3 }),
 	}),
 })
 

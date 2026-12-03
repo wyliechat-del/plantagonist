@@ -4,6 +4,7 @@
 	every request (cooldown, reach, protection) before anything happens.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -504,12 +505,6 @@ end
 -- Ranged power ups fly at the projectile speed and can be dodged: a ball,
 -- the Wasp's purple squirt, or (Snake, Chameleon) an invisible tip that
 -- tongues or tendrils stretch to from the plant's mouth.
-type Strands = {
-	owner: Plant,
-	look: any,
-	parts: { BasePart },
-	fork: { BasePart },
-}
 type Shot = {
 	part: BasePart,
 	owner: Plant,
@@ -520,17 +515,9 @@ type Shot = {
 	range: number,
 	-- Shots fired while flying home in on this plant.
 	homing: Plant?,
-	strands: Strands?,
 }
 local projectiles: { Shot } = {}
 local projectileFolder: Folder
--- Strands pulling back after their shot ended.
-local retracting: { { strands: Strands, tip: Vector3, started: number } } = {}
-
-local function mouthOf(plant: Plant): Vector3
-	return plant.root.Position + Vector3.new(0, 2 * Plants.scale(plant), 0)
-end
-
 local function isSquirt(id: string): boolean
 	return table.find(PowerUpLooks.squirt.ids, id) ~= nil
 end
@@ -590,76 +577,6 @@ local function splat(position: Vector3, normal: Vector3)
 	Debris:AddItem(part, look.splatSeconds)
 end
 
-local function newStrands(owner: Plant, look: any): Strands
-	local colour = Util.colour(look.colour)
-	local strands: Strands = { owner = owner, look = look, parts = {}, fork = {} }
-	for _ = 1, look.count do
-		table.insert(
-			strands.parts,
-			lookPart({ Name = "Strand", Color = colour, Material = Enum.Material.SmoothPlastic })
-		)
-	end
-	if look.forkLength > 0 then
-		for _ = 1, 2 do
-			table.insert(
-				strands.fork,
-				lookPart({
-					Name = "StrandFork",
-					Color = colour,
-					Material = Enum.Material.SmoothPlastic,
-				})
-			)
-		end
-	end
-	return strands
-end
-
--- Stretches the strands from the owner's mouth to `tip`.
-local function drawStrands(strands: Strands, tip: Vector3)
-	local look = strands.look
-	local scale = Plants.scale(strands.owner)
-	local mouth = mouthOf(strands.owner)
-	local along = tip - mouth
-	local hidden = along.Magnitude < 0.05
-	local forward = if hidden then Vector3.zAxis else along.Unit
-	local right = forward:Cross(Vector3.yAxis)
-	right = if right.Magnitude > 0.01 then right.Unit else Vector3.xAxis
-	local count = #strands.parts
-	for i, part in strands.parts do
-		local side = (i - (count + 1) / 2) * look.spread * scale
-		local from = mouth + right * side
-		local to = tip + right * side * 0.3
-		local length = (to - from).Magnitude
-		if hidden or length < 0.05 then
-			part.Transparency = 1
-			continue
-		end
-		part.Transparency = 0
-		part.Size = Vector3.new(look.thickness, look.thickness, length)
-		part.CFrame = CFrame.lookAt((from + to) / 2, to)
-	end
-	for i, part in strands.fork do
-		if hidden then
-			part.Transparency = 1
-			continue
-		end
-		part.Transparency = 0
-		part.Size = Vector3.new(look.thickness * 0.7, look.thickness * 0.7, look.forkLength)
-		part.CFrame = CFrame.lookAt(tip, tip + forward)
-			* CFrame.Angles(0, math.rad(if i == 1 then 25 else -25), 0)
-			* CFrame.new(0, 0, -look.forkLength / 2)
-	end
-end
-
-local function removeStrands(strands: Strands)
-	for _, part in strands.parts do
-		part:Destroy()
-	end
-	for _, part in strands.fork do
-		part:Destroy()
-	end
-end
-
 -- Fires at `target`, or flat toward `point` (where the player clicked), or
 -- straight ahead.
 local function fireProjectile(
@@ -715,8 +632,17 @@ local function fireProjectile(
 			Transparency = if strandLook then 1 else 0,
 			Parent = projectileFolder,
 		})
+	if strandLook then
+		-- Each player's screen draws the tongue or tendrils from the
+		-- plant's mouth to this part (client Strands controller).
+		part:SetAttribute("StrandKind", id)
+		local owner = Instance.new("ObjectValue")
+		owner.Name = "Owner"
+		owner.Value = attacker.model
+		owner.Parent = part
+		CollectionService:AddTag(part, PowerUpLooks.strandTag)
+	end
 	table.insert(projectiles, {
-		strands = if strandLook then newStrands(attacker, strandLook) else nil,
 		part = part,
 		owner = attacker,
 		boost = boost,
@@ -749,9 +675,6 @@ local function stepProjectiles(dt: number)
 		local intoRock = rock ~= nil
 		shot.travelled += step.Magnitude
 		shot.part.CFrame = CFrame.lookAt(position, position + step)
-		if shot.strands then
-			drawStrands(shot.strands, position)
-		end
 		local hit: Plant? = nil
 		for _, plant in plants do
 			if
@@ -783,27 +706,8 @@ local function stepProjectiles(dt: number)
 					end
 				end
 			end
-			if shot.strands then
-				table.insert(
-					retracting,
-					{ strands = shot.strands, tip = position, started = os.clock() }
-				)
-			end
 			shot.part:Destroy()
 			table.remove(projectiles, index)
-		end
-	end
-	-- Tongues and tendrils pull back into the mouth.
-	for index = #retracting, 1, -1 do
-		local item = retracting[index]
-		local share = (os.clock() - item.started) / PowerUpLooks.retractSeconds
-		local owner = item.strands.owner
-		if share >= 1 or not owner.alive or owner.root.Parent == nil then
-			removeStrands(item.strands)
-			table.remove(retracting, index)
-		else
-			local mouth = mouthOf(owner)
-			drawStrands(item.strands, mouth + (item.tip - mouth) * (1 - share))
 		end
 	end
 end

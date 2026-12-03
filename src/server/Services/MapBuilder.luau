@@ -22,6 +22,7 @@ local Build = require(ReplicatedStorage.Shared.Config.Build)
 local Environment = require(ReplicatedStorage.Shared.Config.Environment)
 local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
+local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 
@@ -40,40 +41,44 @@ local biteParams = RaycastParams.new()
 
 local GROUND = Map.groundY
 
--- Collision groups for the pen and shed walls (they stop plants and
--- nothing else) and the moon bridge barriers (they stop big plants only).
+-- Collision groups (build 24): one per plant level, and one per kind of
+-- invisible wall, which stops only the plant levels it should: pen and
+-- shed walls stop every plant, the safe field wall plants above
+-- Map.Field.maxLevel, the hollow log end walls plants above
+-- Map.Forest.logMaxLevel, and the moon bridge barriers plants above
+-- Map.MoonBridge.passUnderMaxLevel. Nothing else (Default) bumps them.
+local function plantGroup(level: number): string
+	return Map.Grassland.penFence.plantGroupPrefix .. tostring(level)
+end
+
 local groupsReady = false
 local function ensureCollisionGroups()
 	if groupsReady then
 		return
 	end
 	groupsReady = true
-	local fence = Map.Grassland.penFence
-	local barrier = Map.MoonBridge.barrierGroup
-	PhysicsService:RegisterCollisionGroup(fence.wallGroup)
-	PhysicsService:RegisterCollisionGroup(fence.plantGroup)
-	PhysicsService:RegisterCollisionGroup(fence.bigPlantGroup)
-	PhysicsService:RegisterCollisionGroup(barrier)
-	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, "Default", false)
-	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, fence.plantGroup, true)
-	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, fence.bigPlantGroup, true)
-	PhysicsService:CollisionGroupSetCollidable(barrier, "Default", false)
-	PhysicsService:CollisionGroupSetCollidable(barrier, fence.wallGroup, false)
-	PhysicsService:CollisionGroupSetCollidable(barrier, fence.plantGroup, false)
-	PhysicsService:CollisionGroupSetCollidable(barrier, fence.bigPlantGroup, true)
-	-- Plants too big for a hollow log (but not big): stopped by pen walls
-	-- and log end walls, not by the bridge barriers.
-	local logWall = Map.Forest.logWallGroup
-	PhysicsService:RegisterCollisionGroup(fence.midPlantGroup)
-	PhysicsService:RegisterCollisionGroup(logWall)
-	PhysicsService:CollisionGroupSetCollidable(fence.wallGroup, fence.midPlantGroup, true)
-	PhysicsService:CollisionGroupSetCollidable(barrier, fence.midPlantGroup, false)
-	PhysicsService:CollisionGroupSetCollidable(logWall, "Default", false)
-	PhysicsService:CollisionGroupSetCollidable(logWall, fence.wallGroup, false)
-	PhysicsService:CollisionGroupSetCollidable(logWall, barrier, false)
-	PhysicsService:CollisionGroupSetCollidable(logWall, fence.plantGroup, false)
-	PhysicsService:CollisionGroupSetCollidable(logWall, fence.midPlantGroup, true)
-	PhysicsService:CollisionGroupSetCollidable(logWall, fence.bigPlantGroup, true)
+	local walls = {
+		{ Map.Grassland.penFence.wallGroup, 0 },
+		{ Map.Field.wallGroup, Map.Field.maxLevel },
+		{ Map.Forest.logWallGroup, Map.Forest.logMaxLevel },
+		{ Map.MoonBridge.barrierGroup, Map.MoonBridge.passUnderMaxLevel },
+	}
+	for _, wall in walls do
+		PhysicsService:RegisterCollisionGroup(wall[1])
+		PhysicsService:CollisionGroupSetCollidable(wall[1], "Default", false)
+	end
+	for i, a in walls do
+		for j = i + 1, #walls do
+			PhysicsService:CollisionGroupSetCollidable(a[1], walls[j][1], false)
+		end
+	end
+	for level = 1, #Levels.list do
+		local group = plantGroup(level)
+		PhysicsService:RegisterCollisionGroup(group)
+		for _, wall in walls do
+			PhysicsService:CollisionGroupSetCollidable(wall[1], group, level > wall[2])
+		end
+	end
 end
 
 local BARK = Color3.fromRGB(110, 75, 45)
@@ -169,6 +174,29 @@ local function buildField()
 			tree(field, math.cos(radians) * (radius + 1), math.sin(radians) * (radius + 1), 9, 7)
 		end
 		angle += Map.Field.treeSpacingDegrees
+	end
+	-- Invisible ring wall that stops plants too big for the field, gaps
+	-- and all (build 24).
+	ensureCollisionGroups()
+	local config = Map.Field
+	local pieces = config.wallPieces
+	local edge = radius + config.wallThickness / 2
+	local length = 2 * edge * math.tan(math.pi / pieces) + 0.2
+	for i = 0, pieces - 1 do
+		local a = (i + 0.5) / pieces * math.pi * 2
+		local centre =
+			Vector3.new(math.cos(a) * edge, GROUND + config.wallHeight / 2, math.sin(a) * edge)
+		Util.part({
+			Name = "FieldWall",
+			Size = Vector3.new(length, config.wallHeight, config.wallThickness),
+			CFrame = CFrame.lookAt(centre, Vector3.new(0, centre.Y, 0)),
+			Transparency = 1,
+			CanCollide = true,
+			CanQuery = false,
+			CanTouch = false,
+			CollisionGroup = config.wallGroup,
+			Parent = field,
+		})
 	end
 end
 
@@ -3824,19 +3852,15 @@ local function buildForest()
 	end
 end
 
--- The collision group for a plant's parts: big plants (the `BigPlant`
--- attribute, set by `setPlantSize`) are also stopped by the moon bridge
--- barriers.
+-- The collision group for a plant's parts: its level's (the
+-- `CollisionLevel` attribute, set by `setPlantLevel`).
 local function plantGroupOf(model: Model): string
-	local fence = Map.Grassland.penFence
-	if model:GetAttribute("BigPlant") then
-		return fence.bigPlantGroup
-	end
-	return if model:GetAttribute("MidPlant") then fence.midPlantGroup else fence.plantGroup
+	local level = model:GetAttribute("CollisionLevel")
+	return plantGroup(if type(level) == "number" then level else 1)
 end
 
--- Puts a plant's parts (and any added later) in the plants' collision
--- group, so the pen walls stop them.
+-- Puts a plant's parts (and any added later) in its level's collision
+-- group, so the invisible walls stop the right plants.
 function MapBuilder.joinPlantGroup(model: Model)
 	ensureCollisionGroups()
 	local function join(item: Instance)
@@ -3850,12 +3874,10 @@ function MapBuilder.joinPlantGroup(model: Model)
 	model.DescendantAdded:Connect(join)
 end
 
--- Marks a plant big (above Map.MoonBridge.passUnderMaxLevel) or not, and
--- mid (above Map.Forest.logMaxLevel) or not, and moves its parts to the
--- matching collision group.
-function MapBuilder.setPlantSize(model: Model, big: boolean, mid: boolean)
-	model:SetAttribute("BigPlant", big)
-	model:SetAttribute("MidPlant", mid)
+-- Moves a plant's parts to the collision group of its `level`.
+function MapBuilder.setPlantLevel(model: Model, level: number)
+	ensureCollisionGroups()
+	model:SetAttribute("CollisionLevel", level)
 	local group = plantGroupOf(model)
 	for _, item in model:GetDescendants() do
 		if item:IsA("BasePart") then

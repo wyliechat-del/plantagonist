@@ -220,13 +220,11 @@ local function oneCloud()
 		Rule.shadowTransparency
 	)
 	local small = Vector3.new(0.3, Rule.cloudRadius * 2, Rule.cloudRadius * 2)
-	TweenService
-		:Create(
-			shadow,
-			TweenInfo.new(Rule.shadowSeconds, Enum.EasingStyle.Linear),
-			{ Size = small }
-		)
-		:Play()
+	TweenService:Create(
+		shadow,
+		TweenInfo.new(Rule.shadowSeconds, Enum.EasingStyle.Linear),
+		{ Size = small, Transparency = Rule.shadowEndTransparency }
+	):Play()
 
 	-- The cloud is there from the start, high up, so it can be seen from afar.
 	-- With Wylie's model, an unseen part marks the cloud's middle (the rain

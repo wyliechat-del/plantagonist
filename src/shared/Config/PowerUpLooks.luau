@@ -51,6 +51,10 @@ PowerUpLooks.strands = table.freeze({
 	}),
 })
 PowerUpLooks.retractSeconds = 0.25
+-- Snake and chameleon shots carry this tag; each player's screen draws
+-- their strands (build 24: drawn by the server they trailed behind a
+-- moving plant).
+PowerUpLooks.strandTag = "StrandShot"
 
 -- Skunk: when its defence blocks an attack, a see-through orange cloud in
 -- the rain cloud's shape (ServerStorage model Config/RainCloudModel.model)

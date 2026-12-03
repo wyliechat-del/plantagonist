@@ -224,8 +224,15 @@ Map.Conservatory = table.freeze({
 -- The safe field around the conservatory, ringed by trees with gaps.
 Map.Field = table.freeze({
 	radius = 75,
-	-- Plants above this level can't be inside the field (they are pushed out).
+	-- Plants above this level can't be inside the field: an invisible ring
+	-- wall (collision group `wallGroup`, `wallHeight` tall, in
+	-- `wallPieces` pieces round the edge) stops them (build 24). One that
+	-- grows past it inside is pushed out.
 	maxLevel = 2,
+	wallGroup = "FieldWall",
+	wallHeight = 40,
+	wallPieces = 72,
+	wallThickness = 2,
 	-- Exits through the tree ring, as angles in degrees inside each quarter.
 	exitAnglesInQuarter = table.freeze({ 22.5, 45, 67.5 }),
 	exitWidthDegrees = 10,
@@ -311,7 +318,7 @@ Map.MoonBridge = table.freeze({
 	-- `barrierGap` studs out from each side of the bridge, bank to bank,
 	-- from `barrierDepth` below the ground to just under the arch. It is
 	-- in collision group `barrierGroup`, which only touches plants above
-	-- `passUnderMaxLevel` (Map.Grassland.penFence.bigPlantGroup).
+	-- `passUnderMaxLevel`.
 	barrierGap = 2,
 	barrierDepth = 2,
 	barrierGroup = "BridgeWall",
@@ -1364,16 +1371,12 @@ Map.Grassland = table.freeze({
 		gateScale = 0.75,
 		plainPostStep = 8,
 		-- The invisible walls are in collision group `wallGroup`, which only
-		-- touches plants (group `plantGroup`), so clicks, attack checks and
-		-- ground rays (all in the Default group) pass through them.
+		-- touches plants, so clicks, attack checks and ground rays (all in
+		-- the Default group) pass through them. Each plant level has its own
+		-- collision group, `plantGroupPrefix` and the level ("PlantLevel3");
+		-- each wall group says which levels it stops (build 24).
 		wallGroup = "PenWall",
-		plantGroup = "Plants",
-		-- Plants above Map.MoonBridge.passUnderMaxLevel move to this group
-		-- (pen walls stop them too).
-		bigPlantGroup = "BigPlants",
-		-- Plants above Map.Forest.logMaxLevel (and not big) move to this
-		-- group: the hollow log end walls stop them (build 22).
-		midPlantGroup = "MidPlants",
+		plantGroupPrefix = "PlantLevel",
 	}),
 	-- Hay bale stacks (build 16G), from the yellow rectangles on Wylie's
 	-- map: each of `rows` is a rectangle (middle x, z; length, width;

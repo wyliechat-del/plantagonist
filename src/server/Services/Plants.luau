@@ -190,14 +190,10 @@ local function applyScale(plant: Plant)
 		plant.model:ScaleTo(scale)
 	end
 	-- Too big to pass under the moon bridge: its barriers stop it.
-	-- Too big for a hollow log: its end walls stop it.
-	local big = plant.level > Map.MoonBridge.passUnderMaxLevel
-	local mid = plant.level > Map.Forest.logMaxLevel
-	if
-		(plant.model:GetAttribute("BigPlant") == true) ~= big
-		or (plant.model:GetAttribute("MidPlant") == true) ~= mid
-	then
-		MapBuilder.setPlantSize(plant.model, big, mid)
+	-- Each level has its own collision group, so the invisible walls
+	-- (safe field, hollow log ends, moon bridge) stop the right plants.
+	if plant.model:GetAttribute("CollisionLevel") ~= plant.level then
+		MapBuilder.setPlantLevel(plant.model, plant.level)
 	end
 end
 

@@ -31,7 +31,10 @@ Environment.Rain = table.freeze({
 	-- it by the time its puffs have joined, staying that size after.
 	cloudGrowth = 3,
 	cloudHeight = 45,
-	shadowTransparency = 0.15,
+	-- The shadow fades from `shadowTransparency` to `shadowEndTransparency`
+	-- as it shrinks, reaching it when the puffs join (build 24).
+	shadowTransparency = 0.1,
+	shadowEndTransparency = 0.75,
 	-- Glowing rings sweep in across the territory to the spot where rain
 	-- will fall: `ringCount` rings, each made of `ringSegments` pieces,
 	-- shrinking from `ringStartRadius` over `ringSeconds`, one after another.

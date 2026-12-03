@@ -119,8 +119,10 @@ function PowerUps.selfEffect(powerUps: any, id: string, level: number): SelfEffe
 		flySeconds = (effect.flySeconds or 0) + (effect.flySecondsPerLevel or 0) * level,
 		ballSeconds = effect.ballSeconds or 0,
 		speedBurst = effect.speedBurst,
-		speedBurstSeconds = (effect.speedBurstSecondsPerLevel or 0) * level,
-		invisibleSeconds = (effect.invisibleSecondsPerLevel or 0) * level,
+		speedBurstSeconds = (effect.speedBurstSeconds or 0)
+			+ (effect.speedBurstSecondsPerLevel or 0) * level,
+		invisibleSeconds = (effect.invisibleSeconds or 0)
+			+ (effect.invisibleSecondsPerLevel or 0) * level,
 	}
 end
 
