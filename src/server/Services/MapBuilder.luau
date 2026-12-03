@@ -3474,7 +3474,7 @@ local function buildBigTrees(parent: Instance, layout: any)
 		end
 		-- The rock pile beside the low deck, running out from it.
 		local rocks = bigTree.rocks
-		local start = Vector3.new(rocks.x, GROUND, rocks.z)
+		local start = Vector3.new(rocks.x, GROUND + forest.rockLift, rocks.z)
 		local pileFrame = CFrame.lookAt(start, start + Vector3.new(rocks.out[1], 0, rocks.out[2]))
 		for _, piece in forest.rockPile do
 			Util.part({

@@ -122,4 +122,16 @@ function Motion.jolt(t: number, degrees: number, openSeconds: number, closeSecon
 	return degrees * (1 - share) ^ 2 * math.abs(math.cos(share * math.pi * 1.5))
 end
 
+-- How far a landing spread has gone at time `t` (0 to 1): nothing while a
+-- bounce is in the air, then out and back during the landing squish (the
+-- last `squashShare` of each `seconds`), like the previews' `spread` mover.
+function Motion.spread(t: number, seconds: number, squashShare: number): number
+	local cycle = (t / seconds) % 1
+	local air = 1 - squashShare
+	if cycle < air then
+		return 0
+	end
+	return math.sin(math.pi * (cycle - air) / squashShare)
+end
+
 return Motion

@@ -1075,6 +1075,9 @@ Map.Forest = table.freeze({
 	-- to `rockJitter` studs, so the pile looks less tidy.
 	rockTurnDegrees = 15,
 	rockJitter = 0.75,
+	-- Build 23: every rock by the decks (pile, shard and loose rocks) sits
+	-- this much higher, so none is level with the grass.
+	rockLift = 1,
 	-- Loose rocks round the sides of the pile (looks only): how many, their
 	-- sizes, how far out along the pile and how far to the side.
 	looseRocksMin = 3,

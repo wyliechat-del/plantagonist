@@ -175,13 +175,6 @@ local function fruitPart(powerUp: string, position: Vector3): BasePart?
 	return fruit
 end
 
-function Pickups.dropFruit(origin: Vector3, powerUp: string)
-	local fruit = fruitPart(powerUp, landingSpot(origin))
-	if fruit then
-		add("fruit", fruit, PickupsConfig.fruitLifetime, powerUp)
-	end
-end
-
 -- A forest tree's fruit with a face (FruitModel), or a plain fruit if
 -- ServerStorage doesn't have the model. Its base sits at `base`, facing
 -- the way `base` looks. Returns the part plants touch (the model hangs off
@@ -205,6 +198,24 @@ local function treeFruitPart(powerUp: string, base: CFrame): (BasePart?, number)
 	model.Parent = root
 	Util.label(root, creature.name, height / 2 + 1)
 	return root, height / 2
+end
+
+-- A dropped power up: its family's bouncing fruit with a face (build 23),
+-- or a plain ball while the model isn't in ServerStorage.
+function Pickups.dropFruit(origin: Vector3, powerUp: string)
+	local spot = landingSpot(origin)
+	local angle = Util.random() * math.pi * 2
+	local base = CFrame.lookAt(spot, spot + Vector3.new(math.cos(angle), 0, math.sin(angle)))
+	local fruit = treeFruitPart(powerUp, base)
+	if fruit == nil then
+		return
+	end
+	add("fruit", fruit, PickupsConfig.fruitLifetime, powerUp)
+	if fruit:FindFirstChildOfClass("Model") then
+		fruit:SetAttribute("Landed", true)
+		fruit:SetAttribute("BounceOffset", Util.random() * FruitModels.bounce.seconds)
+		CollectionService:AddTag(fruit, FruitModels.bounceTag)
+	end
 end
 
 -- A forest tree's fruit: pops out of the leaves at height `fromY` over

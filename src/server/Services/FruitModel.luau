@@ -11,12 +11,28 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
+local PowerUps = require(ReplicatedStorage.Shared.Config.PowerUps)
 
 local Util = require(script.Parent.Util)
 
 local FruitModel = {}
 
 local warned: { [string]: boolean } = {}
+
+-- The fruit model settings for power up `powerUp`: its own fruit (the
+-- forest trees' range power ups), else its family's (build 23).
+function FruitModel.infoFor(powerUp: string): any
+	local own = FruitModels.byPowerUp[powerUp]
+	if own then
+		return own
+	end
+	local creature = PowerUps.creatures[powerUp]
+	local key = creature and FruitModels.byFamily[creature.family]
+	if key == nil then
+		return nil
+	end
+	return FruitModels.byPowerUp[key] or (FruitModels :: any)[key]
+end
 
 local function warnOnce(key: string, message: string)
 	if not warned[key] then
@@ -30,7 +46,7 @@ end
 -- ServerStorage (in a folder too). If its body part has another name, the
 -- model's box places it instead (base at the bottom of the box).
 function FruitModel.make(powerUp: string): Model?
-	local info = FruitModels.byPowerUp[powerUp]
+	local info = FruitModel.infoFor(powerUp)
 	if info == nil then
 		return nil
 	end
@@ -70,7 +86,13 @@ function FruitModel.make(powerUp: string): Model?
 		-- The model's own base point: the body's middle less its place in
 		-- the model.
 		local centre = info.bodyCentre
-		origin = copyBody.CFrame * CFrame.new(-centre[1], -centre[2], -centre[3])
+		origin = if info.worldAxes
+			-- World axes (Studio's import tilts part frames), turned back
+			-- the way the import faced it.
+			then CFrame.new(copyBody.Position)
+				* CFrame.Angles(0, math.rad(info.importTurn or 0), 0)
+				* CFrame.new(-centre[1], -centre[2], -centre[3])
+			else copyBody.CFrame * CFrame.new(-centre[1], -centre[2], -centre[3])
 	else
 		local names = {}
 		for _, part in model:GetDescendants() do
@@ -91,6 +113,12 @@ function FruitModel.make(powerUp: string): Model?
 			leafParts[name] = true
 		end
 	end
+	local spreadOf = {}
+	for index, spread in info.spread or {} do
+		for _, name in spread.parts do
+			spreadOf[name] = index
+		end
+	end
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
 			part.Anchored = true
@@ -107,6 +135,9 @@ function FruitModel.make(powerUp: string): Model?
 			part:SetAttribute("RestSize", part.Size)
 			if leafParts[part.Name] then
 				part:SetAttribute("Leaf", true)
+			end
+			if spreadOf[part.Name] then
+				part:SetAttribute("Spread", spreadOf[part.Name])
 			end
 		end
 	end

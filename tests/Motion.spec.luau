@@ -176,4 +176,14 @@ return function(t)
 			"settles between bangs"
 		)
 	end)
+
+	t.test("spread: the pineapple crown fans out only while landing", function()
+		local b = FruitModels.bounce
+		t.expectEqual(Motion.spread(0, b.seconds, b.squashShare), 0)
+		t.expectEqual(Motion.spread(b.seconds * 0.5, b.seconds, b.squashShare), 0)
+		local most = Motion.spread(b.seconds * (1 - b.squashShare / 2), b.seconds, b.squashShare)
+		t.expect(math.abs(most - 1) < 1e-9, "fully out mid landing")
+		t.expect(FruitModels.pineapple.model == "PineappleSpecial", "pineapple model name")
+		t.expectEqual(FruitModels.byFamily.SpecialMove, "pineapple")
+	end)
 end

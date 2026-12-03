@@ -67,6 +67,48 @@ local function flattenOf(root: Instance): CFrame
 	return flatten
 end
 
+-- The moves' hinges and offsets are in the model's own space (the JSON),
+-- but the import may have turned the model round (build 23: the fading
+-- puffs shrank towards hinges on the wrong side, so the cloud tipped as it
+-- went). This is the map from the model's own space to where the puffs
+-- rest: as is, or turned 180 degrees about the body's middle, whichever
+-- puts each hinge nearer its puff.
+local imports: { [Instance]: CFrame } = setmetatable({}, { __mode = "k" }) :: any
+
+local function importOf(root: Instance): CFrame
+	local known = imports[root]
+	if known then
+		return known
+	end
+	local rests: { [string]: Vector3 } = {}
+	local count = 0
+	for _, part in root:GetDescendants() do
+		local rest = part:GetAttribute("RestOffset")
+		if typeof(rest) == "CFrame" then
+			rests[part.Name] = rest.Position
+			count += 1
+		end
+	end
+	if count < puffParts then
+		return CFrame.identity
+	end
+	local c = RainCloudModel.bodyCentre
+	local body = Vector3.new(c[1], c[2], c[3])
+	local turned = CFrame.new(body) * CFrame.Angles(0, math.pi, 0) * CFrame.new(-body)
+	local asIs, round = 0, 0
+	for _, move in RainCloudModel.moves do
+		local rest = rests[move.parts[1]]
+		if rest then
+			local hinge = Vector3.new(move.hinge[1], move.hinge[2], move.hinge[3])
+			asIs += (rest - hinge).Magnitude
+			round += (rest - turned * hinge).Magnitude
+		end
+	end
+	local fix = if round < asIs then turned else CFrame.identity
+	imports[root] = fix
+	return fix
+end
+
 local function step(now: number)
 	for _, root in CollectionService:GetTagged(RainCloudModel.tag) do
 		if not root:IsA("BasePart") then
@@ -87,6 +129,7 @@ local function step(now: number)
 		local origin = root.CFrame
 		local flatten = flattenOf(root)
 		local unflat = flatten.Rotation:Inverse()
+		local fromModel = importOf(root)
 		local function place(own: CFrame): CFrame
 			local flat = flatten * own
 			return origin * (CFrame.new(flat.Position * grow) * flat.Rotation)
@@ -109,7 +152,7 @@ local function step(now: number)
 				continue
 			end
 			local offset, scale, turn, opacity = Motion.keys(move.keys, share)
-			local hinge = Vector3.new(move.hinge[1], move.hinge[2], move.hinge[3])
+			local hinge = fromModel * Vector3.new(move.hinge[1], move.hinge[2], move.hinge[3])
 			local scaleVector = Vector3.new(scale[1], scale[2], scale[3])
 			-- Turned about up and scaled about the hinge, which moves by
 			-- `offset`. The flight in and the turn stay level with the
@@ -117,7 +160,7 @@ local function step(now: number)
 			local spin = unflat * CFrame.Angles(0, math.rad(turn), 0) * flatten.Rotation
 			local fromHinge = (rest.Position - hinge) * scaleVector
 			local position = hinge
-				+ unflat * Vector3.new(offset[1], offset[2], offset[3])
+				+ unflat * (fromModel.Rotation * Vector3.new(offset[1], offset[2], offset[3]))
 				+ spin * fromHinge
 			part.CFrame = place(CFrame.new(position) * spin * rest.Rotation)
 			-- A part can't be 0 across.
