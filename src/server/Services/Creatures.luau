@@ -20,6 +20,7 @@ local FlyModel = require(ReplicatedStorage.Shared.Config.FlyModel)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
+local SpiderModel = require(ReplicatedStorage.Shared.Config.SpiderModel)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local Steering = require(ReplicatedStorage.Shared.Rules.Steering)
 
@@ -215,6 +216,98 @@ local function dressFly(root: BasePart): boolean
 	return true
 end
 
+local spiderWarned = false
+
+-- Dresses a spider's root part (the block that is caught and eaten) with a
+-- copy of the Spider model from ServerStorage, SpiderModel.height tall
+-- with its feet at the bottom of the block. Each part keeps its place from
+-- the root (`RestOffset`); each leg also keeps its hinge from the root
+-- (`SpiderHinge`). The client walks it. Returns the model's top above the
+-- root's middle, or nil (with one warning) without the model.
+local function dressSpider(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(SpiderModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not spiderWarned then
+			spiderWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {SpiderModel.model}; spiders stay plain blocks.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "SpiderModel"
+	local scale = SpiderModel.height / SpiderModel.modelHeight
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(SpiderModel.body, true)
+	-- World axes from the body's middle (Studio's import tilts part frames).
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local origin = CFrame.new(centre) * CFrame.Angles(0, math.rad(SpiderModel.importTurn), 0)
+	-- Which way the import left the model's right (+x) and front (-z) in
+	-- `origin`'s space, so the hinges and swings match the preview.
+	local bodyCentre = SpiderModel.bodyCentre
+	local function sideSign(info: any, axis: string, index: number): number
+		local part = model:FindFirstChild(info.name, true)
+		if not part or not part:IsA("BasePart") then
+			return 1
+		end
+		local placed = (origin:PointToObjectSpace(part.Position) :: any)[axis]
+		local expected = info.centre[index] - bodyCentre[index]
+		return if placed * expected < 0 then -1 else 1
+	end
+	if sideSign(SpiderModel.frontPart, "Z", 3) < 0 then
+		-- Its eyes would trail: turn it round so they lead.
+		origin *= CFrame.Angles(0, math.pi, 0)
+	end
+	local signX = sideSign(SpiderModel.rightPart, "X", 1)
+	local signZ = sideSign(SpiderModel.frontPart, "Z", 3)
+	local half = root.Size.Y / 2
+	local lift = CFrame.new(0, SpiderModel.feetBelowCentre * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = SpiderModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			item.Transparency = 0
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			local leg = SpiderModel.legs[item.Name]
+			if leg then
+				local hinge = leg.hinge
+				item:SetAttribute(
+					"SpiderHinge",
+					lift.Position
+						+ Vector3.new(
+								signX * (hinge[1] - bodyCentre[1]),
+								hinge[2] - bodyCentre[2],
+								signZ * (hinge[3] - bodyCentre[3])
+							)
+							* scale
+				)
+			end
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- A mirrored import turns the legs the other way.
+	root:SetAttribute("SpiderTurn", signX * signZ)
+	root:SetAttribute("SpiderScale", scale)
+	root:SetAttribute("SpiderPhase", Util.random() * SpiderModel.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, SpiderModel.tag)
+	return SpiderModel.height - half
+end
+
 local function spawnCreature(id: string, territory: string, native: boolean)
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
@@ -245,7 +338,8 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 	if id == "fly" then
 		dressFly(part)
 	else
-		Util.label(part, label, size / 2 + 1)
+		local top = if id == "spider" then dressSpider(part) else nil
+		Util.label(part, label, if top then top + SpiderModel.labelGap else size / 2 + 1)
 	end
 	local creature: Creature = {
 		id = id,

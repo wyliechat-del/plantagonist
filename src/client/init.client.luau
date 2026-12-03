@@ -15,6 +15,7 @@ for _, name in
 		"Nuts",
 		"ForestGate",
 		"Strands",
+		"Spiders",
 	}
 do
 	local controller = require(Controllers:WaitForChild(name)) :: any
