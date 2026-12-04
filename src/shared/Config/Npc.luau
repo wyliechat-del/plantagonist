@@ -20,6 +20,14 @@ Npc.fleeLevelGap = 2
 Npc.huntLevelGap = 1
 -- Chance per decision that an NPC uses a loaded power up on its target.
 Npc.powerUpChance = 0.3
+-- Before each attack on a plant (bite or power up), once the target is in
+-- reach and the NPC's bite cooldown is over, the NPC waits a random time
+-- between these (seconds), so it can be fought in melee (build 25). A
+-- target that leaves reach during the wait isn't attacked.
+Npc.attackWaitMin = 0.25
+Npc.attackWaitMax = 0.75
+-- Seconds between reach checks while an NPC hunts a plant.
+Npc.fightCheckSeconds = 0.1
 
 Npc.names = table.freeze({
 	"Sprouty",

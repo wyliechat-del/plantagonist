@@ -26,7 +26,18 @@ local Util = require(script.Parent.Util)
 
 local Npcs = {}
 
-type Brain = { plant: Plants.Plant, wanderX: number?, wanderZ: number? }
+-- An attack waiting for its moment: a bite (`slot` nil) or a power up
+-- slot, at `at` (Plants.now()).
+type Pending = { at: number, slot: number? }
+
+type Brain = {
+	plant: Plants.Plant,
+	wanderX: number?,
+	wanderZ: number?,
+	-- The plant it is hunting, and an attack on it waiting to land.
+	prey: Plants.Plant?,
+	pending: Pending?,
+}
 
 local folder: Folder
 local brains: { Brain } = {}
@@ -118,6 +129,62 @@ local function loadedAttack(plant: Plants.Plant, kinds: { [string]: boolean }): 
 	return nil
 end
 
+local function attackWait(): number
+	return Util.between(NpcConfig.attackWaitMin, NpcConfig.attackWaitMax)
+end
+
+-- Bite and melee reach from an NPC's edge to its target's edge.
+local function reachOf(me: Plants.Plant): number
+	return Bite.reachStuds(CombatConfig, me.level)
+		+ Plants.radius(me)
+		+ PlantsConfig.hitTolerance / 2
+end
+
+-- How far a power up slot's attack reaches.
+local function attackLimit(me: Plants.Plant, slot: number): number
+	local id = me.slots.attack[slot].id
+	if id and PowerUps.kindOf(PowerUpsConfig, id) == "range" then
+		return Bite.rangeStuds(CombatConfig, me.level)
+	end
+	return reachOf(me)
+end
+
+-- Runs every `fightCheckSeconds` for an NPC hunting a plant: starts the
+-- wait for a bite once the prey is in reach and the bite cooldown is over,
+-- drops a waiting attack if the prey gets out of its reach, and lands it
+-- when the wait is over.
+local function fight(brain: Brain)
+	local me, prey = brain.plant, brain.prey
+	if prey == nil then
+		return
+	end
+	if not prey.alive or prey.model.Parent == nil then
+		brain.prey = nil
+		brain.pending = nil
+		return
+	end
+	local now = Plants.now()
+	local distance = (prey.root.Position - me.root.Position).Magnitude - Plants.radius(prey)
+	local pending = brain.pending
+	if pending then
+		local slot = pending.slot
+		-- Dropped if the power up has gone or the prey got out of reach.
+		local gone = slot ~= nil and me.slots.attack[slot].id == nil
+		if gone or distance > (if slot then attackLimit(me, slot) else reachOf(me)) then
+			brain.pending = nil
+		elseif now >= pending.at then
+			brain.pending = nil
+			if slot then
+				Combat.useSlot(me, slot, prey.model)
+			else
+				Combat.bite(me, prey.model)
+			end
+		end
+	elseif distance <= reachOf(me) and Bite.canBite(CombatConfig, now, me.lastBiteAt, nil) then
+		brain.pending = { at = now + attackWait(), slot = nil }
+	end
+end
+
 local function think(brain: Brain)
 	local me = brain.plant
 	local position = me.root.Position
@@ -129,10 +196,12 @@ local function think(brain: Brain)
 		creatures
 	)
 	local humanoid = me.humanoid
-	local reach = Bite.reachStuds(CombatConfig, me.level)
-		+ Plants.radius(me)
-		+ PlantsConfig.hitTolerance / 2
+	local reach = reachOf(me)
 
+	if action.kind ~= "hunt" then
+		brain.prey = nil
+		brain.pending = nil
+	end
 	if action.kind == "flee" then
 		local threat = action.key :: Plants.Plant
 		local away = position - threat.root.Position
@@ -145,20 +214,19 @@ local function think(brain: Brain)
 		end
 	elseif action.kind == "hunt" then
 		local prey = action.key :: Plants.Plant
+		if brain.prey ~= prey then
+			brain.pending = nil
+		end
+		brain.prey = prey
 		local there = prey.root.Position
 		humanoid:MoveTo(there)
 		local distance = (there - position).Magnitude - Plants.radius(prey)
 		local attack = loadedAttack(me, { melee = true, range = true })
-		if attack and Util.random() < NpcConfig.powerUpChance then
-			local kind = PowerUps.kindOf(PowerUpsConfig, me.slots.attack[attack].id :: string)
-			local limit = if kind == "range" then Bite.rangeStuds(CombatConfig, me.level) else reach
-			if distance <= limit then
-				Combat.useSlot(me, attack, prey.model)
-				return
+		if brain.pending == nil and attack and Util.random() < NpcConfig.powerUpChance then
+			if distance <= attackLimit(me, attack) then
+				-- The attack lands after the wait (see `fight`).
+				brain.pending = { at = Plants.now() + attackWait(), slot = attack }
 			end
-		end
-		if distance <= reach then
-			Combat.bite(me, prey.model)
 		end
 	elseif action.kind == "eat" then
 		local creature = action.key :: Creatures.Creature
@@ -215,6 +283,19 @@ function Npcs.start()
 			for _, brain in brains do
 				if brain.plant.alive then
 					local ok, err = pcall(think, brain)
+					if not ok then
+						warn(`[Npcs] {err}`)
+					end
+				end
+			end
+		end
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(NpcConfig.fightCheckSeconds)
+			for _, brain in brains do
+				if brain.plant.alive and brain.prey then
+					local ok, err = pcall(fight, brain)
 					if not ok then
 						warn(`[Npcs] {err}`)
 					end

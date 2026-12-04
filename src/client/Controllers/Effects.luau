@@ -47,7 +47,8 @@ local function playSound(name: string, position: Vector3?)
 	local sound = Instance.new("Sound")
 	sound.SoundId = id
 	sound.Volume = volume
-	sound.PlaybackSpeed = Sounds.pitchMin + math.random() * (Sounds.pitchMax - Sounds.pitchMin)
+	sound.PlaybackSpeed = (Sounds.pitchMin + math.random() * (Sounds.pitchMax - Sounds.pitchMin))
+		* (Sounds.pitchBy[name] or 1)
 	sound.Parent = SoundService
 	sound.Ended:Once(function()
 		sound:Destroy()

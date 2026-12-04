@@ -213,7 +213,7 @@ local function oneCloud()
 	local shadow = disc(
 		"RainShadow",
 		Rule.shadowStartRadius,
-		ground + 0.4,
+		MapBuilder.groundOrWaterY(x, z) + Rule.shadowLift,
 		x,
 		z,
 		Color3.fromRGB(10, 10, 30),

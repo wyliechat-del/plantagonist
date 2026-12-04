@@ -4790,6 +4790,24 @@ function MapBuilder.groundY(x: number, z: number): number
 	return if result then result.Position.Y else GROUND
 end
 
+-- Like `groundY`, but stops on water too (the river's surface).
+local waterParams: RaycastParams? = nil
+function MapBuilder.groundOrWaterY(x: number, z: number): number
+	if folder == nil then
+		return GROUND
+	end
+	if waterParams == nil then
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = rayParams.FilterDescendantsInstances
+		params.IgnoreWater = false
+		waterParams = params
+	end
+	local result =
+		workspace:Raycast(Vector3.new(x, GROUND + 200, z), Vector3.new(0, -400, 0), waterParams)
+	return if result then result.Position.Y else GROUND
+end
+
 -- A random spot inside the conservatory, where plants spawn.
 -- Where a plant (re)appears: in a random conservatory corner, in front of
 -- the corner bush, facing the middle.

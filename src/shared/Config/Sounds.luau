@@ -21,6 +21,14 @@ Sounds.ids = table.freeze({
 	roar = "rbxasset://sounds/uuhhh.mp3",
 	toss = "rbxasset://sounds/uuhhh.mp3",
 	gateBang = "rbxasset://sounds/collide.wav",
+	-- Running over cow poo. Studio has no squelch, so a low water splash
+	-- (see `pitchBy`) until a real one is uploaded.
+	squelch = "rbxasset://sounds/impact_water.mp3",
+})
+
+-- Sounds played lower (under 1) or higher than usual, by name.
+Sounds.pitchBy = table.freeze({
+	squelch = 0.6,
 })
 
 Sounds.volume = 0.6

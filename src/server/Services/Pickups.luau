@@ -16,6 +16,7 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
+local CowPooModel = require(ReplicatedStorage.Shared.Config.CowPooModel)
 local Creatures = require(ReplicatedStorage.Shared.Config.Creatures)
 local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
@@ -283,6 +284,87 @@ function Pickups.dropRandomFruit(origin: Vector3)
 	Pickups.dropFruit(origin, Util.pick(ids))
 end
 
+local pooWarned = false
+
+-- Dresses a cow poo's root part (the disc a plant touches) with a copy of
+-- the CowPoo model from ServerStorage, CowPooModel.width across, its base
+-- on the ground at `spot`. Each part keeps its place from the base
+-- (`RestOffset`), size (`RestSize`) and move (`PooMove`); the client plays
+-- the run over splat. Leaves the plain disc (with one warning) without
+-- the model.
+local function dressPoo(root: BasePart, spot: Vector3)
+	local source = ServerStorage:FindFirstChild(CowPooModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not pooWarned then
+			pooWarned = true
+			warn(
+				`[Pickups] ServerStorage has no model named {CowPooModel.model}; cow poo stays a plain disc. Import models/creatures/{CowPooModel.model}.glb.`
+			)
+		end
+		return
+	end
+	local model = source:Clone()
+	model.Name = "CowPooModel"
+	local scale = CowPooModel.width / CowPooModel.modelWidth
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(CowPooModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	-- The model's base under the body's middle, on world axes (Studio's
+	-- import tilts part frames).
+	local base = CFrame.new(centre - Vector3.new(0, CowPooModel.bodyCentre[2] * scale, 0))
+	-- Which way the import left the model's x and z, so the blobs fly
+	-- out where the preview has them.
+	local function sign(info: any, axis: string): number
+		local part = model:FindFirstChild(info.name, true)
+		if not part or not part:IsA("BasePart") then
+			return 1
+		end
+		local placed = (base:PointToObjectSpace(part.Position) :: any)[axis]
+		return if placed * info.centre < 0 then -1 else 1
+	end
+	local signX, signZ = sign(CowPooModel.xPart, "X"), sign(CowPooModel.zPart, "Z")
+	local moveOf, hidden = {}, {}
+	for index, move in CowPooModel.moves do
+		for _, name in move.parts do
+			moveOf[name] = index
+			hidden[name] = move.hiddenAtRest == true
+		end
+	end
+	local ground = CFrame.new(spot)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = CowPooModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			local rest = base:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			if moveOf[item.Name] then
+				item:SetAttribute("PooMove", moveOf[item.Name])
+			end
+			item.Transparency = if hidden[item.Name] then 1 else 0
+			item.CFrame = ground * rest
+		end
+	end
+	root:SetAttribute("PooBase", ground)
+	root:SetAttribute("PooScale", scale)
+	root:SetAttribute("PooSignX", signX)
+	root:SetAttribute("PooSignZ", signZ)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, CowPooModel.tag)
+end
+
 function Pickups.dropPoo(origin: Vector3)
 	local count = 0
 	for _, pickup in pickups do
@@ -294,14 +376,16 @@ function Pickups.dropPoo(origin: Vector3)
 		return
 	end
 	local spot = Vector3.new(origin.X, MapBuilder.groundY(origin.X, origin.Z), origin.Z)
+	local width = CowPooModel.width
 	local poo = Util.part({
 		Name = "CowPoo",
 		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(0.6, 2.2, 2.2),
+		Size = Vector3.new(0.6, width, width),
 		CFrame = CFrame.new(spot + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)),
 		Color = Color3.fromRGB(90, 60, 30),
 		Material = Enum.Material.Mud,
 	})
+	dressPoo(poo, spot)
 	add("poo", poo, PickupsConfig.pooLifetime)
 end
 
@@ -321,6 +405,7 @@ local function eat(plant: Plants.Plant, pickup: Pickup)
 			`Fertilised! Your next creature gives {Rings.fertilisedMin} to {Rings.fertilisedMax} rings.`,
 			"good"
 		)
+		Effects.sound("squelch", pickup.part.Position)
 		Effects.sound("fart", plant.root.Position)
 		Data.count(player, "pooEaten")
 	end
@@ -331,7 +416,7 @@ local function step()
 	local plants = Plants.all()
 	for index = #pickups, 1, -1 do
 		local pickup = pickups[index]
-		local taken = false
+		local taken, eaten = false, false
 		if now >= pickup.expires or pickup.part.Parent == nil then
 			taken = true
 		elseif now >= pickup.readyAt then
@@ -347,13 +432,22 @@ local function step()
 					)
 				if not outOfReach and Util.flatDistance(plant.root.Position, position) <= reach then
 					eat(plant, pickup)
-					taken = true
+					taken, eaten = true, true
 					break
 				end
 			end
 		end
 		if taken then
-			pickup.part:Destroy()
+			local part = pickup.part
+			if eaten and part.Parent and part:GetAttribute("PooBase") then
+				-- Run over: the client plays the splat, then it goes.
+				part:SetAttribute("PooEvent", workspace:GetServerTimeNow())
+				task.delay(CowPooModel.eventSeconds, function()
+					part:Destroy()
+				end)
+			else
+				part:Destroy()
+			end
 			table.remove(pickups, index)
 			if pickup.onGone then
 				pickup.onGone()
