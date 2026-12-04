@@ -22,6 +22,10 @@ type State = {
 	speed: number,
 	clock: number,
 	blend: number,
+	-- Set when model parts arrive or leave, so the part list is rebuilt
+	-- (parts can reach the client a few at a time).
+	dirty: boolean,
+	connections: { RBXScriptConnection },
 }
 
 local states: { [BasePart]: State } = {}
@@ -50,15 +54,27 @@ local function step(dt: number)
 			continue
 		end
 		local state = states[root]
-		if state == nil or #state.parts == 0 then
-			state = {
-				parts = partsOf(root),
+		if state == nil then
+			local new: State = {
+				parts = {},
 				last = root.Position,
 				speed = 0,
 				clock = 0,
 				blend = 0,
+				dirty = true,
+				connections = {},
 			}
-			states[root] = state
+			local function mark()
+				new.dirty = true
+			end
+			table.insert(new.connections, root.DescendantAdded:Connect(mark))
+			table.insert(new.connections, root.DescendantRemoving:Connect(mark))
+			states[root] = new
+			state = new
+		end
+		if state.dirty then
+			state.dirty = false
+			state.parts = partsOf(root)
 		end
 		local moved = root.Position - state.last
 		state.last = root.Position
@@ -107,6 +123,12 @@ end
 
 function Spiders.start()
 	CollectionService:GetInstanceRemovedSignal(SpiderModel.tag):Connect(function(root)
+		local state = states[root :: BasePart]
+		if state then
+			for _, connection in state.connections do
+				connection:Disconnect()
+			end
+		end
 		states[root :: BasePart] = nil
 	end)
 	RunService.RenderStepped:Connect(step)

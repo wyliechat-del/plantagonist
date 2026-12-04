@@ -27,9 +27,31 @@ type State = {
 	clock: number,
 	blend: number,
 	isAngry: boolean?,
+	-- Set when model parts arrive or leave, so the part list is rebuilt.
+	dirty: boolean,
+	connections: { RBXScriptConnection },
 }
 
 local states: { [BasePart]: State } = {}
+
+-- Collects the model parts that have arrived so far. Parts can reach the
+-- client a few at a time (streaming), so this runs again whenever one
+-- arrives; a part missed here would stay behind where the bee spawned.
+local function collect(state: State, root: BasePart)
+	state.parts, state.happy, state.angry = {}, {}, {}
+	state.isAngry = nil
+	state.dirty = false
+	for _, part in root:GetDescendants() do
+		if part:IsA("BasePart") and typeof(part:GetAttribute("RestOffset")) == "CFrame" then
+			table.insert(state.parts, part)
+			if part.Name == BeeModel.happyFace then
+				table.insert(state.happy, part)
+			elseif part.Name == BeeModel.angryFace then
+				table.insert(state.angry, part)
+			end
+		end
+	end
+end
 
 local function newState(root: BasePart): State
 	local state: State = {
@@ -41,17 +63,14 @@ local function newState(root: BasePart): State
 		clock = 0,
 		blend = 0,
 		isAngry = nil,
+		dirty = true,
+		connections = {},
 	}
-	for _, part in root:GetDescendants() do
-		if part:IsA("BasePart") and typeof(part:GetAttribute("RestOffset")) == "CFrame" then
-			table.insert(state.parts, part)
-			if part.Name == BeeModel.happyFace then
-				table.insert(state.happy, part)
-			elseif part.Name == BeeModel.angryFace then
-				table.insert(state.angry, part)
-			end
-		end
+	local function mark()
+		state.dirty = true
 	end
+	table.insert(state.connections, root.DescendantAdded:Connect(mark))
+	table.insert(state.connections, root.DescendantRemoving:Connect(mark))
 	return state
 end
 
@@ -84,9 +103,12 @@ local function step(dt: number)
 			continue
 		end
 		local state = states[root]
-		if state == nil or #state.parts == 0 then
+		if state == nil then
 			state = newState(root)
 			states[root] = state
+		end
+		if state.dirty then
+			collect(state, root)
 		end
 		state.clock += dt
 		-- Rock side to side while moving, easing in and out.
@@ -147,6 +169,12 @@ end
 
 function Bees.start()
 	CollectionService:GetInstanceRemovedSignal(BeeModel.tag):Connect(function(root)
+		local state = states[root :: BasePart]
+		if state then
+			for _, connection in state.connections do
+				connection:Disconnect()
+			end
+		end
 		states[root :: BasePart] = nil
 	end)
 	RunService.RenderStepped:Connect(step)

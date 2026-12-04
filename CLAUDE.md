@@ -72,3 +72,8 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   mesh, so a part's CFrame rotation isn't the model's. Placing a model from
   its body part's CFrame tilted the rain cloud and turned the statues
   (builds 17A to 17C). Place from the part's Position with world axes.
+- A model's parts can reach the client a few at a time, after its tagged
+  root (build 25A: a bee's yellow body stayed where it spawned while only
+  its black keyline moved, so it looked like a black blob). A client
+  controller that lists a model's parts once must list them again when
+  `DescendantAdded` fires (see Bees and Spiders).
