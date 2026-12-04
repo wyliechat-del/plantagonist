@@ -77,7 +77,7 @@ function setOpacity(m, opacity) {
   m.material.opacity = opacity;
 }
 
-window.draw = ({ azimuth = 0, elevation = 0, time: clock = null, hide = [], zoom = 1, event = null }) => {
+window.draw = ({ azimuth = 0, elevation = 0, time: clock = null, hide = [], show = [], zoom = 1, event = null }) => {
   for (const [name, m] of Object.entries(nodes)) m.visible = !hide.includes(name);
   for (const m of Object.values(nodes)) {
     m.userData.opacity ??= m.material.opacity;
@@ -86,7 +86,7 @@ window.draw = ({ azimuth = 0, elevation = 0, time: clock = null, hide = [], zoom
   // time 0..1 is one animation loop; null shows the rest pose. Movers for
   // another event (onEvent) stay at rest.
   for (const { pivot, mv, hinge, axis } of movers) {
-    const time = mv.onEvent && event && mv.onEvent !== event ? null : clock;
+    const time = mv.onEvent && mv.onEvent !== event ? null : clock;
     let angle = 0, size = 1, sy = 1, hop = 0, sxz = 1;
     pivot.visible = !(time === null && (mv.hiddenAtRest || mv.previewOnly));
     if (time !== null && mv.keys) {
@@ -144,6 +144,12 @@ window.draw = ({ azimuth = 0, elevation = 0, time: clock = null, hide = [], zoom
     pivot.quaternion.setFromAxisAngle(axis, THREE.MathUtils.degToRad(angle));
     pivot.scale.set(size * sxz, size * sy, size * sxz);
     pivot.position.set(hinge.x, hinge.y + hop, hinge.z);
+  }
+  // `show` brings back parts that are hidden at rest (e.g. a second face).
+  for (const name of show) {
+    if (!nodes[name]) continue;
+    nodes[name].visible = true;
+    nodes[name].parent.visible = true;
   }
   // azimuth 0 looks at the front (-Z side), 90 from the +X side.
   const a = THREE.MathUtils.degToRad(azimuth), e = THREE.MathUtils.degToRad(elevation);

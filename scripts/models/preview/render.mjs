@@ -71,11 +71,25 @@ for (const [look, hide] of [["views", only], ["views-plain", [...plain, ...only]
   execFileSync("python3", [join(here, "sheet.py"), join(outDir, `${look}.png`), ...files]);
 }
 
+// Other looks (e.g. the angry face): <name>.png with the parts in `show`
+// brought back and those in `hide` taken away.
+for (const [look, l] of Object.entries(info.looks || {})) {
+  const files = [];
+  for (const [name, v] of views) {
+    const f = join(tmp, `${look}-${name}.png`);
+    await shot({ ...v, hide: [...(l.hide || []), ...only], show: l.show || [] }, f);
+    files.push(f);
+  }
+  execFileSync("python3", [join(here, "sheet.py"), join(outDir, `${look}.png`), ...files]);
+}
+
 // Motion clips: one loop of every moving part listed in the JSON. Parts
 // that move on a game event ("onEvent") get one clip per event: the first
 // is motion.gif, the rest <event>.gif.
 const events = [...new Set((info.moving || []).map((m) => m.onEvent).filter(Boolean))];
-const clips = (info.moving || []).length ? (events.length ? events : [null]) : [];
+// Movers with no event (wings that always flap) get motion.gif of their own.
+const always = (info.moving || []).some((m) => !m.onEvent);
+const clips = [...(always ? [null] : []), ...events];
 for (const [n, event] of clips.entries()) {
   const frames = [];
   const N = (event && info.eventFrames?.[event]) || info.motionFrames || 32;   // 40 ms a frame
@@ -85,7 +99,7 @@ for (const [n, event] of clips.entries()) {
     await shot({ ...view, time: i / N, event }, f);
     frames.push(f);
   }
-  const name = n === 0 ? "motion.gif" : `${event}.gif`;
+  const name = n === 0 ? "motion.gif" : `${event}.gif`;   // an event clip after motion.gif
   execFileSync("python3", [join(here, "sheet.py"), "--gif", join(outDir, name), ...frames]);
 }
 await browser.close();
