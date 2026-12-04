@@ -1,13 +1,12 @@
 """Builds the Bee from Wylie's design (models/creatures/art/bee-design.png):
 a round yellow head, a body of stepped yellow and black bands getting
-narrower to a black stinger, two heart-shaped magenta wings (the inside 30%
+narrower to a black stinger, two heart-shaped white wings (the inside 50%
 see-through, a black rim round them), two antennae with ball ends, three
 legs each side and a black keyline. Two faces are drawn on: the happy one
 normally, the angry one when the bee does its jump reaction.
 
 Usage (from the repo root):
   python3 scripts/models/build_bee.py models/creatures/Bee.glb
-  python3 scripts/models/build_bee.py models/creatures/BeeWhiteWings.glb --white-wings   (try-out)
 
 Measured from the design in pixels (as shown at 1880 px across). Side view:
 the head is a circle of radius 272 with its middle at x 682; the bands run
@@ -27,7 +26,7 @@ Parts:
   Stripes    black bands and stinger
   Limbs      black antennae (with ball ends)
   LegsR, LegsL  black legs, three a side (turn in on the jump reaction)
-  WingR, WingL        wing insides (magenta, Transparency 0.3)
+  WingR, WingL        wing insides (white, Transparency 0.5)
   WingRimR, WingRimL  black rims round the wings (flap with them)
   Outline    black keyline round the whole body outline (one line, not one per band)
   FaceHappy  black eyes and smile (shown normally)
@@ -50,12 +49,11 @@ FLAPS = 5                    # flaps in one loop (Wylie: a little slower than 6)
 LOOP_SECONDS = 1.2
 JUMP_SECONDS = 0.8
 JUMP_HEIGHT = 0.6            # studs, preview hop only (the game has its own jump)
+ROCK = 6                     # degrees the bee rocks side to side as it moves (Wylie)
 LEG_TUCK = 55                # degrees the legs turn in under the body on the jump reaction
 
 YELLOW = (248, 229, 78, 255)    # f8e54e, picked from the design
-MAGENTA = (188, 57, 127, 179)   # bc397f, 30% see-through (Wylie)
-WHITE_WING = (255, 255, 255, 179)   # option --white-wings: white, 30% see-through
-WING = WHITE_WING if "--white-wings" in sys.argv else MAGENTA
+WING = (255, 255, 255, 128)     # Wylie: white, 50% see-through (Transparency 0.5); first tried bc397f at 30%
 BLACK = (0, 0, 0, 255)
 
 R = 272                      # head radius, px
@@ -229,6 +227,9 @@ def build():
         moving.append({"parts": [f"Legs{name}"], "hinge": [round(float(v), 3) for v in hinge], "axis": [0, 0, 1],
                        "onEvent": "jumpReaction",
                        "keys": [[t, o, sc, -side * LEG_TUCK * a] for t, o, sc, a in tuck]})
+    # Rocks side to side about its middle, once a loop, as it moves.
+    moving.append({"parts": "all", "hinge": [0, round(s(CENTRE_Y), 3), 0], "axis": [0, 0, 1],
+                   "swing": ROCK, "cycles": 1})
     # Jump reaction: the face swaps to angry as the bee takes off.
     hop = [[t, [0, y, 0], [1, 1, 1]] for t, y in
            ((0, 0), (0.1, 0), (0.45, JUMP_HEIGHT), (0.8, 0), (1, 0))]
@@ -241,7 +242,7 @@ def build():
          "keys": [[0, [0, 0, 0], [1, 1, 1], 0, 0], [0.1, [0, 0, 0], [1, 1, 1], 0, 0],
                   [0.11, [0, 0, 0], [1, 1, 1], 0, 1], [1, [0, 0, 0], [1, 1, 1], 0, 1]]},
     ]
-    extras = {"faces": {"normal": "FaceHappy", "angry": "FaceAngry"}, "wingTransparency": 0.3,
+    extras = {"faces": {"normal": "FaceHappy", "angry": "FaceAngry"}, "wingTransparency": 0.5, "rock": ROCK,
               "moving": moving, "loopSeconds": LOOP_SECONDS, "eventSeconds": {"jumpReaction": JUMP_SECONDS},
               "motionFrames": 30, "eventFrames": {"jumpReaction": 30},
               "motionView": {"azimuth": -40, "elevation": 15},
@@ -252,7 +253,6 @@ def build():
 
 if __name__ == "__main__":
     parts, colours, extras = build()
-    if WING is WHITE_WING:   # a pale green behind it, so white wings show up
-        extras["previewBackground"] = "#a9c98f"
+    extras["previewBackground"] = "#a9c98f"   # pale green, so the white wings show up
     info = kit.export(sys.argv[1], parts, colours, extras)
     print("size", info["size"], "triangles", info["triangles"])

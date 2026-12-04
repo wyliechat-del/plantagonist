@@ -117,11 +117,11 @@
   "WingR": {
    "triangles": 284,
    "colour": [
-    188,
-    57,
-    127
+    255,
+    255,
+    255
    ],
-   "transparency": 0.3,
+   "transparency": 0.5,
    "centre": [
     0.59,
     1.388,
@@ -155,11 +155,11 @@
   "WingL": {
    "triangles": 284,
    "colour": [
-    188,
-    57,
-    127
+    255,
+    255,
+    255
    ],
-   "transparency": 0.3,
+   "transparency": 0.5,
    "centre": [
     -0.59,
     1.388,
@@ -239,7 +239,8 @@
   "normal": "FaceHappy",
   "angry": "FaceAngry"
  },
- "wingTransparency": 0.3,
+ "wingTransparency": 0.5,
+ "rock": 6,
  "moving": [
   {
    "parts": [
@@ -482,6 +483,21 @@
      0
     ]
    ]
+  },
+  {
+   "parts": "all",
+   "hinge": [
+    0,
+    0.716,
+    0
+   ],
+   "axis": [
+    0,
+    0,
+    1
+   ],
+   "swing": 6,
+   "cycles": 1
   },
   {
    "parts": "all",
@@ -735,5 +751,6 @@
     "FaceAngry"
    ]
   }
- }
+ },
+ "previewBackground": "#a9c98f"
 }
