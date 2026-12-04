@@ -41,4 +41,16 @@ return function(t)
 		t.expect(math.abs(Steering.hop(0.2, 0.4, 2) - 2) < 0.0001, "top of the hop")
 		t.expectEqual(Steering.hop(0.5, 0.4, 2), 0)
 	end)
+
+	t.test(
+		"circleDirection: a quarter turn halfway through a quarter, full circle at the end",
+		function()
+			local x, z = Steering.circleDirection(1, 0, 0.375, 1.5, 1)
+			t.expect(math.abs(x) < 1e-9 and math.abs(z - 1) < 1e-9, "quarter turn")
+			x, z = Steering.circleDirection(1, 0, 0.375, 1.5, -1)
+			t.expect(math.abs(z + 1) < 1e-9, "other way round")
+			x, z = Steering.circleDirection(0.6, 0.8, 5, 1.5, 1)
+			t.expect(math.abs(x - 0.6) < 1e-9 and math.abs(z - 0.8) < 1e-9, "back where it started")
+		end
+	)
 end

@@ -16,6 +16,7 @@ for _, name in
 		"ForestGate",
 		"Strands",
 		"Spiders",
+		"Bees",
 		"CowPoo",
 	}
 do

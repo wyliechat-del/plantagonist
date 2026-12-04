@@ -29,6 +29,12 @@ Creatures.frightHopHeight = 2
 Creatures.frightHopSeconds = 0.4
 Creatures.dodgeSeconds = 1.875
 Creatures.dodgeCooldown = 2
+-- Creatures that fly in a circle after the fright hop instead of running
+-- straight: one full circle over `seconds` (at `dodgeSpeed`), then the
+-- dodge ends. Wylie: bees, 1.5 s.
+Creatures.fleeCircle = table.freeze({
+	bee = table.freeze({ seconds = 1.5 }),
+})
 -- Creatures won't walk up anything steeper than this many studs per step,
 -- so they go round hills instead of through them.
 Creatures.maxClimb = 1.5

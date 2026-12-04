@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local BeeModel = require(ReplicatedStorage.Shared.Config.BeeModel)
 local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
 local FlyModel = require(ReplicatedStorage.Shared.Config.FlyModel)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
@@ -44,8 +45,11 @@ export type Creature = {
 	phase: number,
 	radius: number,
 	alive: boolean,
+	dodgeStart: number,
 	dodgeUntil: number,
 	dodgeReadyAt: number,
+	-- Which way round it flies when its dodge is a circle (fleeCircle).
+	dodgeSide: number,
 	dodgeX: number,
 	dodgeZ: number,
 	-- Set on a sleeping bat: where it hangs.
@@ -216,6 +220,28 @@ local function dressFly(root: BasePart): boolean
 	return true
 end
 
+-- The frame a model was imported in, from its body's middle `centre`,
+-- and which way the import left the model's right (+x) and front (-z) in
+-- it (1 or -1), so hinges and turns match the preview. `info` is a model
+-- config with importTurn, bodyCentre, rightPart and frontPart.
+local function importFrame(model: Model, centre: Vector3, info: any): (CFrame, number, number)
+	local origin = CFrame.new(centre) * CFrame.Angles(0, math.rad(info.importTurn), 0)
+	local function sideSign(check: any, axis: string, index: number): number
+		local part = model:FindFirstChild(check.name, true)
+		if not part or not part:IsA("BasePart") then
+			return 1
+		end
+		local placed = (origin:PointToObjectSpace(part.Position) :: any)[axis]
+		local expected = check.centre[index] - info.bodyCentre[index]
+		return if placed * expected < 0 then -1 else 1
+	end
+	if sideSign(info.frontPart, "Z", 3) < 0 then
+		-- Its face would trail: turn it round so it leads.
+		origin *= CFrame.Angles(0, math.pi, 0)
+	end
+	return origin, sideSign(info.rightPart, "X", 1), sideSign(info.frontPart, "Z", 3)
+end
+
 local spiderWarned = false
 
 -- Dresses a spider's root part (the block that is caught and eaten) with a
@@ -244,25 +270,8 @@ local function dressSpider(root: BasePart): number?
 	local centre = if body and body:IsA("BasePart")
 		then body.Position
 		else (model:GetBoundingBox()).Position
-	local origin = CFrame.new(centre) * CFrame.Angles(0, math.rad(SpiderModel.importTurn), 0)
-	-- Which way the import left the model's right (+x) and front (-z) in
-	-- `origin`'s space, so the hinges and swings match the preview.
+	local origin, signX, signZ = importFrame(model, centre, SpiderModel)
 	local bodyCentre = SpiderModel.bodyCentre
-	local function sideSign(info: any, axis: string, index: number): number
-		local part = model:FindFirstChild(info.name, true)
-		if not part or not part:IsA("BasePart") then
-			return 1
-		end
-		local placed = (origin:PointToObjectSpace(part.Position) :: any)[axis]
-		local expected = info.centre[index] - bodyCentre[index]
-		return if placed * expected < 0 then -1 else 1
-	end
-	if sideSign(SpiderModel.frontPart, "Z", 3) < 0 then
-		-- Its eyes would trail: turn it round so they lead.
-		origin *= CFrame.Angles(0, math.pi, 0)
-	end
-	local signX = sideSign(SpiderModel.rightPart, "X", 1)
-	local signZ = sideSign(SpiderModel.frontPart, "Z", 3)
 	local half = root.Size.Y / 2
 	local lift = CFrame.new(0, SpiderModel.feetBelowCentre * scale - half, 0)
 	for _, item in model:GetDescendants() do
@@ -308,6 +317,82 @@ local function dressSpider(root: BasePart): number?
 	return SpiderModel.height - half
 end
 
+local beeWarned = false
+
+-- Dresses a bee's root part (the block that is caught and eaten) with a
+-- copy of the Bee model from ServerStorage, BeeModel.length long with its
+-- feet at the bottom of the block. Each part keeps its place from the
+-- root (`RestOffset`); wings and legs also keep their hinge from the root
+-- (`BeeHinge`). The client flaps, rocks and swaps faces. Returns the
+-- model's top above the root's middle, or nil (with one warning) without
+-- the model.
+local function dressBee(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(BeeModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not beeWarned then
+			beeWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {BeeModel.model}; bees stay plain blocks. Import models/creatures/{BeeModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "BeeModel"
+	local scale = BeeModel.length / BeeModel.modelLength
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(BeeModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local origin, signX, signZ = importFrame(model, centre, BeeModel)
+	local bodyCentre = BeeModel.bodyCentre
+	local half = root.Size.Y / 2
+	local lift = CFrame.new(0, BeeModel.feetBelowCentre * scale - half, 0)
+	local function hingeOf(hinge: { number }): Vector3
+		return lift.Position
+			+ Vector3.new(
+					signX * (hinge[1] - bodyCentre[1]),
+					hinge[2] - bodyCentre[2],
+					signZ * (hinge[3] - bodyCentre[3])
+				)
+				* scale
+	end
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = BeeModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			item.Transparency = if item.Name == BeeModel.angryFace
+				then 1
+				else BeeModel.transparency[item.Name] or 0
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			local moving = BeeModel.wings[item.Name] or BeeModel.legs[item.Name]
+			if moving then
+				item:SetAttribute("BeeHinge", hingeOf(moving.hinge))
+			end
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	root:SetAttribute("BeeRockHinge", hingeOf(BeeModel.rockHinge))
+	-- A mirrored import turns the wings and legs the other way.
+	root:SetAttribute("BeeTurn", signX * signZ)
+	root:SetAttribute("BeePhase", Util.random() * BeeModel.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, BeeModel.tag)
+	return BeeModel.modelHeight * scale - half
+end
+
 local function spawnCreature(id: string, territory: string, native: boolean)
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
@@ -338,8 +423,13 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 	if id == "fly" then
 		dressFly(part)
 	else
-		local top = if id == "spider" then dressSpider(part) else nil
-		Util.label(part, label, if top then top + SpiderModel.labelGap else size / 2 + 1)
+		local top, gap = nil, 0
+		if id == "spider" then
+			top, gap = dressSpider(part), SpiderModel.labelGap
+		elseif id == "bee" then
+			top, gap = dressBee(part), BeeModel.labelGap
+		end
+		Util.label(part, label, if top then top + gap else size / 2 + 1)
 	end
 	local creature: Creature = {
 		id = id,
@@ -353,8 +443,10 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 		phase = Util.random() * math.pi * 2,
 		radius = size / 2,
 		alive = true,
+		dodgeStart = -math.huge,
 		dodgeUntil = 0,
 		dodgeReadyAt = 0,
+		dodgeSide = 1,
 		dodgeX = 0,
 		dodgeZ = 0,
 	}
@@ -394,8 +486,10 @@ function spawnRoosting(roost: any)
 		phase = 0,
 		radius = size / 2,
 		alive = true,
+		dodgeStart = -math.huge,
 		dodgeUntil = 0,
 		dodgeReadyAt = 0,
+		dodgeSide = 1,
 		dodgeX = 0,
 		dodgeZ = 0,
 		roost = roost,
@@ -470,6 +564,14 @@ local function pickCowTarget(cow: Cow)
 	)
 end
 
+-- Stops a dodge early (the way is blocked), and the bee's angry face with it.
+local function endDodge(creature: Creature, now: number)
+	if now < creature.dodgeUntil then
+		creature.part:SetAttribute("FleeSeconds", now - creature.dodgeStart)
+	end
+	creature.dodgeUntil = 0
+end
+
 local function moveTick(dt: number)
 	local now = os.clock()
 	local threats = {}
@@ -499,14 +601,36 @@ local function moveTick(dt: number)
 				local side = if Util.random() < 0.5 then 1 else -1
 				creature.dodgeX, creature.dodgeZ =
 					Steering.dodgeDirection(oldX, oldZ, nearest.x, nearest.z, side)
-				creature.dodgeUntil = now + CreaturesConfig.dodgeSeconds
+				creature.dodgeSide = side
+				-- A creature that circles flies its circle after the hop.
+				local circle = CreaturesConfig.fleeCircle[creature.id]
+				local seconds = if circle
+					then CreaturesConfig.frightHopSeconds + circle.seconds
+					else CreaturesConfig.dodgeSeconds
+				creature.dodgeStart = now
+				creature.dodgeUntil = now + seconds
 				creature.dodgeReadyAt = creature.dodgeUntil + CreaturesConfig.dodgeCooldown
+				-- For the client: when the fright started (server time) and
+				-- how long it lasts (the bee looks angry until it ends).
+				creature.part:SetAttribute("FleeStart", workspace:GetServerTimeNow())
+				creature.part:SetAttribute("FleeSeconds", seconds)
 			end
 		end
 		local nx, nz
 		if now < creature.dodgeUntil then
 			local step = CreaturesConfig.dodgeSpeed * dt
-			nx, nz = creature.x + creature.dodgeX * step, creature.z + creature.dodgeZ * step
+			local dx, dz = creature.dodgeX, creature.dodgeZ
+			local circle = CreaturesConfig.fleeCircle[creature.id]
+			if circle then
+				dx, dz = Steering.circleDirection(
+					dx,
+					dz,
+					now - creature.dodgeStart - CreaturesConfig.frightHopSeconds,
+					circle.seconds,
+					creature.dodgeSide
+				)
+			end
+			nx, nz = creature.x + dx * step, creature.z + dz * step
 			nx, nz = MapRules.clampToTerritory(Map, creature.territory, nx, nz)
 		else
 			local speed = if isFly
@@ -535,14 +659,14 @@ local function moveTick(dt: number)
 			-- Blowfish stay in the river, toads in the marsh, bats in the
 			-- tunnels, chameleons on the First Rise, the rest on land.
 			nx, nz = oldX, oldZ
-			creature.dodgeUntil = 0
+			endDodge(creature, now)
 			newTarget(creature)
 		end
 		local ground = groundFor(creature.area, nx, nz)
 		if not isFly and ground - oldGround > CreaturesConfig.maxClimb then
 			-- Too steep (a hill or wall): stay put and head somewhere else.
 			nx, nz, ground = oldX, oldZ, oldGround
-			creature.dodgeUntil = 0
+			endDodge(creature, now)
 			newTarget(creature)
 		end
 		creature.x, creature.z = nx, nz
@@ -551,7 +675,7 @@ local function moveTick(dt: number)
 			else creature.radius
 				+ Steering.bob(now, creature.phase, creature.radius * 0.6)
 				+ Steering.hop(
-					now - (creature.dodgeUntil - CreaturesConfig.dodgeSeconds),
+					now - creature.dodgeStart,
 					CreaturesConfig.frightHopSeconds,
 					CreaturesConfig.frightHopHeight
 				)

@@ -94,4 +94,20 @@ function Steering.hop(elapsed: number, seconds: number, height: number): number
 	return height * math.sin(math.pi * elapsed / seconds)
 end
 
+-- Direction of a creature flying in a circle: its first direction
+-- (`dx`, `dz`) turned round by the share of the circle done after
+-- `elapsed` of `seconds` (a full turn at the end), anticlockwise seen from
+-- above when `side` is 1.
+function Steering.circleDirection(
+	dx: number,
+	dz: number,
+	elapsed: number,
+	seconds: number,
+	side: number
+): (number, number)
+	local angle = side * 2 * math.pi * math.clamp(elapsed / seconds, 0, 1)
+	local c, s = math.cos(angle), math.sin(angle)
+	return dx * c - dz * s, dx * s + dz * c
+end
+
 return table.freeze(Steering)
