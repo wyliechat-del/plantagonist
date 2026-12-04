@@ -7,6 +7,7 @@ normally, the angry one when the bee does its jump reaction.
 
 Usage (from the repo root):
   python3 scripts/models/build_bee.py models/creatures/Bee.glb
+  python3 scripts/models/build_bee.py models/creatures/BeeWhiteWings.glb --white-wings   (try-out)
 
 Measured from the design in pixels (as shown at 1880 px across). Side view:
 the head is a circle of radius 272 with its middle at x 682; the bands run
@@ -53,6 +54,8 @@ LEG_TUCK = 55                # degrees the legs turn in under the body on the ju
 
 YELLOW = (248, 229, 78, 255)    # f8e54e, picked from the design
 MAGENTA = (188, 57, 127, 179)   # bc397f, 30% see-through (Wylie)
+WHITE_WING = (255, 255, 255, 179)   # option --white-wings: white, 30% see-through
+WING = WHITE_WING if "--white-wings" in sys.argv else MAGENTA
 BLACK = (0, 0, 0, 255)
 
 R = 272                      # head radius, px
@@ -211,7 +214,7 @@ def build():
     for side, name in ((1, "R"), (-1, "L")):
         inside, rim, hinge = wing(side)
         parts[f"Wing{name}"], parts[f"WingRim{name}"] = inside, rim
-        colours[f"Wing{name}"], colours[f"WingRim{name}"] = MAGENTA, BLACK
+        colours[f"Wing{name}"], colours[f"WingRim{name}"] = WING, BLACK
         # Turning about +Z by a positive angle lifts a right (+x) wing.
         moving.append({"parts": [f"Wing{name}", f"WingRim{name}"], "hinge": [round(float(v), 3) for v in hinge],
                        "axis": [0, 0, 1], "from": -side * FLAP, "to": side * FLAP, "cycles": FLAPS})
@@ -249,5 +252,7 @@ def build():
 
 if __name__ == "__main__":
     parts, colours, extras = build()
+    if WING is WHITE_WING:   # a pale green behind it, so white wings show up
+        extras["previewBackground"] = "#a9c98f"
     info = kit.export(sys.argv[1], parts, colours, extras)
     print("size", info["size"], "triangles", info["triangles"])

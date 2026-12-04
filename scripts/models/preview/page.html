@@ -31,6 +31,7 @@ let radius = 1, centre = new THREE.Vector3();
 
 window.setup = async (url, info, size) => {
   renderer.setSize(size, size);
+  if (info.previewBackground) scene.background = new THREE.Color(info.previewBackground);
   const gltf = await new GLTFLoader().loadAsync(url);
   scene.add(gltf.scene);
   // Plain matte shading, so colours show close to their real values (shiny
