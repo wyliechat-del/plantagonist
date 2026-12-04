@@ -15,18 +15,20 @@ back from there (BANDS). Front view: the happy face's head middle is at
 from the front of the head to the stinger tip. Front is -Z.
 
 Motion:
-  The wings flap all the time (FLAPS a loop, about their hinge on the body).
+  The wings flap all the time (FLAPS a loop, about their point on the body's side).
   "onEvent": "jumpReaction": the bee hops and the face swaps from happy to
-  angry as it takes off (keys, 5th value opacity). In the game the swap is
+  angry as it takes off (keys, 5th value opacity) and the legs turn in
+  under the body until it lands (keys, 4th value turn about "axis"). In the game the swap is
   just FaceHappy hidden and FaceAngry shown; the game decides when it ends.
 
 Parts:
   Body       yellow head and bands
   Stripes    black bands and stinger
-  Limbs      black antennae (with ball ends) and legs
+  Limbs      black antennae (with ball ends)
+  LegsR, LegsL  black legs, three a side (turn in on the jump reaction)
   WingR, WingL        wing insides (magenta, Transparency 0.3)
   WingRimR, WingRimL  black rims round the wings (flap with them)
-  Outline    black keyline round the head and bands
+  Outline    black keyline round the whole body outline (one line, not one per band)
   FaceHappy  black eyes and smile (shown normally)
   FaceAngry  black angry eyes and frown (hidden until the jump reaction)
 """
@@ -43,10 +45,11 @@ KEYLINE_W = 0.03
 FLAP = 25                    # degrees either side of the rest angle
 WING_TILT = 35               # degrees the wings point up from flat, at rest
 WING_TWIST = 35              # degrees each wing is turned about its own length, so the front view shows it as a lobe
-FLAPS = 6                    # flaps in one preview loop
-LOOP_SECONDS = 0.6
+FLAPS = 5                    # flaps in one loop (Wylie: a little slower than 6)
+LOOP_SECONDS = 1.2
 JUMP_SECONDS = 0.8
 JUMP_HEIGHT = 0.6            # studs, preview hop only (the game has its own jump)
+LEG_TUCK = 55                # degrees the legs turn in under the body on the jump reaction
 
 YELLOW = (248, 229, 78, 255)    # f8e54e, picked from the design
 MAGENTA = (188, 57, 127, 179)   # bc397f, 30% see-through (Wylie)
@@ -56,9 +59,9 @@ R = 272                      # head radius, px
 HEAD_X = 682                 # side view x of the head middle
 CENTRE_Y = 355               # px from the ground up to the head middle (feet touch the ground)
 # Bands, side view: (from x, to x, half height px, black?)
-# The first two are a little bigger than the head, so the head's keyline
-# doesn't poke through them.
-BANDS = [(682, 778, 286, True), (778, 908, 286, False), (908, 1000, 246, True),
+# The first two are 2 px wider than the head so the head doesn't show through
+# where they meet.
+BANDS = [(682, 778, 274, True), (778, 908, 274, False), (908, 1000, 246, True),
          (1000, 1130, 210, False), (1130, 1222, 210, True), (1222, 1355, 155, False)]
 STINGER = (1355, 1650, 80)   # from x, tip x, base half height
 
@@ -67,7 +70,7 @@ WING_TIP = (840, 1325)
 HEART = [(840, 1325), (900, 1250), (950, 1175), (975, 1110), (972, 1080), (950, 1068), (915, 1072),
          (880, 1100), (855, 1140), (840, 1152), (825, 1140), (800, 1100), (765, 1072), (730, 1068),
          (708, 1080), (705, 1110), (730, 1175), (780, 1250)]
-WING_HINGE = (0.25 * R, 230)    # px out from the middle and up from the head middle
+WING_HINGE = (0.6 * R, 230)     # px out from the middle and up from the head middle: the point sits on the body's side
 WING_RIM = 12                   # px
 
 LEG_R = 8                       # px
@@ -105,6 +108,20 @@ def head_point(x, y, lift):
 def band(z0, z1, half):
     m = kit.trimesh.creation.cylinder(radius=s(half), height=s(z1 - z0), sections=32)
     m.apply_translation((0, 0, s((z0 + z1) / 2 - HEAD_X)))
+    m.apply_translation((0, s(CENTRE_Y), 0))
+    return m
+
+
+def silhouette():
+    """The whole body's outside (head, steps and stinger) as one shape, so
+    it gets one keyline round it instead of one per band."""
+    prof = [(R * math.sin(a), -R * math.cos(a)) for a in np.linspace(0, math.pi / 2, 12)]
+    for z0, z1, half, _ in BANDS:
+        prof += [(half, z0 - HEAD_X + 0.01), (half, z1 - HEAD_X)]
+    z0, z1, half = STINGER
+    prof += [(half, z0 - HEAD_X + 0.01), (0, z1 - HEAD_X)]
+    m = kit.lathe([(s(r), s(h)) for r, h in prof], sections=32)
+    m.apply_transform(kit.trimesh.transformations.rotation_matrix(math.pi / 2, (1, 0, 0)))
     m.apply_translation((0, s(CENTRE_Y), 0))
     return m
 
@@ -175,7 +192,7 @@ def build():
     head = kit.ellipsoid((0, s(CENTRE_Y), 0), (s(R),) * 3, rings=18, segments=28)
     yellow = [head] + [band(a, b, h) for a, b, h, black in BANDS if not black]
     black = [band(a, b, h) for a, b, h, black in BANDS if black] + [stinger()]
-    limbs = [leg(side, z) for side in (1, -1) for z in LEG_Z]
+    limbs = []
     for side in (1, -1):
         limbs += antenna(side)
     happy, angry = faces()
@@ -184,7 +201,7 @@ def build():
         "Body": cat(yellow),
         "Stripes": cat(black),
         "Limbs": cat(limbs),
-        "Outline": cat([kit.outline_shell(m, KEYLINE_W) for m in yellow + black]),
+        "Outline": kit.outline_shell(silhouette(), KEYLINE_W),
         "FaceHappy": happy,
         "FaceAngry": angry,
     }
@@ -198,6 +215,17 @@ def build():
         # Turning about +Z by a positive angle lifts a right (+x) wing.
         moving.append({"parts": [f"Wing{name}", f"WingRim{name}"], "hinge": [round(float(v), 3) for v in hinge],
                        "axis": [0, 0, 1], "from": -side * FLAP, "to": side * FLAP, "cycles": FLAPS})
+    # Legs, one part a side, turn in under the body on the jump reaction
+    # (Wylie). Turning about +Z by a negative angle swings a right foot in.
+    tuck = [[t, [0, 0, 0], [1, 1, 1], a] for t, a in
+            ((0, 0), (0.1, 0), (0.25, 1), (0.75, 1), (0.92, 0), (1, 0))]
+    for side, name in ((1, "R"), (-1, "L")):
+        parts[f"Legs{name}"] = cat([leg(side, z) for z in LEG_Z])
+        colours[f"Legs{name}"] = BLACK
+        hinge = [side * s(0.3 * R), s(CENTRE_Y - 240), s(LEG_Z[1] - HEAD_X)]
+        moving.append({"parts": [f"Legs{name}"], "hinge": [round(float(v), 3) for v in hinge], "axis": [0, 0, 1],
+                       "onEvent": "jumpReaction",
+                       "keys": [[t, o, sc, -side * LEG_TUCK * a] for t, o, sc, a in tuck]})
     # Jump reaction: the face swaps to angry as the bee takes off.
     hop = [[t, [0, y, 0], [1, 1, 1]] for t, y in
            ((0, 0), (0.1, 0), (0.45, JUMP_HEIGHT), (0.8, 0), (1, 0))]
@@ -214,7 +242,7 @@ def build():
               "moving": moving, "loopSeconds": LOOP_SECONDS, "eventSeconds": {"jumpReaction": JUMP_SECONDS},
               "motionFrames": 30, "eventFrames": {"jumpReaction": 30},
               "motionView": {"azimuth": -40, "elevation": 15},
-              "eventViews": {"jumpReaction": {"azimuth": -20, "elevation": 8, "zoom": 1.3}},
+              "eventViews": {"jumpReaction": {"azimuth": -15, "elevation": 0, "zoom": 1.3}},
               "looks": {"angry": {"hide": ["FaceHappy"], "show": ["FaceAngry"]}}}
     return parts, colours, extras
 
