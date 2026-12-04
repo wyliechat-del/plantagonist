@@ -12,10 +12,11 @@ BeeModel.model = "Bee"
 BeeModel.body = "Body"
 BeeModel.bodyCentre = table.freeze({ 0, 0.716, 0.404 })
 -- The model's length (head to stinger) in its own space, the length the
--- game scales it to (about the 2.5 stud Medium creature block), and how
+-- game scales it to (Wylie, build 25C: half a stud longer than the 2.5
+-- stud Medium creature block, which stays the size that is bitten), and how
 -- far the feet are below the body's middle (model space).
 BeeModel.modelLength = 2.56
-BeeModel.length = 2.5
+BeeModel.length = 3
 BeeModel.modelHeight = 1.582
 BeeModel.feetBelowCentre = 0.709
 -- Parts used to find which way Studio's import faced the model: one on the
