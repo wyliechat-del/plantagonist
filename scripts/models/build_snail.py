@@ -269,7 +269,12 @@ def build():
     total = HOP_SECONDS + SHAKE_SECONDS + OUT_SECONDS
     t_in, t_out = HOP_SECONDS / total, (HOP_SECONDS + SHAKE_SECONDS) / total
     q = lambda v: round(v, 4)
-    hop = [[0, [0, 0, 0], [1, 1, 1]], [q(t_in / 2), [0, HOP, 0], [1, 1, 1]], [q(t_in), [0, 0, 0], [1, 1, 1]],
+    # Wylie: while hiding the shell sits on the ground, not up where the
+    # body held it; it lifts back as the body comes out.
+    c0, _, b0 = shell_dims()
+    drop = -round(float(c0[1] - b0), 3)
+    hop = [[0, [0, 0, 0], [1, 1, 1]], [q(t_in / 2), [0, HOP, 0], [1, 1, 1]], [q(t_in), [0, drop, 0], [1, 1, 1]],
+           [q(t_out), [0, drop, 0], [1, 1, 1]], [q(t_out + 0.6 * (1 - t_out)), [0, 0, 0], [1, 1, 1]],
            [1, [0, 0, 0], [1, 1, 1]]]
     shake = [[0, [0, 0, 0], [1, 1, 1], 0], [q(t_in), [0, 0, 0], [1, 1, 1], 0]]
     for i in range(1, SHAKES + 1):
