@@ -265,13 +265,35 @@
     0.289,
     0.293
    ]
+  },
+  "PreviewGround": {
+   "triangles": 192,
+   "colour": [
+    169,
+    201,
+    143
+   ],
+   "transparency": 0.0,
+   "centre": [
+    0.0,
+    -0.02,
+    0.0
+   ],
+   "size": [
+    3.8,
+    0.04,
+    3.8
+   ]
   }
  },
- "triangles": 30984,
+ "triangles": 31176,
  "size": [
-  1.274,
-  2.478,
-  3.079
+  3.8,
+  2.496,
+  3.8
+ ],
+ "previewOnly": [
+  "PreviewGround"
  ],
  "moving": [
   {
@@ -488,7 +510,22 @@
    ]
   },
   {
-   "parts": "all",
+   "parts": [
+    "Shell",
+    "Groove",
+    "Body",
+    "BodyRim",
+    "Stalks",
+    "Eyes",
+    "Outline",
+    "Pupils",
+    "Face",
+    "Hole",
+    "HoleEyes",
+    "HolePupils",
+    "StalkRim",
+    "EyeRim"
+   ],
    "hinge": [
     0,
     0,
@@ -577,7 +614,22 @@
    ]
   },
   {
-   "parts": "all",
+   "parts": [
+    "Shell",
+    "Groove",
+    "Body",
+    "BodyRim",
+    "Stalks",
+    "Eyes",
+    "Outline",
+    "Pupils",
+    "Face",
+    "Hole",
+    "HoleEyes",
+    "HolePupils",
+    "StalkRim",
+    "EyeRim"
+   ],
    "hinge": [
     0.0,
     0.467,
@@ -1207,7 +1259,7 @@
   "fright": {
    "azimuth": -30,
    "elevation": 10,
-   "zoom": 1.3
+   "zoom": 0.95
   }
  },
  "looks": {

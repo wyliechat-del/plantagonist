@@ -287,18 +287,25 @@ def build():
             [q(t_in * 0.7), [0, 0, 0], [1, 1, 1], 0, 1], [q(t_out), [0, 0, 0], [1, 1, 1], 0, 1],
             [q(t_out + 0.3 * (1 - t_out)), [0, 0, 0], [1, 1, 1], 0, 0], [1, [0, 0, 0], [1, 1, 1], 0, 0]]
     inside = r((0, c[1] - HOLE_EDGE * sb, c[2]))
+    SNAIL = list(parts)   # every part, so the preview ground stays put
     moving += [
-        {"parts": "all", "hinge": [0, 0, 0], "onEvent": "fright", "keys": hop},
-        {"parts": "all", "hinge": r((0, c[1] - sb, c[2])), "axis": [0, 0, 1], "onEvent": "fright", "keys": shake},
+        {"parts": SNAIL, "hinge": [0, 0, 0], "onEvent": "fright", "keys": hop},
+        {"parts": SNAIL, "hinge": r((0, c[1] - sb, c[2])), "axis": [0, 0, 1], "onEvent": "fright", "keys": shake},
         {"parts": ["Body", "BodyRim"] + head, "hinge": inside, "onEvent": "fright", "keys": pull},
         {"parts": ["Hole", "HoleEyes", "HolePupils"], "hinge": inside, "onEvent": "fright",
          "hiddenAtRest": True, "keys": show},
     ]
-    extras = {"moving": moving, "loopSeconds": LOOP_SECONDS, "eventSeconds": {"fright": round(total, 2)},
+    # Preview only: a patch of ground, so the clips show the snail on it.
+    ground = kit.trimesh.creation.cylinder(radius=1.9, height=0.04, sections=48)
+    ground.apply_transform(kit.trimesh.transformations.rotation_matrix(math.pi / 2, (1, 0, 0)))
+    ground.apply_translation((0, -0.02, c[2]))
+    parts["PreviewGround"] = ground
+    colours["PreviewGround"] = (169, 201, 143, 255)
+    extras = {"previewOnly": ["PreviewGround"], "moving": moving, "loopSeconds": LOOP_SECONDS, "eventSeconds": {"fright": round(total, 2)},
               "hiddenAtRest": ["Hole", "HoleEyes", "HolePupils"], "shakeSeconds": SHAKE_SECONDS,
               "motionFrames": 30, "eventFrames": {"fright": 68},
               "motionView": {"azimuth": -90, "elevation": 5},
-              "eventViews": {"fright": {"azimuth": -30, "elevation": 10, "zoom": 1.3}},
+              "eventViews": {"fright": {"azimuth": -30, "elevation": 10, "zoom": 0.95}},
               "looks": {"hiding": {"hide": ["Body", "BodyRim"] + head, "show": ["Hole", "HoleEyes", "HolePupils"]}}}
     return parts, colours, extras
 
