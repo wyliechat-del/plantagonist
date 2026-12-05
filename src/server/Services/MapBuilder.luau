@@ -4808,6 +4808,43 @@ function MapBuilder.groundOrWaterY(x: number, z: number): number
 	return if result then result.Position.Y else GROUND
 end
 
+-- Like `groundY` (or `groundOrWaterY` with `water`), but looks through the
+-- river's bridges to the ground or water under them, so the rain's shadow
+-- and rings lie on the real ground, not on a bridge deck.
+local BRIDGES = { "MoonBridge", "RopeBridge", "BridgeTowers" }
+function MapBuilder.groundUnderBridgesY(x: number, z: number, water: boolean): number
+	if folder == nil then
+		return GROUND
+	end
+	local params = rayParams
+	if water then
+		MapBuilder.groundOrWaterY(x, z) -- makes waterParams the first time
+		params = waterParams :: RaycastParams
+	end
+	local top = GROUND + 200
+	for _ = 1, 8 do
+		local bottom = GROUND - 200
+		local result =
+			workspace:Raycast(Vector3.new(x, top, z), Vector3.new(0, bottom - top, 0), params)
+		if result == nil then
+			return GROUND
+		end
+		local onBridge = false
+		for _, name in BRIDGES do
+			local model = result.Instance:FindFirstAncestor(name)
+			if model and model:IsDescendantOf(folder) then
+				onBridge = true
+				break
+			end
+		end
+		if not onBridge then
+			return result.Position.Y
+		end
+		top = result.Position.Y - 0.05
+	end
+	return GROUND
+end
+
 -- A random spot inside the conservatory, where plants spawn.
 -- Where a plant (re)appears: in a random conservatory corner, in front of
 -- the corner bush, facing the middle.

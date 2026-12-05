@@ -207,13 +207,14 @@ local function oneCloud()
 	table.sort(territories)
 	local territory = Util.pick(territories)
 	local x, z = MapRules.randomPointIn(Map, territory, Util.random)
-	local ground = MapBuilder.groundY(x, z)
+	-- Under a bridge, the rain lands on the ground or water below it.
+	local ground = MapBuilder.groundUnderBridgesY(x, z, false)
 	Effects.notifyAll(`Rain is coming to the {territory}! Follow the rings.`, "event")
 
 	local shadow = disc(
 		"RainShadow",
 		Rule.shadowStartRadius,
-		MapBuilder.groundOrWaterY(x, z) + Rule.shadowLift,
+		MapBuilder.groundUnderBridgesY(x, z, true) + Rule.shadowLift,
 		x,
 		z,
 		Color3.fromRGB(10, 10, 30),
