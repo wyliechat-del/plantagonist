@@ -46,13 +46,15 @@ SHELL = (717, 545, 420)      # centre x, y and radius (px)
 SHELL_WIDE = 0.62            # shell half thickness, as a share of its radius (front view)
 GROOVE_R = 12                # px, half width and depth of the spiral groove
 
-SHELL_RED = (151, 42, 29, 255)    # 972a1d, picked from the drawing
-BODY_TAN = (164, 139, 105, 255)   # a48b69
+SHELL_RED = (165, 27, 17, 255)    # a51b11 (Wylie)
+BODY_TAN = (169, 138, 100, 255)   # a98a64 (Wylie)
+SPIRAL_ORANGE = (239, 119, 0, 255)   # ef7700 (Wylie)
 WHITE = (255, 255, 255, 255)
 BLACK = (0, 0, 0, 255)
 
 LOOP_SECONDS = 1.2           # one crawl stretch
-STRETCH = 1.15               # body length at the longest, as a share
+STRETCH = 1.3                # body length at the longest, as a share
+STALK_SHORT = 0.6            # stalk length when the body is longest (Wylie)
 FLATTEN = 0.93               # body height at the longest, as a share
 HOP = 0.5                    # studs, the fright hop
 HOP_SECONDS = 0.4            # the game's fright hop (Creatures.frightHopSeconds)
@@ -80,8 +82,8 @@ SPIRAL = [(555, 740), (640, 785), (715, 795), (800, 780), (880, 720), (935, 620)
 STAR = [(733, 604), (828, 622), (805, 552), (848, 478), (757, 468), (687, 402), (658, 482),
         (595, 520), (655, 572), (655, 605)]
 
-HOLE_R = 0.7                 # hole radius, share of the shell's half thickness
-HOLE_EDGE = 0.55             # the hole's flat edge, share of the shell radius below its middle
+HOLE_R = 0.85                # hole radius, share of the shell's half thickness
+HOLE_EDGE = 1.0              # the hole's flat edge, share of the shell radius below its middle (Wylie: down to the bottom)
 
 
 def p(x, y, side=0.0):
@@ -188,17 +190,26 @@ def hole():
         k = 1 - (u / a) ** 2 - ((y - c[1]) / b) ** 2
         return np.array([u, y, c[2] - b * math.sqrt(max(k, 0)) - lift])
     n = 24
-    outline = [(r * math.cos(math.pi * i / n), r * math.sin(math.pi * i / n)) for i in range(n + 1)]
+    from shapely.geometry import Polygon
+    half = Polygon([(r * math.cos(math.pi * i / n), r * math.sin(math.pi * i / n)) for i in range(n + 1)])
+    # Kept inside the shell's outline seen from the front, so it reaches
+    # the bottom without sticking out past the sides.
+    shell_front = Polygon([(0.97 * a * math.cos(t), (c[1] - edge) + 0.97 * b * math.sin(t))
+                           for t in np.linspace(0, 2 * math.pi, 96, endpoint=False)])
+    outline = list(half.intersection(shell_front).exterior.coords)[:-1]
     m = kit.flat_shape(outline, 0.01)
     v, f = kit.trimesh.remesh.subdivide_to_size(m.vertices, m.faces, max_edge=r / 6)
     m = kit.trimesh.Trimesh(np.array([front(x, y, 0.012 + z) for x, y, z in v]), f)
     m.fix_normals()
     eyes, pupils = [], []
+    er = EYE_R * PX              # Wylie: same size as the eyes on the stalks
     for side in (1, -1):
-        e = front(side * 0.32 * r, 0.42 * r, 0.03)
-        er = 0.2 * r
-        eyes.append(kit.ellipsoid(e, (er, er, er * 0.6), rings=8, segments=14))
-        pupils.append(kit.ellipsoid(e + (0, 0, -er * 0.5), (er * 0.5, er * 0.5, er * 0.25), rings=6, segments=10))
+        e = front(side * 0.3 * r, 0.42 * r, 0)
+        n = np.array([e[0] / a ** 2, (e[1] - c[1]) / b ** 2, (e[2] - c[2]) / b ** 2])
+        n /= np.linalg.norm(n)
+        e = e + n * er * 0.45            # bulging out of the hole
+        eyes.append(kit.ellipsoid(e, (er,) * 3, rings=10, segments=16))
+        pupils.append(kit.ellipsoid(e + (0, 0, -er * 0.75), (er * PUPIL,) * 2 + (er * 0.35,), rings=8, segments=12))
     return m, kit.trimesh.util.concatenate(eyes), kit.trimesh.util.concatenate(pupils)
 
 
@@ -217,22 +228,28 @@ def build():
         "Stalks": cat(tubes),
         "Eyes": cat(eyes),
         "Outline": cat([kit.outline_shell(plain, KEYLINE_W)] + [kit.outline_shell(m, KEYLINE_W) for m in tubes + eyes]),
-        "Face": cat(pupils + [mo]),
+        "Pupils": cat(pupils),
+        "Face": mo,
         "Hole": hole_mesh,
         "HoleEyes": hole_eyes,
         "HolePupils": hole_pupils,
     }
-    colours = {"Shell": SHELL_RED, "Groove": BLACK, "Body": BODY_TAN, "BodyRim": BLACK, "Stalks": BODY_TAN,
-               "Eyes": WHITE, "Outline": BLACK, "Face": BLACK, "Hole": BLACK, "HoleEyes": WHITE, "HolePupils": BLACK}
+    colours = {"Shell": SHELL_RED, "Groove": SPIRAL_ORANGE, "Body": BODY_TAN, "BodyRim": BLACK, "Stalks": BODY_TAN,
+               "Eyes": WHITE, "Outline": BLACK, "Face": BLACK, "Pupils": BLACK, "Hole": BLACK, "HoleEyes": WHITE, "HolePupils": BLACK}
     c, a, sb = shell_dims()
     r = lambda v: [round(float(x), 3) for x in v]
-    head = ["Stalks", "Eyes", "Face"]
+    head = ["Stalks", "Eyes", "Pupils", "Face"]
     # The stalks' outline is in Outline with the shell's, so it stays put;
     # the outline round the stalks and eyes moves with the head instead.
     parts["Outline"] = cat([kit.outline_shell(plain, KEYLINE_W)])
-    parts["HeadRim"] = cat([kit.outline_shell(m, KEYLINE_W) for m in tubes + eyes])
-    colours["HeadRim"] = BLACK
-    head.append("HeadRim")
+    parts["StalkRim"] = cat([kit.outline_shell(m, KEYLINE_W) for m in tubes])
+    parts["EyeRim"] = cat([kit.outline_shell(m, KEYLINE_W) for m in eyes])
+    colours["StalkRim"] = colours["EyeRim"] = BLACK
+    head += ["StalkRim", "EyeRim"]
+    (_, bx, by), (_, ex, ey) = STALKS
+    stalk_base, eye_at = p(bx, by), p(ex, ey)
+    eye_drop = (STALK_SHORT - 1) * (eye_at - stalk_base)
+    eye_drop[0] = 0
     # Crawl: the body stretches about the shell's middle; the head rides on its front.
     neck = p(SPINE[2][0], SPINE[2][1])
     dz, dy = (STRETCH - 1) * (neck[2] - c[2]), (FLATTEN - 1) * neck[1]
@@ -241,6 +258,12 @@ def build():
          "keys": [[0, [0, 0, 0], [1, 1, 1]], [0.5, [0, 0, 0], [1, FLATTEN, STRETCH]], [1, [0, 0, 0], [1, 1, 1]]]},
         {"parts": head, "hinge": [0, 0, 0],
          "keys": [[0, [0, 0, 0], [1, 1, 1]], [0.5, r((0, dy, dz)), [1, 1, 1]], [1, [0, 0, 0], [1, 1, 1]]]},
+        # Stalks shorten to STALK_SHORT as the body stretches (Wylie); the
+        # eyes ride on their tips and keep their size.
+        {"parts": ["Stalks", "StalkRim"], "hinge": r(stalk_base), "keys": [
+            [0, [0, 0, 0], [1, 1, 1]], [0.5, [0, 0, 0], [1, STALK_SHORT, STALK_SHORT]], [1, [0, 0, 0], [1, 1, 1]]]},
+        {"parts": ["Eyes", "Pupils", "EyeRim"], "hinge": [0, 0, 0], "keys": [
+            [0, [0, 0, 0], [1, 1, 1]], [0.5, r(eye_drop), [1, 1, 1]], [1, [0, 0, 0], [1, 1, 1]]]},
     ]
     # Fright: hop, pull in, shake, come out.
     total = HOP_SECONDS + SHAKE_SECONDS + OUT_SECONDS
@@ -261,7 +284,7 @@ def build():
     inside = r((0, c[1] - HOLE_EDGE * sb, c[2]))
     moving += [
         {"parts": "all", "hinge": [0, 0, 0], "onEvent": "fright", "keys": hop},
-        {"parts": "all", "hinge": r((0, 0, c[2])), "axis": [0, 0, 1], "onEvent": "fright", "keys": shake},
+        {"parts": "all", "hinge": r((0, c[1] - sb, c[2])), "axis": [0, 0, 1], "onEvent": "fright", "keys": shake},
         {"parts": ["Body", "BodyRim"] + head, "hinge": inside, "onEvent": "fright", "keys": pull},
         {"parts": ["Hole", "HoleEyes", "HolePupils"], "hinge": inside, "onEvent": "fright",
          "hiddenAtRest": True, "keys": show},
