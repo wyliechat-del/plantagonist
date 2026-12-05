@@ -1,0 +1,283 @@
+"""Builds the Snail from Wylie's drawings (models/creatures/art/snail-*.png):
+a red shell with a star spiral pressed into both sides, a tan body that
+rises into a neck at the front, two eye stalks with white eyes, a small
+"^" mouth and a black keyline.
+
+Usage (from the repo root):
+  python3 scripts/models/build_snail.py models/creatures/Snail.glb
+
+Measured from the colour side view in pixels (as shown at 1440 px across):
+the shell is a circle of radius 420 round (717, 545), the ground is at
+y 1165. The snail is LENGTH studs from the eyes to the tail tip. Front is -Z.
+Needs `pip install manifold3d` for the pressed-in spiral.
+
+Motion:
+  Crawl (while moving): the body stretches longer and flatter and back,
+  the head parts riding on its front.
+  "onEvent": "fright": the snail hops, the body pulls into the shell, a
+  black half circle hole shows at the bottom front of the shell with just
+  the eyes in it, the shell shakes for SHAKE_SECONDS, then the body comes
+  back out (Wylie). Keys: [time 0..1, offset, scale, turn about axis, opacity].
+
+Parts:
+  Shell       red shell
+  Groove      black inside of the pressed-in star spiral
+  Body        tan body and neck
+  Stalks      tan eye stalks
+  Eyes        white eyes
+  Outline     black keyline round shell, body, stalks and eyes, plus pupils and mouth
+  BodyRim     black keyline round the body (stretches with it)
+  Hole        black half circle hole (hidden until the fright)
+  HoleEyes    white eyes in the hole (hidden until the fright)
+  HolePupils  their pupils (hidden until the fright)
+"""
+import math
+import sys
+
+import numpy as np
+
+import creature_kit as kit
+
+LENGTH = 3.0                 # studs, eyes to tail tip
+PX = LENGTH / (1345 - 60)    # studs per drawing pixel
+KEYLINE_W = 0.03
+GROUND = 1165
+SHELL = (717, 545, 420)      # centre x, y and radius (px)
+SHELL_WIDE = 0.62            # shell half thickness, as a share of its radius (front view)
+GROOVE_R = 12                # px, half width and depth of the spiral groove
+
+SHELL_RED = (151, 42, 29, 255)    # 972a1d, picked from the drawing
+BODY_TAN = (164, 139, 105, 255)   # a48b69
+WHITE = (255, 255, 255, 255)
+BLACK = (0, 0, 0, 255)
+
+LOOP_SECONDS = 1.2           # one crawl stretch
+STRETCH = 1.15               # body length at the longest, as a share
+FLATTEN = 0.93               # body height at the longest, as a share
+HOP = 0.5                    # studs, the fright hop
+HOP_SECONDS = 0.4            # the game's fright hop (Creatures.frightHopSeconds)
+SHAKE_SECONDS = 2.5          # Wylie
+OUT_SECONDS = 0.5            # coming back out
+SHAKE = 5                    # degrees the shell rocks while it shakes
+SHAKES = 25                  # rocks in the shake
+
+# Body spine, head to tail, side view px: (x, y, half thickness in the side
+# view, half width sideways).
+SPINE = [(190, 560, 25, 70), (190, 600, 40, 105), (192, 700, 50, 120), (225, 800, 75, 130),
+         (285, 900, 105, 140), (380, 990, 130, 145), (500, 1030, 135, 145), (650, 1050, 110, 140),
+         (800, 1035, 95, 130), (1000, 1005, 70, 115), (1200, 951, 61, 95), (1300, 930, 52, 75),
+         (1345, 912, 22, 35)]
+STALKS = ((0.8, 190, 570), (127, 110, 295))   # base (share of neck half width, x, y), eye (x out px, x, y)
+EYE_R = 50
+PUPIL = 0.5                  # pupil size, share of the eye
+MOUTH = [(-35, 755), (-15, 725), (0, 715), (15, 725), (35, 755)]   # front view px from the middle, y side view
+
+# The star spiral (side view px), one line from the open end of the
+# spiral round into the star.
+SPIRAL = [(555, 740), (640, 785), (715, 795), (800, 780), (880, 720), (935, 620), (940, 520),
+          (900, 420), (830, 355), (720, 318), (620, 340), (545, 410), (512, 500), (525, 580),
+          (570, 630), (650, 662)]
+STAR = [(733, 604), (828, 622), (805, 552), (848, 478), (757, 468), (687, 402), (658, 482),
+        (595, 520), (655, 572), (655, 605)]
+
+HOLE_R = 0.7                 # hole radius, share of the shell's half thickness
+HOLE_EDGE = 0.55             # the hole's flat edge, share of the shell radius below its middle
+
+
+def p(x, y, side=0.0):
+    """Side view pixel to model space (x sideways in studs)."""
+    return np.array([side, (GROUND - y) * PX, (x - SHELL[0]) * PX])
+
+
+def shell_dims():
+    cx, cy, r = SHELL
+    return p(cx, cy), r * PX * SHELL_WIDE, r * PX
+
+
+def on_shell(y, z, side, lift=0.0):
+    """Point on the shell's side (x = side * ...) at height y and depth z."""
+    c, a, b = shell_dims()
+    k = 1 - ((y - c[1]) / b) ** 2 - ((z - c[2]) / b) ** 2
+    return np.array([side * (a * math.sqrt(max(k, 0)) + lift), y, z])
+
+
+def chaikin(pts, rounds=2):
+    for _ in range(rounds):
+        q = [pts[0]]
+        for a, b in zip(pts[:-1], pts[1:]):
+            q += [(0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]),
+                  (0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1])]
+        pts = q + [pts[-1]]
+    return pts
+
+
+def dense(pts, step=10):
+    out = []
+    for a, b in zip(pts[:-1], pts[1:]):
+        n = max(1, int(math.dist(a, b) / step))
+        out += [(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n) for i in range(n)]
+    return out + [pts[-1]]
+
+
+def shell():
+    """Shell with the star spiral pressed into both sides: (shell, groove, plain)."""
+    c, a, b = shell_dims()
+    plain = kit.ellipsoid(c, (a, b, b), rings=28, segments=44)
+    line = dense(chaikin(SPIRAL) + STAR)
+    cutters = []
+    for side in (1, -1):
+        # The drawing is the left side (-x); the right side is its mirror.
+        pts = [on_shell((GROUND - y) * PX, (x - SHELL[0]) * PX + c[2], side) for x, y in line]
+        w = [GROOVE_R * PX] * len(pts)
+        cutters.append(kit.sweep(pts, w, w, sections=8, up=(1, 0, 0)))
+    m = plain
+    for cut in cutters:
+        m = m.difference(cut, engine="manifold")
+    # Faces below the shell's surface are the inside of the groove.
+    centres = m.triangles_center - c
+    k = np.sqrt((centres[:, 0] / a) ** 2 + (centres[:, 1] / b) ** 2 + (centres[:, 2] / b) ** 2)
+    inside = k < 0.985
+    return m.submesh([np.where(~inside)[0]], append=True), m.submesh([np.where(inside)[0]], append=True), plain
+
+
+def body():
+    spine = list(SPINE)
+    for _ in range(3):   # smooth the spine (Chaikin), keeping its ends
+        q = [spine[0]]
+        for a, c in zip(spine[:-1], spine[1:]):
+            q += [tuple(0.75 * u + 0.25 * v for u, v in zip(a, c)), tuple(0.25 * u + 0.75 * v for u, v in zip(a, c))]
+        spine = q + [spine[-1]]
+    pts = [p(x, y) for x, y, _, _ in spine]
+    return kit.sweep(pts, [h * PX for *_, h, _ in spine], [w * PX for *_, w in spine], sections=20, up=(1, 0, 0))
+
+
+def stalks():
+    (share, bx, by), (out, ex, ey) = STALKS
+    neck = SPINE[1][3]
+    tubes, eyes, pupils = [], [], []
+    for side in (1, -1):
+        base = p(bx, by, side * share * neck * PX)
+        eye = p(ex, ey, side * out * PX)
+        tubes.append(kit.tube([base, eye], 14 * PX, sections=8))
+        eyes.append(kit.ellipsoid(eye, (EYE_R * PX,) * 3, rings=10, segments=16))
+        pupils.append(kit.ellipsoid(eye + (0, 0, -EYE_R * PX * 0.75), (EYE_R * PX * PUPIL,) * 2 + (EYE_R * PX * 0.35,),
+                                    rings=8, segments=12))
+    return tubes, eyes, pupils
+
+
+def mouth(body_mesh):
+    """The "^" on the front of the neck: each point goes on the body's
+    front-most skin at that height and side."""
+    v = body_mesh.vertices
+    pts = []
+    for dx, y in MOUTH:
+        want = p(0, y, dx * PX)
+        near = v[(np.abs(v[:, 1] - want[1]) < 0.06) & (np.abs(v[:, 0] - want[0]) < 0.06)]
+        z = near[:, 2].min() if len(near) else p(150, y)[2]
+        pts.append(np.array([want[0], want[1], z - 0.015]))
+    return kit.tube(pts, 7 * PX, sections=6)
+
+
+def hole():
+    """Black half circle at the bottom front of the shell, with two eyes."""
+    c, a, b = shell_dims()
+    r, edge = HOLE_R * a, c[1] - HOLE_EDGE * b
+
+    def front(u, v, lift):
+        y = edge + v
+        k = 1 - (u / a) ** 2 - ((y - c[1]) / b) ** 2
+        return np.array([u, y, c[2] - b * math.sqrt(max(k, 0)) - lift])
+    n = 24
+    outline = [(r * math.cos(math.pi * i / n), r * math.sin(math.pi * i / n)) for i in range(n + 1)]
+    m = kit.flat_shape(outline, 0.01)
+    v, f = kit.trimesh.remesh.subdivide_to_size(m.vertices, m.faces, max_edge=r / 6)
+    m = kit.trimesh.Trimesh(np.array([front(x, y, 0.012 + z) for x, y, z in v]), f)
+    m.fix_normals()
+    eyes, pupils = [], []
+    for side in (1, -1):
+        e = front(side * 0.32 * r, 0.42 * r, 0.03)
+        er = 0.2 * r
+        eyes.append(kit.ellipsoid(e, (er, er, er * 0.6), rings=8, segments=14))
+        pupils.append(kit.ellipsoid(e + (0, 0, -er * 0.5), (er * 0.5, er * 0.5, er * 0.25), rings=6, segments=10))
+    return m, kit.trimesh.util.concatenate(eyes), kit.trimesh.util.concatenate(pupils)
+
+
+def build():
+    shell_mesh, groove, plain = shell()
+    b = body()
+    tubes, eyes, pupils = stalks()
+    mo = mouth(b)
+    hole_mesh, hole_eyes, hole_pupils = hole()
+    cat = kit.trimesh.util.concatenate
+    parts = {
+        "Shell": shell_mesh,
+        "Groove": groove,
+        "Body": b,
+        "BodyRim": kit.outline_shell(b, KEYLINE_W),
+        "Stalks": cat(tubes),
+        "Eyes": cat(eyes),
+        "Outline": cat([kit.outline_shell(plain, KEYLINE_W)] + [kit.outline_shell(m, KEYLINE_W) for m in tubes + eyes]),
+        "Face": cat(pupils + [mo]),
+        "Hole": hole_mesh,
+        "HoleEyes": hole_eyes,
+        "HolePupils": hole_pupils,
+    }
+    colours = {"Shell": SHELL_RED, "Groove": BLACK, "Body": BODY_TAN, "BodyRim": BLACK, "Stalks": BODY_TAN,
+               "Eyes": WHITE, "Outline": BLACK, "Face": BLACK, "Hole": BLACK, "HoleEyes": WHITE, "HolePupils": BLACK}
+    c, a, sb = shell_dims()
+    r = lambda v: [round(float(x), 3) for x in v]
+    head = ["Stalks", "Eyes", "Face"]
+    # The stalks' outline is in Outline with the shell's, so it stays put;
+    # the outline round the stalks and eyes moves with the head instead.
+    parts["Outline"] = cat([kit.outline_shell(plain, KEYLINE_W)])
+    parts["HeadRim"] = cat([kit.outline_shell(m, KEYLINE_W) for m in tubes + eyes])
+    colours["HeadRim"] = BLACK
+    head.append("HeadRim")
+    # Crawl: the body stretches about the shell's middle; the head rides on its front.
+    neck = p(SPINE[2][0], SPINE[2][1])
+    dz, dy = (STRETCH - 1) * (neck[2] - c[2]), (FLATTEN - 1) * neck[1]
+    moving = [
+        {"parts": ["Body", "BodyRim"], "hinge": r((0, 0, c[2])),
+         "keys": [[0, [0, 0, 0], [1, 1, 1]], [0.5, [0, 0, 0], [1, FLATTEN, STRETCH]], [1, [0, 0, 0], [1, 1, 1]]]},
+        {"parts": head, "hinge": [0, 0, 0],
+         "keys": [[0, [0, 0, 0], [1, 1, 1]], [0.5, r((0, dy, dz)), [1, 1, 1]], [1, [0, 0, 0], [1, 1, 1]]]},
+    ]
+    # Fright: hop, pull in, shake, come out.
+    total = HOP_SECONDS + SHAKE_SECONDS + OUT_SECONDS
+    t_in, t_out = HOP_SECONDS / total, (HOP_SECONDS + SHAKE_SECONDS) / total
+    q = lambda v: round(v, 4)
+    hop = [[0, [0, 0, 0], [1, 1, 1]], [q(t_in / 2), [0, HOP, 0], [1, 1, 1]], [q(t_in), [0, 0, 0], [1, 1, 1]],
+           [1, [0, 0, 0], [1, 1, 1]]]
+    shake = [[0, [0, 0, 0], [1, 1, 1], 0], [q(t_in), [0, 0, 0], [1, 1, 1], 0]]
+    for i in range(1, SHAKES + 1):
+        shake.append([q(t_in + (t_out - t_in) * i / (SHAKES + 1)), [0, 0, 0], [1, 1, 1], SHAKE * (-1) ** i])
+    shake += [[q(t_out), [0, 0, 0], [1, 1, 1], 0], [1, [0, 0, 0], [1, 1, 1], 0]]
+    small = [0.05, 0.05, 0.05]
+    pull = [[0, [0, 0, 0], [1, 1, 1], 0, 1], [q(t_in * 0.7), [0, 0, 0], small, 0, 0],
+            [q(t_out), [0, 0, 0], small, 0, 0], [1, [0, 0, 0], [1, 1, 1], 0, 1]]
+    show = [[0, [0, 0, 0], [1, 1, 1], 0, 0], [q(t_in * 0.5), [0, 0, 0], [1, 1, 1], 0, 0],
+            [q(t_in * 0.7), [0, 0, 0], [1, 1, 1], 0, 1], [q(t_out), [0, 0, 0], [1, 1, 1], 0, 1],
+            [q(t_out + 0.3 * (1 - t_out)), [0, 0, 0], [1, 1, 1], 0, 0], [1, [0, 0, 0], [1, 1, 1], 0, 0]]
+    inside = r((0, c[1] - HOLE_EDGE * sb, c[2]))
+    moving += [
+        {"parts": "all", "hinge": [0, 0, 0], "onEvent": "fright", "keys": hop},
+        {"parts": "all", "hinge": r((0, 0, c[2])), "axis": [0, 0, 1], "onEvent": "fright", "keys": shake},
+        {"parts": ["Body", "BodyRim"] + head, "hinge": inside, "onEvent": "fright", "keys": pull},
+        {"parts": ["Hole", "HoleEyes", "HolePupils"], "hinge": inside, "onEvent": "fright",
+         "hiddenAtRest": True, "keys": show},
+    ]
+    extras = {"moving": moving, "loopSeconds": LOOP_SECONDS, "eventSeconds": {"fright": round(total, 2)},
+              "hiddenAtRest": ["Hole", "HoleEyes", "HolePupils"], "shakeSeconds": SHAKE_SECONDS,
+              "motionFrames": 30, "eventFrames": {"fright": 68},
+              "motionView": {"azimuth": -90, "elevation": 5},
+              "eventViews": {"fright": {"azimuth": -30, "elevation": 10, "zoom": 1.3}},
+              "looks": {"hiding": {"hide": ["Body", "BodyRim"] + head, "show": ["Hole", "HoleEyes", "HolePupils"]}}}
+    return parts, colours, extras
+
+
+if __name__ == "__main__":
+    parts, colours, extras = build()
+    info = kit.export(sys.argv[1], parts, colours, extras)
+    print("size", info["size"], "triangles", info["triangles"])
+    for name, part in info["parts"].items():
+        print(f"  {name}: {part['triangles']}")
