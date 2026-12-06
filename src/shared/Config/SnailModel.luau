@@ -18,14 +18,14 @@ SnailModel.bodyCentre = table.freeze({ 0, 1.447, 0 })
 -- Length (eyes to tail) in model space, and the length the game scales it
 -- to (about the bee's). The ground is at model y 0, `feetBelowCentre`
 -- below the shell's middle; the model's top is at `modelTop`.
-SnailModel.modelLength = 3.078
+SnailModel.modelLength = 3.149
 SnailModel.length = 3
 SnailModel.feetBelowCentre = 1.447
 SnailModel.modelTop = 2.457
 -- Parts used to find which way Studio's import faced the model: one to
 -- the front (-z) and one to the right (+x) of the shell's middle.
 SnailModel.frontPart =
-	table.freeze({ name = "Pupils", centre = table.freeze({ 0, 2.031, -1.505 }) })
+	table.freeze({ name = "Pupils", centre = table.freeze({ 0, 2.066, -1.575 }) })
 SnailModel.rightPart =
 	table.freeze({ name = "Groove", centre = table.freeze({ 0.4, 1.43, -0.054 }) })
 -- Studio's import turns models round (degrees about up); as for the fly.
