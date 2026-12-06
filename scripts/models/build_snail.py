@@ -44,7 +44,7 @@ KEYLINE_W = 0.03
 GROUND = 1165
 SHELL = (717, 545, 420)      # centre x, y and radius (px)
 SHELL_WIDE = 0.62            # shell half thickness, as a share of its radius (front view)
-GROOVE_R = 34                # px, half width of the spiral groove (Wylie: twice as thick again)
+GROOVE_R = 30.6              # px, half width of the spiral groove (Wylie: 90% of the last one)
 GROOVE_DEPTH = 20            # px, how deep it is pressed in
 
 SHELL_RED = (165, 27, 17, 255)    # a51b11 (Wylie)
@@ -72,6 +72,9 @@ SPINE = [(190, 560, 25, 70), (190, 600, 40, 105), (192, 700, 50, 120), (225, 800
          (1345, 912, 22, 35)]
 STALKS = ((0.8, 190, 570), (127, 110, 295))   # base (share of neck half width, x, y), eye (x out px, x, y)
 EYE_R = 50
+# Wylie: the eye sits on the front of the stalk's tip, not centred on it, so
+# the stalk meets the eye low at its back (share of EYE_R, forward and up).
+EYE_ON_TIP = (0.6, 0.3)
 PUPIL = 0.5                  # pupil size, share of the eye
 MOUTH = [(-35, 755), (-15, 725), (0, 715), (15, 725), (35, 755)]   # front view px from the middle, y side view
 
@@ -176,8 +179,9 @@ def stalks():
     tubes, eyes, pupils = [], [], []
     for side in (1, -1):
         base = p(bx, by, side * share * neck * PX)
-        eye = p(ex, ey, side * out * PX)
-        tubes.append(kit.tube([base, eye], 14 * PX, sections=8))
+        tip = p(ex, ey, side * out * PX)
+        eye = p(ex - EYE_ON_TIP[0] * EYE_R, ey - EYE_ON_TIP[1] * EYE_R, side * out * PX)
+        tubes.append(kit.tube([base, tip], 14 * PX, sections=8))
         eyes.append(kit.ellipsoid(eye, (EYE_R * PX,) * 3, rings=10, segments=16))
         pupils.append(kit.ellipsoid(eye + (0, 0, -EYE_R * PX * 0.75), (EYE_R * PX * PUPIL,) * 2 + (EYE_R * PX * 0.35,),
                                     rings=8, segments=12))
