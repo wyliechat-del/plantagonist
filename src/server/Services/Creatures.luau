@@ -21,6 +21,7 @@ local FlyModel = require(ReplicatedStorage.Shared.Config.FlyModel)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
+local SnailModel = require(ReplicatedStorage.Shared.Config.SnailModel)
 local SpiderModel = require(ReplicatedStorage.Shared.Config.SpiderModel)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local Steering = require(ReplicatedStorage.Shared.Rules.Steering)
@@ -393,6 +394,77 @@ local function dressBee(root: BasePart): number?
 	return BeeModel.modelHeight * scale - half
 end
 
+local snailWarned = false
+
+-- Dresses a snail's root part (the block that is caught and eaten) with a
+-- copy of the Snail model from ServerStorage, SnailModel.length long with
+-- its foot on the bottom of the block. Each part keeps its place from the
+-- root (`RestOffset`) and its size (`RestSize`); the hole parts start
+-- hidden. The client crawls it and plays the fright. Returns the model's
+-- top above the root's middle, or nil (with one warning) without the model.
+local function dressSnail(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(SnailModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not snailWarned then
+			snailWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {SnailModel.model}; snails stay plain blocks. Import models/creatures/{SnailModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "SnailModel"
+	for _, item in model:GetDescendants() do
+		if SnailModel.previewOnly[item.Name] then
+			item:Destroy()
+		end
+	end
+	local scale = SnailModel.length / SnailModel.modelLength
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(SnailModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local origin, signX, signZ = importFrame(model, centre, SnailModel)
+	local half = root.Size.Y / 2
+	local lift = CFrame.new(0, SnailModel.feetBelowCentre * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = SnailModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			item.Transparency = if SnailModel.hiddenAtRest[item.Name] then 1 else 0
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space (studs, shell's middle at the origin) sits in the
+	-- root's space, and which way the import left its axes.
+	local c = SnailModel.bodyCentre
+	root:SetAttribute(
+		"SnailOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("SnailSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("SnailScale", scale)
+	root:SetAttribute("SnailPhase", Util.random() * SnailModel.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, SnailModel.tag)
+	return SnailModel.modelTop * scale - half
+end
+
 local function spawnCreature(id: string, territory: string, native: boolean)
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
@@ -428,6 +500,8 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressSpider(part), SpiderModel.labelGap
 		elseif id == "bee" then
 			top, gap = dressBee(part), BeeModel.labelGap
+		elseif id == "snail" then
+			top, gap = dressSnail(part), SnailModel.labelGap
 		end
 		Util.label(part, label, if top then top + gap else size / 2 + 1)
 	end
@@ -604,8 +678,10 @@ local function moveTick(dt: number)
 				creature.dodgeSide = side
 				-- A creature that circles flies its circle after the hop.
 				local circle = CreaturesConfig.fleeCircle[creature.id]
+				local hide = CreaturesConfig.frightHide[creature.id]
 				local seconds = if circle
 					then CreaturesConfig.frightHopSeconds + circle.seconds
+					elseif hide then CreaturesConfig.frightHopSeconds + hide.seconds
 					else CreaturesConfig.dodgeSeconds
 				creature.dodgeStart = now
 				creature.dodgeUntil = now + seconds
@@ -631,6 +707,10 @@ local function moveTick(dt: number)
 				)
 			end
 			nx, nz = creature.x + dx * step, creature.z + dz * step
+			if CreaturesConfig.frightHide[creature.id] then
+				-- Hiding in its shell: stays where it is.
+				nx, nz = creature.x, creature.z
+			end
 			nx, nz = MapRules.clampToTerritory(Map, creature.territory, nx, nz)
 		else
 			local speed = if isFly
@@ -672,13 +752,13 @@ local function moveTick(dt: number)
 		creature.x, creature.z = nx, nz
 		local height = if isFly
 			then CreaturesConfig.flies.hoverHeight + Steering.bob(now, creature.phase, 1)
-			else creature.radius
-				+ Steering.bob(now, creature.phase, creature.radius * 0.6)
-				+ Steering.hop(
-					now - creature.dodgeStart,
-					CreaturesConfig.frightHopSeconds,
-					CreaturesConfig.frightHopHeight
-				)
+			else creature.radius + (if CreaturesConfig.grounded[creature.id]
+				then 0
+				else Steering.bob(now, creature.phase, creature.radius * 0.6)) + Steering.hop(
+				now - creature.dodgeStart,
+				CreaturesConfig.frightHopSeconds,
+				CreaturesConfig.frightHopHeight
+			)
 		local position = Vector3.new(creature.x, ground + height, creature.z)
 		local facing = Vector3.new(creature.x - oldX, 0, creature.z - oldZ)
 		local frame = if facing.Magnitude > 0.01

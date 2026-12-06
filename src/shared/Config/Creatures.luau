@@ -35,6 +35,17 @@ Creatures.dodgeCooldown = 2
 Creatures.fleeCircle = table.freeze({
 	bee = table.freeze({ seconds = 3 }),
 })
+-- Creatures that hide instead of running: after the fright hop they stay
+-- put for `seconds` (Wylie: the snail shakes in its shell for 2.5 s, then
+-- takes 0.5 s to come back out; SnailModel.shakeSeconds + outSeconds).
+-- They can still be eaten while they hide.
+Creatures.frightHide = table.freeze({
+	snail = table.freeze({ seconds = 3 }),
+})
+-- Creatures that stay on the ground instead of bobbing as they go.
+Creatures.grounded = table.freeze({
+	snail = true,
+})
 -- Creatures won't walk up anything steeper than this many studs per step,
 -- so they go round hills instead of through them.
 Creatures.maxClimb = 1.5

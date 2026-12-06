@@ -17,6 +17,7 @@ for _, name in
 		"Strands",
 		"Spiders",
 		"Bees",
+		"Snails",
 		"CowPoo",
 	}
 do
