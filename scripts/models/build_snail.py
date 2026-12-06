@@ -44,7 +44,7 @@ KEYLINE_W = 0.03
 GROUND = 1165
 SHELL = (717, 545, 420)      # centre x, y and radius (px)
 SHELL_WIDE = 0.62            # shell half thickness, as a share of its radius (front view)
-GROOVE_R = 12                # px, half width and depth of the spiral groove
+GROOVE_R = 17                # px, half width and depth of the spiral groove (Wylie: thicker)
 
 SHELL_RED = (165, 27, 17, 255)    # a51b11 (Wylie)
 BODY_TAN = (169, 138, 100, 255)   # a98a64 (Wylie)
@@ -76,11 +76,23 @@ MOUTH = [(-35, 755), (-15, 725), (0, 715), (15, 725), (35, 755)]   # front view 
 
 # The star spiral (side view px), one line from the open end of the
 # spiral round into the star.
-SPIRAL = [(555, 740), (640, 785), (715, 795), (800, 780), (880, 720), (935, 620), (940, 520),
-          (900, 420), (830, 355), (720, 318), (620, 340), (545, 410), (512, 500), (525, 580),
-          (570, 630), (650, 662)]
-STAR = [(733, 604), (828, 622), (805, 552), (848, 478), (757, 468), (687, 402), (658, 482),
-        (595, 520), (655, 572), (655, 605)]
+# Traced from Wylie's second reference (art/snail-spiral-reference.png):
+# shell centre (765, 1255), radius 445 there, scaled onto SHELL.
+REF = (765, 1255, 445)
+SPIRAL_REF = [(452, 1135), (432, 1250), (445, 1350), (480, 1450), (540, 1530), (620, 1580), (720, 1597),
+              (820, 1585), (900, 1550), (970, 1490), (1015, 1410), (1040, 1320), (1042, 1240), (1030, 1170),
+              (1000, 1100), (950, 1040), (880, 995), (800, 982), (720, 990), (650, 1025), (600, 1080),
+              (575, 1150), (572, 1210), (578, 1255)]
+STAR_REF = [(595, 1272), (700, 1290), (710, 1390), (783, 1335), (862, 1358), (850, 1275), (888, 1183),
+            (800, 1183), (750, 1123), (712, 1200), (670, 1223)]
+
+
+def from_ref(pts):
+    k = SHELL[2] / REF[2]
+    return [(SHELL[0] + (x - REF[0]) * k, SHELL[1] + (y - REF[1]) * k) for x, y in pts]
+
+
+SPIRAL, STAR = from_ref(SPIRAL_REF), from_ref(STAR_REF)
 
 HOLE_R = 0.85                # hole radius, share of the shell's half thickness
 HOLE_EDGE = 1.0              # the hole's flat edge, share of the shell radius below its middle (Wylie: down to the bottom)

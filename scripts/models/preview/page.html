@@ -62,7 +62,12 @@ window.setup = async (url, info, size) => {
       movers.push({ pivot, mv, hinge: local, axis: new THREE.Vector3(...(mv.axis || [0, 1, 0])) });
     }
   }
-  const box = new THREE.Box3().setFromObject(gltf.scene);
+  // Frame the model itself, not preview-only extras (like a patch of ground).
+  const box = new THREE.Box3();
+  gltf.scene.updateMatrixWorld(true);
+  for (const [name, m] of Object.entries(nodes)) {
+    if (!(info.previewOnly || []).includes(name)) box.expandByObject(m);
+  }
   box.getCenter(centre);
   radius = box.getSize(new THREE.Vector3()).length() / 2;
 };
