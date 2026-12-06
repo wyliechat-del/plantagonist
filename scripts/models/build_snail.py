@@ -44,7 +44,8 @@ KEYLINE_W = 0.03
 GROUND = 1165
 SHELL = (717, 545, 420)      # centre x, y and radius (px)
 SHELL_WIDE = 0.62            # shell half thickness, as a share of its radius (front view)
-GROOVE_R = 17                # px, half width and depth of the spiral groove (Wylie: thicker)
+GROOVE_R = 34                # px, half width of the spiral groove (Wylie: twice as thick again)
+GROOVE_DEPTH = 20            # px, how deep it is pressed in
 
 SHELL_RED = (165, 27, 17, 255)    # a51b11 (Wylie)
 BODY_TAN = (169, 138, 100, 255)   # a98a64 (Wylie)
@@ -92,6 +93,10 @@ def from_ref(pts):
     return [(SHELL[0] + (x - REF[0]) * k, SHELL[1] + (y - REF[1]) * k) for x, y in pts]
 
 
+# Wylie: the bottom of the outer arc came too low; squeeze the part below
+# the middle up by ARC_TIGHTEN.
+ARC_TIGHTEN = 0.85
+SPIRAL_REF = [(x, y if y <= REF[1] else REF[1] + (y - REF[1]) * ARC_TIGHTEN) for x, y in SPIRAL_REF]
 SPIRAL, STAR = from_ref(SPIRAL_REF), from_ref(STAR_REF)
 
 HOLE_R = 0.85                # hole radius, share of the shell's half thickness
@@ -136,21 +141,21 @@ def dense(pts, step=10):
 def shell():
     """Shell with the star spiral pressed into both sides: (shell, groove, plain)."""
     c, a, b = shell_dims()
-    plain = kit.ellipsoid(c, (a, b, b), rings=28, segments=44)
+    plain = kit.ellipsoid(c, (a, b, b), rings=40, segments=64)
     line = dense(chaikin(SPIRAL) + STAR)
     cutters = []
     for side in (1, -1):
         # The drawing is the left side (-x); the right side is its mirror.
         pts = [on_shell((GROUND - y) * PX, (x - SHELL[0]) * PX + c[2], side) for x, y in line]
-        w = [GROOVE_R * PX] * len(pts)
-        cutters.append(kit.sweep(pts, w, w, sections=8, up=(1, 0, 0)))
+        w, d = [GROOVE_R * PX] * len(pts), [GROOVE_DEPTH * PX] * len(pts)
+        cutters.append(kit.sweep(pts, w, d, sections=12, up=(1, 0, 0)))
     m = plain
     for cut in cutters:
         m = m.difference(cut, engine="manifold")
     # Faces below the shell's surface are the inside of the groove.
     centres = m.triangles_center - c
     k = np.sqrt((centres[:, 0] / a) ** 2 + (centres[:, 1] / b) ** 2 + (centres[:, 2] / b) ** 2)
-    inside = k < 0.985
+    inside = k < 0.996
     return m.submesh([np.where(~inside)[0]], append=True), m.submesh([np.where(inside)[0]], append=True), plain
 
 
