@@ -42,6 +42,15 @@ Creatures.fleeCircle = table.freeze({
 Creatures.frightHide = table.freeze({
 	snail = table.freeze({ seconds = 3 }),
 })
+-- Creatures that fly up when frightened instead of hopping (Wylie: the
+-- wasp, build 25E). The flee lasts `seconds` (the length of the preview's
+-- flee clip, WaspModel's flee moves): it runs away as usual while it
+-- climbs `height` studs by `upShare` of the flee, holds, and comes back
+-- down from `downShare`. If its way is blocked it stops running but
+-- finishes the flee.
+Creatures.fleeRise = table.freeze({
+	wasp = table.freeze({ seconds = 2.4, height = 4, upShare = 0.15, downShare = 0.85 }),
+})
 -- Creatures that stay on the ground instead of bobbing as they go.
 Creatures.grounded = table.freeze({
 	snail = true,

@@ -23,6 +23,7 @@ local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local SnailModel = require(ReplicatedStorage.Shared.Config.SnailModel)
 local SpiderModel = require(ReplicatedStorage.Shared.Config.SpiderModel)
+local WaspModel = require(ReplicatedStorage.Shared.Config.WaspModel)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local Steering = require(ReplicatedStorage.Shared.Rules.Steering)
 
@@ -465,6 +466,71 @@ local function dressSnail(root: BasePart): number?
 	return SnailModel.modelTop * scale - half
 end
 
+local waspWarned = false
+
+-- Dresses a wasp's root part (the block that is caught and eaten) with a
+-- copy of the Wasp model from ServerStorage, WaspModel.length long with
+-- its feet at the bottom of the block. Each part keeps its place from the
+-- root (`RestOffset`). The client flaps the wings, antennae and legs and
+-- plays the flee. Returns the model's top above the root's middle, or nil
+-- (with one warning) without the model.
+local function dressWasp(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(WaspModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not waspWarned then
+			waspWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {WaspModel.model}; wasps stay plain blocks. Import models/creatures/{WaspModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "WaspModel"
+	local scale = WaspModel.length / WaspModel.modelLength
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(WaspModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local origin, signX, signZ = importFrame(model, centre, WaspModel)
+	local half = root.Size.Y / 2
+	local lift = CFrame.new(0, WaspModel.feetBelowCentre * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = WaspModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			item.Transparency = WaspModel.transparency[item.Name] or 0
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space (studs, thorax's middle at bodyCentre) sits in the
+	-- root's space, and which way the import left its axes.
+	local c = WaspModel.bodyCentre
+	root:SetAttribute(
+		"WaspOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("WaspSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("WaspScale", scale)
+	root:SetAttribute("WaspPhase", Util.random() * WaspModel.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, WaspModel.tag)
+	return WaspModel.height * scale - half
+end
+
 local function spawnCreature(id: string, territory: string, native: boolean)
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
@@ -502,6 +568,8 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressBee(part), BeeModel.labelGap
 		elseif id == "snail" then
 			top, gap = dressSnail(part), SnailModel.labelGap
+		elseif id == "wasp" then
+			top, gap = dressWasp(part), WaspModel.labelGap
 		end
 		Util.label(part, label, if top then top + gap else size / 2 + 1)
 	end
@@ -639,7 +707,12 @@ local function pickCowTarget(cow: Cow)
 end
 
 -- Stops a dodge early (the way is blocked), and the bee's angry face with it.
+-- A creature that flies up (fleeRise) stops running but finishes its flee.
 local function endDodge(creature: Creature, now: number)
+	if CreaturesConfig.fleeRise[creature.id] then
+		creature.dodgeX, creature.dodgeZ = 0, 0
+		return
+	end
 	if now < creature.dodgeUntil then
 		creature.part:SetAttribute("FleeSeconds", now - creature.dodgeStart)
 	end
@@ -679,9 +752,11 @@ local function moveTick(dt: number)
 				-- A creature that circles flies its circle after the hop.
 				local circle = CreaturesConfig.fleeCircle[creature.id]
 				local hide = CreaturesConfig.frightHide[creature.id]
+				local rise = CreaturesConfig.fleeRise[creature.id]
 				local seconds = if circle
 					then CreaturesConfig.frightHopSeconds + circle.seconds
 					elseif hide then CreaturesConfig.frightHopSeconds + hide.seconds
+					elseif rise then rise.seconds
 					else CreaturesConfig.dodgeSeconds
 				creature.dodgeStart = now
 				creature.dodgeUntil = now + seconds
@@ -750,15 +825,24 @@ local function moveTick(dt: number)
 			newTarget(creature)
 		end
 		creature.x, creature.z = nx, nz
+		local rise = CreaturesConfig.fleeRise[creature.id]
 		local height = if isFly
 			then CreaturesConfig.flies.hoverHeight + Steering.bob(now, creature.phase, 1)
 			else creature.radius + (if CreaturesConfig.grounded[creature.id]
 				then 0
-				else Steering.bob(now, creature.phase, creature.radius * 0.6)) + Steering.hop(
-				now - creature.dodgeStart,
-				CreaturesConfig.frightHopSeconds,
-				CreaturesConfig.frightHopHeight
-			)
+				else Steering.bob(now, creature.phase, creature.radius * 0.6)) + (if rise
+				then Steering.rise(
+					now - creature.dodgeStart,
+					rise.seconds,
+					rise.height,
+					rise.upShare,
+					rise.downShare
+				)
+				else Steering.hop(
+					now - creature.dodgeStart,
+					CreaturesConfig.frightHopSeconds,
+					CreaturesConfig.frightHopHeight
+				))
 		local position = Vector3.new(creature.x, ground + height, creature.z)
 		local facing = Vector3.new(creature.x - oldX, 0, creature.z - oldZ)
 		local frame = if facing.Magnitude > 0.01

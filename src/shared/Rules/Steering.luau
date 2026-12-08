@@ -94,6 +94,28 @@ function Steering.hop(elapsed: number, seconds: number, height: number): number
 	return height * math.sin(math.pi * elapsed / seconds)
 end
 
+-- Extra height of a creature that flies up when frightened (the wasp),
+-- `elapsed` seconds into a flee of `seconds`: it climbs to `height` by
+-- `upShare` of the flee, holds, and comes back down from `downShare` to
+-- the end, easing in and out. 0 before and after.
+function Steering.rise(
+	elapsed: number,
+	seconds: number,
+	height: number,
+	upShare: number,
+	downShare: number
+): number
+	if elapsed <= 0 or elapsed >= seconds then
+		return 0
+	end
+	local share = elapsed / seconds
+	local f = if share < upShare
+		then share / upShare
+		elseif share > downShare then (1 - share) / (1 - downShare)
+		else 1
+	return height * f * f * (3 - 2 * f)
+end
+
 -- Direction of a creature flying in a circle: its first direction
 -- (`dx`, `dz`) turned round by the share of the circle done after
 -- `elapsed` of `seconds` (a full turn at the end), anticlockwise seen from
