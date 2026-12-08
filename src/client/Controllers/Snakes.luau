@@ -5,8 +5,9 @@
 	one and back, and the tongue flicks in and out on its own clock. When
 	it gets a fright (the server sets `FleeStart` and `FleeSeconds` on the
 	root) the snake jumps into its coils, squints, rattles its raised tail
-	and uncoils; the slither eases out and back in around it. The hiss and
-	the rattle play on the snake while it is coiled.
+	and uncoils; the slither eases out and back in around it. The rattle
+	plays on the snake while it is coiled (its hiss is its movement loop,
+	in Controllers/CreatureSounds).
 
 	Moves come from Config/SnakeMoves in model space; `SnakeOrigin`,
 	`SnakeSigns` and `SnakeScale` on the root turn them into the root's
@@ -39,7 +40,6 @@ type State = {
 	-- Set when model parts arrive or leave, so the part list is rebuilt.
 	dirty: boolean,
 	connections: { RBXScriptConnection },
-	hissFor: number?,
 	rattle: Sound?,
 }
 
@@ -95,29 +95,21 @@ local function newSound(name: string, root: BasePart): Sound?
 	local sound = Instance.new("Sound")
 	sound.SoundId = id
 	sound.Volume = Sounds.volume
-	sound.RollOffMaxDistance = SnakeModel.soundDistance
+	sound.RollOffMode = Enum.RollOffMode.Linear
+	sound.RollOffMinDistance = Sounds.creatureFull
+	sound.RollOffMaxDistance = Sounds.creatureSilent
 	sound.Parent = root
 	return sound
 end
 
--- The hiss as the coil starts, then the rattle looped until it uncoils.
+-- The rattle looped while it is coiled.
 local function playSounds(
 	state: State,
 	root: BasePart,
-	start: number,
+	_start: number,
 	elapsed: number?,
 	seconds: number
 )
-	if elapsed and state.hissFor ~= start then
-		state.hissFor = start
-		local hiss = newSound(SnakeModel.hissSound, root)
-		if hiss then
-			hiss.Ended:Once(function()
-				hiss:Destroy()
-			end)
-			hiss:Play()
-		end
-	end
 	local rattling = elapsed ~= nil
 		and elapsed >= SnakeModel.rattleFrom
 		and elapsed < SnakeModel.rattleUntil * seconds

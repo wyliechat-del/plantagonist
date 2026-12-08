@@ -142,6 +142,9 @@ local function dressNut(root: BasePart)
 end
 
 function Pickups.dropNuts(origin: Vector3, count: number)
+	if count > 0 then
+		Effects.sound("plantDrop", origin)
+	end
 	for _ = 1, count do
 		local spot = landingSpot(origin)
 		local nut = Util.part({
@@ -460,6 +463,9 @@ function Pickups.start()
 	folder = Util.folder("Pickups")
 	-- Power ups in lost slots pop out as fruit.
 	Plants.levelChanged:connect(function(plant, _old, _new, popped)
+		if #popped > 0 then
+			Effects.sound("plantDrop", plant.root.Position)
+		end
 		for _, id in popped do
 			Pickups.dropFruit(plant.root.Position, id)
 		end

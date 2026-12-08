@@ -805,6 +805,25 @@ function MapRules.fenceScaleForTop(
 	return (top - groundShow / 2) / (topRail + postHeight / 2 - beamMiddle + railThick / 2)
 end
 
+-- Points every `spacing` studs along a line of { x, z } points, starting
+-- half a step in from its start; each { x, z }.
+function MapRules.pointsAlong(line: { { number } }, spacing: number): { { number } }
+	local out = {}
+	local carry = spacing / 2
+	for i = 1, #line - 1 do
+		local a, b = line[i], line[i + 1]
+		local dx, dz = b[1] - a[1], b[2] - a[2]
+		local length = math.sqrt(dx * dx + dz * dz)
+		local d = carry
+		while d <= length do
+			table.insert(out, { a[1] + dx * d / length, a[2] + dz * d / length })
+			d += spacing
+		end
+		carry = d - length
+	end
+	return out
+end
+
 -- Strips that fill a half oval `depth` deep and `halfWidth` each way:
 -- `count` strips side by side, each { middle along, length out }.
 function MapRules.halfOvalStrips(depth: number, halfWidth: number, count: number): { { number } }

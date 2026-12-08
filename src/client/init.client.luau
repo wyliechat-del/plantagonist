@@ -16,6 +16,7 @@ for _, name in
 		"ForestGate",
 		"CaveEyes",
 		"FarmGate",
+		"CreatureSounds",
 		"Strands",
 		"Spiders",
 		"Bees",

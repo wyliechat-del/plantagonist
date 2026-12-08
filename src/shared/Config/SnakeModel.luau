@@ -72,15 +72,14 @@ SnakeModel.loopSeconds = 1.6
 SnakeModel.fleeSeconds = 3
 SnakeModel.blendSeconds = 0.2
 
--- Sounds (names in Config/Sounds) on the fleeing snake: the hiss as it
--- jumps into its coils, then the rattle, looped, from `rattleFrom` seconds
--- (when the hiss ends) until `rattleUntil` of the flee (when it uncoils).
-SnakeModel.hissSound = "snakeHiss"
+-- Sound (name in Config/Sounds) on the fleeing snake: the rattle, looped,
+-- from `rattleFrom` seconds (as it lands in its coils) until `rattleUntil`
+-- of the flee (when it uncoils). Build 26: the hiss is now its normal
+-- movement loop (Config/Sounds creatureLoops), heard at the creature
+-- distances (Sounds.creatureFull / creatureSilent) like the rattle.
 SnakeModel.rattleSound = "snakeRattle"
-SnakeModel.rattleFrom = 0.9
+SnakeModel.rattleFrom = 0.3
 SnakeModel.rattleUntil = 0.88
--- Studs within which the snake's sounds can be heard.
-SnakeModel.soundDistance = 80
 
 -- Tag on each snake's root part, so the client animates it.
 SnakeModel.tag = "SnakeModel"

@@ -25,6 +25,7 @@ local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
+local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 
 local Util = require(script.Parent.Util)
@@ -645,6 +646,36 @@ local function dropEmitter(
 end
 
 -- The three-tier fountain in the middle, with moving water.
+-- A looped place sound (Config/Sounds `places`) on an unseen part at
+-- `position` (build 26). It plays on every player's game, fading by
+-- distance from their plant.
+local function placeSound(parent: Instance, place: any, position: Vector3)
+	local id = Sounds.ids[place.sound]
+	if id == nil or id == "" then
+		return
+	end
+	local holder = Util.part({
+		Name = "PlaceSound",
+		Size = Vector3.one,
+		Position = position,
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Parent = parent,
+	})
+	local sound = Instance.new("Sound")
+	sound.Name = place.sound
+	sound.SoundId = id
+	sound.Looped = true
+	sound.Volume = Sounds.volume
+	sound.RollOffMode = Enum.RollOffMode.Linear
+	sound.RollOffMinDistance = place.full
+	sound.RollOffMaxDistance = place.silent
+	sound.Parent = holder
+	sound:Play()
+end
+
 local function fountain(parent: Instance)
 	local f = Map.Conservatory.fountain
 	local holder = Instance.new("Model")
@@ -663,6 +694,7 @@ local function fountain(parent: Instance)
 		Parent = holder,
 	}, 0, GROUND, 0, f.plinthWidth, f.plinthHeight)
 	local floor = GROUND + f.plinthHeight
+	placeSound(holder, Sounds.places.fountain, Vector3.new(0, floor + 4, 0))
 	local dropHolder = Util.part({
 		Name = "DropHolder",
 		Size = Vector3.one,
@@ -1141,6 +1173,13 @@ local function ropeBridgeModel(options: {
 	end
 	CollectionService:AddTag(model, bridge.swayTag)
 	model.Parent = options.parent
+	-- The creak along the deck (build 26), outside the swaying model.
+	local creak = Sounds.places.bridge
+	local creaks = math.max(1, math.ceil(length / creak.spacing))
+	for i = 1, creaks do
+		local offset = ((i - 0.5) / creaks - 0.5) * length
+		placeSound(options.parent, creak, at(offset, deckHeight(offset) + 1))
+	end
 	return model
 end
 
@@ -2186,6 +2225,11 @@ local function buildRiverQuarter()
 	decor.Parent = folder
 	riverGround()
 	buildRiver(wet)
+	-- The river's sound, at points along its middle (build 26).
+	local flow = Sounds.places.river
+	for _, spot in MapRules.pointsAlong(Map.River.centreLine, flow.spacing) do
+		placeSound(wet, flow, Vector3.new(spot[1], GROUND + Map.River.depth, spot[2]))
+	end
 	buildMoonBridge(wet)
 	buildBridgeTowers(wet)
 	buildRopeBridge(wet)

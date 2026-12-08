@@ -39,10 +39,24 @@ local function playSound(name: string, position: Vector3?)
 	if position then
 		local camera = workspace.CurrentCamera
 		local distance = if camera then (camera.CFrame.Position - position).Magnitude else 0
-		if distance > HEARING_DISTANCE then
-			return
+		-- Sounds with their own hearing distance (build 26) are measured
+		-- from the plant, the creature sounds' listener, and fade to nothing.
+		local hearing = Sounds.hearingBy[name]
+		if hearing then
+			local plant = root()
+			if plant then
+				distance = (plant.Position - position).Magnitude
+			end
+			if distance > hearing then
+				return
+			end
+			volume *= 1 - distance / hearing
+		else
+			if distance > HEARING_DISTANCE then
+				return
+			end
+			volume *= 1 - distance / HEARING_DISTANCE * 0.7
 		end
-		volume *= 1 - distance / HEARING_DISTANCE * 0.7
 	end
 	local sound = Instance.new("Sound")
 	sound.SoundId = id
