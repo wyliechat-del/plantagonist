@@ -1,5 +1,6 @@
 // Extra previews for the snake (build 25G):
 //   head.png          close-ups of the head: front, three quarter, side
+//   flee-face.png     the head close up while coiled (if fleeFaceView is set)
 //   slither-flee.gif  slithering, then the flee (coil and rattle), then
 //                     slithering again, with the slither easing out and in
 //                     over BLEND seconds as the game does.
@@ -54,6 +55,16 @@ for (const [i, [azimuth, elevation]] of [[0, 8], [-40, 18], [-90, 0]].entries())
   files.push(await shot({ azimuth, elevation, aim: head.aim, zoom: head.zoom, time: 0.15, seconds: 0.3 }, join(tmp, `head-${i}.png`)));
 }
 execFileSync("python3", [join(here, "sheet.py"), join(outDir, "head.png"), ...files]);
+
+// The flee face (squint, crossed eyes) close up, mid coil.
+if (info.fleeFaceView) {
+  const ff = [];
+  for (const [i, [azimuth, elevation]] of [[0, 5], [-35, 12]].entries()) {
+    ff.push(await shot({ azimuth, elevation, aim: info.fleeFaceView.aim, zoom: info.fleeFaceView.zoom,
+      event: "flee", time: 0.5, seconds: 0.75 }, join(tmp, `face-${i}.png`)));
+  }
+  execFileSync("python3", [join(here, "sheet.py"), join(outDir, "flee-face.png"), ...ff]);
+}
 
 // Slither, flee, slither.
 const flee = info.eventSeconds.flee;

@@ -92,10 +92,14 @@ COIL_IN, COIL_OUT = 0.1, 0.88     # coiled from COIL_IN to COIL_OUT
 JUMP = 0.5                        # hop height into the coil (studs)
 COIL_TURNS = 2                    # round 3: two coils round
 COIL_GAP = 0.85                   # coil to coil, in body thicknesses (under 1 overlaps)
-COIL_STRETCH = 1.35               # body stretched this much while coiled (faked)
+COIL_STRETCH = 1.55               # body stretched this much while coiled (faked)
 COIL_INNER_LIFT = 0.12            # inside coil sits this much higher
-TAIL_RISE = 40                    # raised tail: degrees up from flat, pointing back
-HEAD_UP = 2.6                     # neck height under the head when coiled
+TAIL_OUT = 1.0                    # round 5: this much body sticks out before the rattle
+TAIL_RISE = 65                    # raised tail: degrees up from flat, pointing back
+FANG = 1.5                        # round 5: fangs 1.5 times the drawing
+SQUINT_SLANT = 0.45               # flee lids: upper lid slants down to the nose
+SQUINT_TOP, SQUINT_BOTTOM = 0.1, 0.55   # lids reach this far past the eye's middle
+HEAD_UP = 3.1                     # neck height under the head when coiled
 RATTLE_SHAKE = 25                 # degrees either side
 RATTLE_HZ = 7                     # shakes a second
 FLEE_STEP = 1 / 56                # key spacing (seconds) while rattling
@@ -240,7 +244,8 @@ def head():
     _, ftip = S(1125, 1762)
     fangs = []
     for s in (1, -1):
-        f = trimesh.creation.cone(radius=27 * PX, height=ftop - ftip, sections=12)
+        # Round 5: 1.5 times the drawing's size, hanging from the same place.
+        f = trimesh.creation.cone(radius=27 * PX * FANG, height=(ftop - ftip) * FANG, sections=12)
         f.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (1, 0, 0)))   # point down
         f.apply_scale((1, 1, 0.75))
         f.apply_translation((s * 212 * PX, ftop, fz))
@@ -259,11 +264,38 @@ def head():
                 side = max(cran, oval_x(SNOUT, x, y), oval_x(JAW, x, y)) * PX
                 p3.append((s * (side + 0.005), yy, z))
             lines.append(kit.tube(p3, 0.016, sections=8))
+    # Flee face (round 5): squinting lids over each eye, the upper one
+    # slanting down towards the nose, and cross-eyed pupils.
+    lids, lid_lines, cross = [], [], []
+    for s in (1, -1):
+        c = np.array((s * ex, ey, ez))
+        ball = kit.ellipsoid(c, (er * 1.05,) * 3, rings=24, segments=32)
+        for n, d in ((np.array([-s * SQUINT_SLANT, 1.0, 0]), -SQUINT_TOP), (np.array([0, -1.0, 0]), SQUINT_BOTTOM)):
+            n = n / np.linalg.norm(n)
+            lid = trimesh.intersections.slice_mesh_plane(ball, n, c + n * d * er)
+            lids.append(lid)
+            lid_lines.append(kit.outline_shell(lid, KEYLINE_W))
+            # Black line along the lid's edge, across the eye.
+            ring_r = er * 1.05 * math.sqrt(max(0.0, 1 - d * d / 1.05 ** 2))
+            a = np.cross(n, [0, 0, 1.0])
+            a /= np.linalg.norm(a)
+            b = np.cross(n, a)
+            pts = [c + n * d * er + ring_r * (math.cos(t) * a + math.sin(t) * b)
+                   for t in np.linspace(0, 2 * math.pi, 41)]
+            lid_lines.append(kit.tube(pts, 0.02, sections=6, joints=False))
+        dd = np.array([-0.45 * s, -0.05, -1.0])
+        dd /= np.linalg.norm(dd)
+        pu = kit.ellipsoid((0, 0, 0), (45 * PX, 45 * PX, 0.05), rings=10, segments=18)
+        pu.apply_transform(trimesh.geometry.align_vectors((0, 0, -1), dd))
+        pu.apply_translation(c + dd * (er - 0.03))
+        cross.append(pu)
     white = trimesh.util.concatenate(eyes + fangs)
     keyline = [kit.outline_shell(m, KEYLINE_W) for m in [cranium, snout, jaw] + sockets + eyes]
     keyline += [kit.outline_shell(f, 0.012) for f in fangs]
-    black = trimesh.util.concatenate(keyline + pupils + lines)
-    return red, white, black
+    black = trimesh.util.concatenate(keyline + lines)
+    face = {"Pupils": trimesh.util.concatenate(pupils), "Lids": trimesh.util.concatenate(lids),
+            "LidLines": trimesh.util.concatenate(lid_lines), "CrossPupils": trimesh.util.concatenate(cross)}
+    return red, white, black, face
 
 
 def tongue():
@@ -442,8 +474,11 @@ def coil_curve(shake_deg, total):
     cz = 0.5                     # coil centre (z)
     turns = COIL_TURNS
     gap = 2 * R * COIL_GAP       # out from one coil to the next
-    rise_at = coil_s(BODY_LENGTH - 0.5)   # the tail starts to rise here
+    rise_at = coil_s(BODY_LENGTH - TAIL_OUT)   # the tail starts to rise here
     head_pt = np.array([0, HEAD_UP, cz - 0.6])
+    # Round 5: the neck goes straight down from just behind the head (a
+    # tight bend, so no bulge at the back of the neck).
+    col_z = head_pt[2] + 0.12
 
     def lay(r_in):
         phi = np.linspace(0, 2 * math.pi * turns, 400)
@@ -456,10 +491,10 @@ def coil_curve(shake_deg, total):
         tq /= np.linalg.norm(tq)
         # Neck: back from the head, bending down into a column that stands
         # over the coil's middle, then bending onto the inside coil.
-        col_top = np.array([0, HEAD_UP - 0.45, cz - 0.15])
-        col_bot = np.array([0, q[1] + 0.55, cz - 0.15])
+        col_top = np.array([0, HEAD_UP - 0.3, col_z])
+        col_bot = np.array([0, q[1] + 0.55, col_z])
         neck = np.vstack([
-            bezier(head_pt, head_pt + [0, 0, 0.35], col_top + [0, 0.3, 0], col_top, n=30),
+            bezier(head_pt, head_pt + [0, 0, 0.12], col_top + [0, 0.12, 0], col_top, n=30),
             bezier(col_top, col_top - [0, 0.2, 0], col_bot + [0, 0.2, 0], col_bot, n=20)[1:],
             bezier(col_bot, col_bot - [0, 0.45, 0], q - tq * 0.4, q, n=30)[1:]])
         return neck, coil
@@ -477,8 +512,8 @@ def coil_curve(shake_deg, total):
     te /= np.linalg.norm(te)
     rise = math.radians(TAIL_RISE)
     out = np.array([0, math.sin(rise), math.cos(rise)])
-    top = e + te * 0.25 + out * 0.6
-    bend = bezier(e, e + te * 0.4, top - out * 0.35, top, n=30)
+    top = e + te * 0.12 + out * 0.35   # round 5: turns out sooner, so the whole tail shows
+    bend = bezier(e, e + te * 0.18, top - out * 0.18, top, n=30)
     rest = [top + out * 0.05 * i for i in range(1, 90)]
     tail = np.vstack([bend, rest])
     # Shake: the raised tail turns side to side about where it leaves the
@@ -532,15 +567,16 @@ def r3(v):
 
 def build():
     parts, colours = {}, {}
-    red, white, black = head()
-    parts.update(Head=red, Whites=white, HeadLine=black)
+    red, white, black, face = head()
+    parts.update(Head=red, Whites=white, HeadLine=black, **face)
+    colours.update(Pupils=BLACK, Lids=RED, LidLines=BLACK, CrossPupils=BLACK)
     colours.update(Head=RED, Whites=WHITE, HeadLine=BLACK)
     tg, tgl = tongue()
     parts.update(Tongue=tg, TongueLine=tgl)
     colours.update(Tongue=PURPLE, TongueLine=BLACK)
 
     # Moving pieces: (parts, s, hinge). The head turns about the neck (s 0).
-    groups = [(["Head", "Whites", "HeadLine", "Tongue", "TongueLine"], 0.0, (0, R, 0))]
+    groups = [(["Head", "Whites", "HeadLine", "Tongue", "TongueLine", *face], 0.0, (0, R, 0))]
     textures = {}
     paint = body_texture()
     for k in range(PIECES):
@@ -633,6 +669,14 @@ def build():
     flick = [[0, [0, 0, 0], [1, 1, 0.02]], [TONGUE_OUT / T, [0, 0, 0], [1, 1, 1]],
              [(TONGUE_OUT + TONGUE_HOLD) / T, [0, 0, 0], [1, 1, 1]],
              [(2 * TONGUE_OUT + TONGUE_HOLD) / T, [0, 0, 0], [1, 1, 0.02]], [1.0, [0, 0, 0], [1, 1, 0.02]]]
+    # Flee face: lids and crossed pupils fade in as it coils, out as it
+    # uncoils; the normal pupils the other way.
+    def fade(on):
+        k = [[0, 0], [COIL_IN / 2, 1], [COIL_OUT, 1], [(COIL_OUT + 1) / 2, 0], [1, 0]]
+        return [[t, [0, 0, 0], [1, 1, 1], 0, v if on else 1 - v] for t, v in k]
+    moving.append({"parts": ["Lids", "LidLines", "CrossPupils"], "hinge": [0, 0, 0], "keys": fade(True),
+                   "onEvent": "flee", "hiddenAtRest": True})
+    moving.append({"parts": ["Pupils"], "hinge": [0, 0, 0], "keys": fade(False), "onEvent": "flee"})
     moving.append({"parts": ["Tongue", "TongueLine"], "hinge": r3((0, ty, tz)), "seconds": T, "keys":
                    [[round(k[0], 4), *k[1:]] for k in flick]})
 
@@ -640,6 +684,7 @@ def build():
               "eventFrames": {"flee": round(FLEE_SECONDS / 0.04)}, "motionFrames": round(LOOP_SECONDS / 0.04),
               "alwaysRealTime": True, "bodyLength": BODY_LENGTH, "radius": R,
               "headView": {"aim": [0, 0.55, -0.75], "zoom": 0.24},
+              "fleeFaceView": {"aim": [0, 3.3, -0.85], "zoom": 0.22},
               "motionView": {"azimuth": -50, "elevation": 48, "zoom": 0.85},
               "eventViews": {"flee": {"azimuth": -55, "elevation": 30, "zoom": 0.8, "aim": [0, 0.9, 2.0]}},
               "previewViews": {"three-quarter": {"azimuth": -40, "elevation": 20},
