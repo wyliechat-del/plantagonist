@@ -77,3 +77,11 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   its black keyline moved, so it looked like a black blob). A client
   controller that lists a model's parts once must list them again when
   `DescendantAdded` fires (see Bees and Spiders).
+- Defining a Rules function whose name is already taken (`function
+  MapRules.pointsAlong` twice) replaces the first one with no warning from
+  Selene or the type checker. Build 26 did that; the path then did
+  arithmetic on nil and the map build stopped halfway (no field,
+  conservatory, forest or grassland). `tests/Map.spec.luau` now fails on
+  a repeated function name in any Rules module, and MapBuilder.start runs
+  each part through `buildStep`, so one failure is named in Output and the
+  rest still builds. Search for a name before adding a function.

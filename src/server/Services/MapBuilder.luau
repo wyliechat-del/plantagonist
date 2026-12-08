@@ -2248,7 +2248,7 @@ local function buildRiverQuarter()
 	-- The river's sound, at points along its middle (build 26).
 	buildStep("river sound", function()
 		local flow = Sounds.places.river
-		for _, spot in MapRules.pointsAlong(Map.River.centreLine, flow.spacing) do
+		for _, spot in MapRules.pointsAlong(Map.River.centreLine, flow.spacing, flow.spacing / 2) do
 			safePlaceSound(wet, flow, Vector3.new(spot[1], GROUND + Map.River.depth, spot[2]))
 		end
 	end)

@@ -1204,12 +1204,27 @@ return function(t)
 	end)
 
 	t.test("pointsAlong: evenly spaced, round corners too", function()
-		local spots = MapRules.pointsAlong({ { 0, 0 }, { 10, 0 }, { 10, 10 } }, 4)
+		local spots = MapRules.pointsAlong({ { 0, 0 }, { 10, 0 }, { 10, 10 } }, 4, 2)
 		t.expectEqual(#spots, 5)
 		t.expectEqual(spots[1][1], 2)
 		t.expectEqual(spots[3][1], 10)
 		t.expectEqual(spots[3][2], 0)
 		t.expectEqual(spots[5][2], 8)
+		t.expectEqual(spots[1][3], 1)
+	end)
+
+	-- Build 26 added a second MapRules.pointsAlong, which replaced the
+	-- first and broke the path, stopping the map build.
+	t.test("no Rules module defines the same function twice", function()
+		local fs = require("@lune/fs")
+		for _, name in fs.readDir("src/shared/Rules") do
+			local source = fs.readFile("src/shared/Rules/" .. name)
+			local seen = {}
+			for fn in source:gmatch("\nfunction ([%w_]+%.[%w_]+)%s*%(") do
+				t.expect(seen[fn] == nil, `{name} defines {fn} twice`)
+				seen[fn] = true
+			end
+		end
 	end)
 
 	t.test("halfOvalStrips: deepest in the middle, shallow at the ends", function()
