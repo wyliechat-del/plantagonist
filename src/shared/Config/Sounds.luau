@@ -24,6 +24,11 @@ Sounds.ids = table.freeze({
 	-- Running over cow poo. Studio has no squelch, so a low water splash
 	-- (see `pitchBy`) until a real one is uploaded.
 	squelch = "rbxasset://sounds/impact_water.mp3",
+	-- The fleeing snake (Config/SnakeModel): our own hiss and rattle
+	-- (models/creatures/sounds/snake-hiss.wav and snake-rattle.wav). Empty
+	-- until Wylie uploads them; put each upload's rbxassetid://... here.
+	snakeHiss = "",
+	snakeRattle = "",
 })
 
 -- Sounds played lower (under 1) or higher than usual, by name.

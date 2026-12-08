@@ -58,9 +58,18 @@ Creatures.fleeRise = table.freeze({
 		faceThreat = true,
 	}),
 })
+-- Creatures that coil up where they are when frightened, with no hop
+-- (Wylie: the snake, build 25G; the jump into the coil is in the model's
+-- flee, Config/SnakeMoves). They stay put for `seconds` (the preview's
+-- flee clip, SnakeModel.fleeSeconds) and, with `faceThreat`, turn to face
+-- the plant that scared them. They can still be eaten while coiled.
+Creatures.frightCoil = table.freeze({
+	snake = table.freeze({ seconds = 3, faceThreat = true }),
+})
 -- Creatures that stay on the ground instead of bobbing as they go.
 Creatures.grounded = table.freeze({
 	snail = true,
+	snake = true,
 })
 -- Creatures won't walk up anything steeper than this many studs per step,
 -- so they go round hills instead of through them.

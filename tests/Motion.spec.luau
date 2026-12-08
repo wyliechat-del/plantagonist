@@ -3,6 +3,8 @@ local FruitModels = require("../src/shared/Config/FruitModels")
 local Map = require("../src/shared/Config/Map")
 local Motion = require("../src/shared/Rules/Motion")
 local NutModel = require("../src/shared/Config/NutModel")
+local SnakeModel = require("../src/shared/Config/SnakeModel")
+local SnakeMoves = require("../src/shared/Config/SnakeMoves")
 
 return function(t)
 	t.test("bounce: hops, lands, squishes and comes back", function()
@@ -185,5 +187,69 @@ return function(t)
 		t.expect(math.abs(most - 1) < 1e-9, "fully out mid landing")
 		t.expect(FruitModels.pineapple.model == "PineappleSpecial", "pineapple model name")
 		t.expectEqual(FruitModels.byFamily.SpecialMove, "pineapple")
+	end)
+
+	t.test("slerp: ends on its quaternions and stays unit length", function()
+		local a, b = { 0, 0, 0, 1 }, { math.sin(math.pi / 4), 0, 0, math.cos(math.pi / 4) }
+		local function near(q, r)
+			for i = 1, 4 do
+				if math.abs(q[i] - r[i]) > 1e-6 then
+					return false
+				end
+			end
+			return true
+		end
+		t.expect(near(Motion.slerp(a, b, 0), a), "starts at a")
+		t.expect(near(Motion.slerp(a, b, 1), b), "ends at b")
+		local half = Motion.slerp(a, b, 0.5)
+		t.expect(
+			near(half, { math.sin(math.pi / 8), 0, 0, math.cos(math.pi / 8) }),
+			"half the turn"
+		)
+		-- The same turn written with the other sign goes the short way.
+		local flipped = Motion.slerp(a, { -b[1], 0, 0, -b[4] }, 0.5)
+		t.expect(math.abs(math.abs(flipped[4]) - math.cos(math.pi / 8)) < 1e-6, "short way")
+	end)
+
+	t.test("pose: snake keys start and end at rest and blend to rest", function()
+		local flee = 0
+		for _, move in SnakeMoves do
+			t.expect(#move.keys >= 2, "each move has keys")
+			for i = 2, #move.keys do
+				t.expect(move.keys[i][1] >= move.keys[i - 1][1], "keys in order")
+			end
+			if move.event == "flee" then
+				flee += 1
+				for _, share in { 0, 1 } do
+					local offset, scale, turn = Motion.pose(move.keys, share, move.linear)
+					t.expect(
+						math.abs(offset[1]) + math.abs(offset[2]) + math.abs(offset[3]) < 1e-3,
+						"no offset"
+					)
+					t.expect(math.abs(scale[3] - 1) < 1e-3, "full size")
+					t.expect(math.abs(turn[4]) > 0.9999, "no turn")
+				end
+			end
+			if move.still then
+				local offset, scale, turn = Motion.pose(move.keys, 0.37, move.linear, 0)
+				t.expectEqual(offset[1], 0)
+				t.expectEqual(scale[3], 1)
+				t.expect(math.abs(turn[4]) > 0.9999, "blended to rest")
+			end
+		end
+		t.expect(flee > 30, "flee moves")
+		-- A key time hits that key exactly.
+		local move = SnakeMoves[2]
+		local key = move.keys[3]
+		local offset = Motion.pose(move.keys, key[1], move.linear)
+		t.expect(math.abs(offset[2] - key[3]) < 1e-9, "on the key")
+	end)
+
+	t.test("stillBlend: the slither eases out and back in around the flee", function()
+		local seconds, blend = SnakeModel.fleeSeconds, SnakeModel.blendSeconds
+		t.expectEqual(Motion.stillBlend(0, seconds, blend), 1)
+		t.expectEqual(Motion.stillBlend(blend / 2, seconds, blend), 0.5)
+		t.expectEqual(Motion.stillBlend(seconds / 2, seconds, blend), 0)
+		t.expectEqual(Motion.stillBlend(seconds, seconds, blend), 1)
 	end)
 end

@@ -22,6 +22,7 @@ local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local SnailModel = require(ReplicatedStorage.Shared.Config.SnailModel)
+local SnakeModel = require(ReplicatedStorage.Shared.Config.SnakeModel)
 local SpiderModel = require(ReplicatedStorage.Shared.Config.SpiderModel)
 local WaspModel = require(ReplicatedStorage.Shared.Config.WaspModel)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
@@ -227,10 +228,14 @@ end
 -- The frame a model was imported in, from its body's middle `centre`,
 -- and which way the import left the model's right (+x) and front (-z) in
 -- it (1 or -1), so hinges and turns match the preview. `info` is a model
--- config with importTurn, bodyCentre, rightPart and frontPart.
+-- config with importTurn, bodyCentre, frontPart and (unless the model is
+-- the same on both sides) rightPart.
 local function importFrame(model: Model, centre: Vector3, info: any): (CFrame, number, number)
 	local origin = CFrame.new(centre) * CFrame.Angles(0, math.rad(info.importTurn), 0)
 	local function sideSign(check: any, axis: string, index: number): number
+		if check == nil then
+			return 1
+		end
 		local part = model:FindFirstChild(check.name, true)
 		if not part or not part:IsA("BasePart") then
 			return 1
@@ -533,6 +538,81 @@ local function dressWasp(root: BasePart): number?
 	return WaspModel.height * scale - half
 end
 
+local snakeWarned = false
+
+-- Dresses a snake's root part (the block that is caught and eaten) with a
+-- copy of the Snake model from ServerStorage, SnakeModel.length long,
+-- lying on the ground at the bottom of the block with the middle of its S
+-- over the block. Each part keeps its place from the root (`RestOffset`).
+-- The client slithers it, flicks the tongue and plays the coil. Returns
+-- the model's top above the root's middle, or nil (with one warning)
+-- without the model.
+local function dressSnake(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(SnakeModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not snakeWarned then
+			snakeWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {SnakeModel.model}; snakes stay plain blocks. Import models/creatures/{SnakeModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "SnakeModel"
+	local scale = SnakeModel.length / SnakeModel.modelLength
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(SnakeModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local origin, signX, signZ = importFrame(model, centre, SnakeModel)
+	local signs = Vector3.new(signX, 1, signZ)
+	local c, b = SnakeModel.bodyCentre, SnakeModel.blockCentre
+	local half = root.Size.Y / 2
+	-- Moves the head's middle so that the model point blockCentre lands at
+	-- the bottom middle of the block (the body's bottom on the ground).
+	local liftPosition = Vector3.new(0, -half, 0)
+		- Vector3.new(b[1] - c[1], b[2] - c[2], b[3] - c[3]) * signs * scale
+	local lift = CFrame.new(liftPosition)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			-- Body pieces keep their texture (the pattern), so no colour.
+			local colour = SnakeModel.colours[item.Name]
+			for prefix, prefixColour in SnakeModel.colourPrefixes do
+				if string.sub(item.Name, 1, #prefix) == prefix then
+					colour = prefixColour
+				end
+			end
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			item.Transparency = 0
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space sits in the root's space, and which way the import
+	-- left its axes.
+	root:SetAttribute("SnakeOrigin", liftPosition - Vector3.new(c[1], c[2], c[3]) * signs * scale)
+	root:SetAttribute("SnakeSigns", signs)
+	root:SetAttribute("SnakeScale", scale)
+	root:SetAttribute("SnakePhase", Util.random() * SnakeModel.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, SnakeModel.tag)
+	return SnakeModel.height * scale - half
+end
+
 local function spawnCreature(id: string, territory: string, native: boolean)
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
@@ -572,6 +652,8 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressSnail(part), SnailModel.labelGap
 		elseif id == "wasp" then
 			top, gap = dressWasp(part), WaspModel.labelGap
+		elseif id == "snake" then
+			top, gap = dressSnake(part), SnakeModel.labelGap
 		end
 		Util.label(part, label, if top then top + gap else size / 2 + 1)
 	end
@@ -709,9 +791,10 @@ local function pickCowTarget(cow: Cow)
 end
 
 -- Stops a dodge early (the way is blocked), and the bee's angry face with it.
--- A creature that flies up (fleeRise) stops running but finishes its flee.
+-- A creature that flies up (fleeRise) stops running but finishes its flee,
+-- and so does one that coils up (frightCoil).
 local function endDodge(creature: Creature, now: number)
-	if CreaturesConfig.fleeRise[creature.id] then
+	if CreaturesConfig.fleeRise[creature.id] or CreaturesConfig.frightCoil[creature.id] then
 		creature.dodgeX, creature.dodgeZ = 0, 0
 		return
 	end
@@ -756,10 +839,12 @@ local function moveTick(dt: number)
 				local circle = CreaturesConfig.fleeCircle[creature.id]
 				local hide = CreaturesConfig.frightHide[creature.id]
 				local rise = CreaturesConfig.fleeRise[creature.id]
+				local coil = CreaturesConfig.frightCoil[creature.id]
 				local seconds = if circle
 					then CreaturesConfig.frightHopSeconds + circle.seconds
 					elseif hide then CreaturesConfig.frightHopSeconds + hide.seconds
 					elseif rise then rise.seconds
+					elseif coil then coil.seconds
 					else CreaturesConfig.dodgeSeconds
 				creature.dodgeStart = now
 				creature.dodgeUntil = now + seconds
@@ -785,8 +870,10 @@ local function moveTick(dt: number)
 				)
 			end
 			nx, nz = creature.x + dx * step, creature.z + dz * step
-			if CreaturesConfig.frightHide[creature.id] then
-				-- Hiding in its shell: stays where it is.
+			if
+				CreaturesConfig.frightHide[creature.id] or CreaturesConfig.frightCoil[creature.id]
+			then
+				-- Hiding in its shell or coiled up: stays where it is.
 				nx, nz = creature.x, creature.z
 			end
 			nx, nz = MapRules.clampToTerritory(Map, creature.territory, nx, nz)
@@ -835,6 +922,7 @@ local function moveTick(dt: number)
 		end
 		creature.x, creature.z = nx, nz
 		local rise = CreaturesConfig.fleeRise[creature.id]
+		local coil = CreaturesConfig.frightCoil[creature.id]
 		local height = if isFly
 			then CreaturesConfig.flies.hoverHeight + Steering.bob(now, creature.phase, 1)
 			else creature.radius + (if CreaturesConfig.grounded[creature.id]
@@ -847,6 +935,7 @@ local function moveTick(dt: number)
 					rise.upShare,
 					rise.downShare
 				)
+				elseif coil then 0
 				else Steering.hop(
 					now - creature.dodgeStart,
 					CreaturesConfig.frightHopSeconds,
@@ -855,8 +944,10 @@ local function moveTick(dt: number)
 		local position = Vector3.new(creature.x, ground + height, creature.z)
 		local facing = Vector3.new(creature.x - oldX, 0, creature.z - oldZ)
 		local from = creature.fleeFrom
-		if rise and rise.faceThreat and now < creature.dodgeUntil and from and from.Parent then
-			-- The wasp faces the plant that scared it, flying away backwards.
+		local faceThreat = (rise and rise.faceThreat) or (coil and coil.faceThreat)
+		if faceThreat and now < creature.dodgeUntil and from and from.Parent then
+			-- The wasp faces the plant that scared it, flying away backwards;
+			-- the coiled snake faces it where it is.
 			facing = Vector3.new(from.Position.X - creature.x, 0, from.Position.Z - creature.z)
 		end
 		local frame = if facing.Magnitude > 0.01

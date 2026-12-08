@@ -54,6 +54,90 @@ function Motion.keys(keys: { any }, share: number): ({ number }, { number }, num
 	return offset, scale, turn, opacity
 end
 
+-- Spherical blend between quaternions `a` and `b` ({ x, y, z, w }) by `f`
+-- (0 is `a`, 1 is `b`), the short way round. Returns { x, y, z, w }.
+function Motion.slerp(a: { number }, b: { number }, f: number): { number }
+	local dot = a[1] * b[1] + a[2] * b[2] + a[3] * b[3] + a[4] * b[4]
+	local sign = 1
+	if dot < 0 then
+		dot, sign = -dot, -1
+	end
+	local wa, wb
+	if dot > 0.9995 then
+		-- Nearly the same turn: a straight blend is close enough.
+		wa, wb = 1 - f, f
+	else
+		local angle = math.acos(dot)
+		local s = math.sin(angle)
+		wa, wb = math.sin((1 - f) * angle) / s, math.sin(f * angle) / s
+	end
+	wb *= sign
+	local q = {
+		a[1] * wa + b[1] * wb,
+		a[2] * wa + b[2] * wb,
+		a[3] * wa + b[3] * wb,
+		a[4] * wa + b[4] * wb,
+	}
+	local length = math.sqrt(q[1] ^ 2 + q[2] ^ 2 + q[3] ^ 2 + q[4] ^ 2)
+	return { q[1] / length, q[2] / length, q[3] / length, q[4] / length }
+end
+
+-- A pose from flat keys (Config/SnakeMoves: { share, offset x, y, z, scale
+-- x, y, z, quaternion x, y, z, w, opacity? }) at `share` (0 to 1). Dense
+-- `linear` keys blend straight; others ease in and out. `blend` (0 to 1,
+-- default 1) eases the whole pose towards rest (no offset, scale 1, no
+-- turn), as the preview's stillBlend does. Returns the offset, the scale,
+-- the quaternion and the opacity (1 when the keys don't say).
+function Motion.pose(
+	keys: { { number } },
+	share: number,
+	linear: boolean,
+	blend: number?
+): ({ number }, { number }, { number }, number)
+	-- The last key at or before `share` (keys are in order of share).
+	local low, high = 1, math.max(#keys - 1, 1)
+	while low < high do
+		local middle = (low + high + 1) // 2
+		if keys[middle][1] <= share then
+			low = middle
+		else
+			high = middle - 1
+		end
+	end
+	local a, b = keys[low], keys[low + 1] or keys[low]
+	local span = b[1] - a[1]
+	local f = if span > 0 then math.clamp((share - a[1]) / span, 0, 1) else 1
+	if not linear then
+		f = f * f * (3 - 2 * f)
+	end
+	local amount = blend or 1
+	local function mix(i: number): number
+		return a[i] + (b[i] - a[i]) * f
+	end
+	local offset = { mix(2) * amount, mix(3) * amount, mix(4) * amount }
+	local scale = {
+		1 + (mix(5) - 1) * amount,
+		1 + (mix(6) - 1) * amount,
+		1 + (mix(7) - 1) * amount,
+	}
+	local turn = Motion.slerp({ a[8], a[9], a[10], a[11] }, { b[8], b[9], b[10], b[11] }, f)
+	if amount < 1 then
+		turn = Motion.slerp({ 0, 0, 0, 1 }, turn, amount)
+	end
+	local opacity = if a[12] ~= nil then mix(12) else 1
+	return offset, scale, turn, opacity
+end
+
+-- How much a move that rests during an event (the snake's slither while
+-- it is coiled) still shows, `elapsed` seconds into an event `seconds`
+-- long: 1 at the start, eased out to 0 over `blendSeconds`, and back in
+-- over the event's last `blendSeconds`.
+function Motion.stillBlend(elapsed: number, seconds: number, blendSeconds: number): number
+	local out = 1 - elapsed / blendSeconds
+	local back = (elapsed - (seconds - blendSeconds)) / blendSeconds
+	return math.clamp(math.max(out, back), 0, 1)
+end
+
 -- The entry spin: the turn (radians) at time `t` of a spin lasting
 -- `seconds` that goes round `turns` times, fast at first and slowing to a
 -- stop.
