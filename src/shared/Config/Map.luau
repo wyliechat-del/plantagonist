@@ -1636,6 +1636,19 @@ Map.Grassland = table.freeze({
 		chainReach = 0.25,
 		chainColour = table.freeze({ 118, 122, 128 }),
 		chainReflectance = 0.15,
+		-- The bump (build 25P, Wylie): a player's plant walking into the
+		-- gate (within `bumpDepth` of it) swings both leaves `bumpDegrees`
+		-- out over `bumpOpenSeconds`; the chain stops them with sound
+		-- `chainSound` (Config/Sounds) and they swing back shut over
+		-- `bumpCloseSeconds`. At most one bump every `bumpCooldown` s.
+		bumpDepth = 2,
+		bumpDegrees = 6,
+		bumpOpenSeconds = 0.08,
+		bumpCloseSeconds = 0.7,
+		bumpCooldown = 1,
+		chainSound = "gateChain",
+		soundMaxDistance = 120,
+		tag = "FarmGate",
 		-- A mud patch in front (arena side, build 25N; replaced 25L's grey
 		-- gravel), like the potting shed's door mud (Grassland.shed's mud
 		-- colour, material, rings, shrink and see-through): a half oval the

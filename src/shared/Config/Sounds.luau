@@ -29,11 +29,16 @@ Sounds.ids = table.freeze({
 	-- until Wylie uploads them; put each upload's rbxassetid://... here.
 	snakeHiss = "",
 	snakeRattle = "",
+	-- The farm gate's chain when a plant bumps the gate (Map.Grassland
+	-- .gate). Our own rattle is models/map/sounds/gate-chain.wav; until
+	-- Wylie uploads it, Studio's snap played higher (see `pitchBy`).
+	gateChain = "rbxasset://sounds/snap.mp3",
 })
 
 -- Sounds played lower (under 1) or higher than usual, by name.
 Sounds.pitchBy = table.freeze({
 	squelch = 0.6,
+	gateChain = 1.6,
 })
 
 Sounds.volume = 0.6

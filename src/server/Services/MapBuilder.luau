@@ -15,6 +15,7 @@ local AssetService = game:GetService("AssetService")
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local PhysicsService = game:GetService("PhysicsService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
@@ -5046,10 +5047,10 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 	local base = grassSurfaceY(line - 1, gz)
 	local model = Instance.new("Model")
 	model.Name = "FarmGate"
-	local function piece(extra: { [string]: any }): Part
+	local function piece(extra: { [string]: any }, into: Instance?): Part
 		extra.CanCollide = false
 		extra.CanTouch = false
-		extra.Parent = model
+		extra.Parent = into or model
 		return Util.part(extra)
 	end
 	local wood = Util.colour(gate.woodColour)
@@ -5069,7 +5070,24 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 		})
 	end
 	local railSpan = gate.railTop - gate.railBottom
+	-- Each leaf is a model turning on a hinge part at its post (for the
+	-- bump; see Controllers/FarmGate), with its shut pivot in `HingeRest`
+	-- and which way swings it out of the arena in `OpenSign`.
+	local leaves: { [number]: Model } = {}
 	for _, side in { -1, 1 } do
+		local leaf = Instance.new("Model")
+		leaf.Name = if side < 0 then "LeftLeaf" else "RightLeaf"
+		leaves[side] = leaf
+		local hinge = piece({
+			Name = "Hinge",
+			Size = Vector3.one * 0.2,
+			Position = Vector3.new(line, base, gz + side * gate.leafWidth),
+			Transparency = 1,
+		}, leaf)
+		leaf.PrimaryPart = hinge
+		leaf:SetAttribute("HingeRest", hinge.CFrame)
+		leaf:SetAttribute("OpenSign", -side)
+		leaf.Parent = model
 		local middle = gz + side * gate.leafWidth / 2
 		for i = 0, gate.rails - 1 do
 			piece({
@@ -5082,7 +5100,7 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 				),
 				Color = wood,
 				Material = Enum.Material.Wood,
-			})
+			}, leaf)
 		end
 		-- Stiles at the hinge end and the middle end.
 		for _, from in { gate.leafWidth - gate.stileWidth / 2 - 0.05, gate.stileWidth / 2 + 0.05 } do
@@ -5096,7 +5114,7 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 				),
 				Color = wood,
 				Material = Enum.Material.Wood,
-			})
+			}, leaf)
 		end
 		-- The brace on the arena face, from the hinge foot to the middle top.
 		local braceX = line - railThick
@@ -5112,10 +5130,11 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 			CFrame = CFrame.lookAt((foot + top) / 2, top),
 			Color = wood,
 			Material = Enum.Material.Wood,
-		})
+		}, leaf)
 	end
 	-- The chain: open links round an oval about the two middle stiles,
 	-- alternately flat and edge on. Each link is two sides and two ends.
+	-- It swings with the left leaf.
 	local rz = gate.stileWidth + 0.05 + gate.chainReach
 	local rx = railThick / 2 + 0.03 + gate.chainReach
 	local long, wide, bar = gate.linkSize[1], gate.linkSize[2], gate.linkSize[3]
@@ -5137,7 +5156,7 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 				Color = steel,
 				Material = Enum.Material.Metal,
 				Reflectance = gate.chainReflectance,
-			})
+			}, leaves[-1])
 			piece({
 				Name = "ChainLink",
 				Size = Vector3.new(wide, bar, bar),
@@ -5145,7 +5164,7 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 				Color = steel,
 				Material = Enum.Material.Metal,
 				Reflectance = gate.chainReflectance,
-			})
+			}, leaves[-1])
 		end
 	end
 	-- Nothing walks through the gap (the fence's own walls stop at it).
@@ -5160,6 +5179,33 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 		CollisionGroup = fence.wallGroup,
 		Parent = model,
 	})
+	-- A player's plant walking into the gate bumps it (build 25P): an
+	-- unseen part just in front sets `BumpAt`, at most once every
+	-- `bumpCooldown` seconds; the client swings the leaves and rattles the
+	-- chain. Creatures and bots (no player) don't.
+	local bumper = Util.part({
+		Name = "GateBumper",
+		Size = Vector3.new(gate.bumpDepth, fence.wallHeight, 2 * gate.leafWidth),
+		Position = Vector3.new(line - gate.bumpDepth / 2, GROUND + fence.wallHeight / 2, gz),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = true,
+		Parent = model,
+	})
+	local lastBump = -math.huge
+	bumper.Touched:Connect(function(hit: BasePart)
+		local character = hit:FindFirstAncestorOfClass("Model")
+		if character == nil or Players:GetPlayerFromCharacter(character) == nil then
+			return
+		end
+		local now = workspace:GetServerTimeNow()
+		if now - lastBump < gate.bumpCooldown then
+			return
+		end
+		lastBump = now
+		model:SetAttribute("BumpAt", now)
+	end)
 	-- Mud in front, like the potting shed's: `mudRings` stacked
 	-- see-through half ovals, each `mudShrink` of the one under it, the
 	-- biggest as wide as the gate.
@@ -5187,6 +5233,7 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 		size *= shed.mudShrink
 	end
 	model.Parent = parent
+	CollectionService:AddTag(model, gate.tag)
 	tree(
 		parent,
 		line - gate.tree[1],
