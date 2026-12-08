@@ -97,8 +97,10 @@ COIL_INNER_LIFT = 0.12            # inside coil sits this much higher
 TAIL_OUT = 1.0                    # round 5: this much body sticks out before the rattle
 TAIL_RISE = 65                    # raised tail: degrees up from flat, pointing back
 FANG = 1.5                        # round 5: fangs 1.5 times the drawing
-SQUINT_SLANT = 0.45               # flee lids: upper lid slants down to the nose
-SQUINT_TOP, SQUINT_BOTTOM = 0.1, 0.55   # lids reach this far past the eye's middle
+SQUINT_SLANT = 0.8                # flee lids: upper lid slants down to the nose
+SQUINT_TOP, SQUINT_BOTTOM = 0.05, 0.6   # lids reach this far past the eye's middle (a slit)
+PUPIL_W, PUPIL_H = 24, 52         # final edit: tall ellipse pupils (drawing px; were round 45)
+FANG_INTO_LIP = 0.12              # fangs reach this far up inside the top lip
 HEAD_UP = 3.1                     # neck height under the head when coiled
 RATTLE_SHAKE = 25                 # degrees either side
 RATTLE_HZ = 7                     # shakes a second
@@ -234,21 +236,24 @@ def head():
     for s in (1, -1):
         d = np.array([0.3 * s, 0.08, -1.0])
         d /= np.linalg.norm(d)
-        pu = kit.ellipsoid((0, 0, 0), (45 * PX, 45 * PX, 0.05), rings=10, segments=18)
+        # Final edit: tall ellipse (slit) pupils instead of round ones.
+        pu = kit.ellipsoid((0, 0, 0), (PUPIL_W * PX, PUPIL_H * PX, 0.05), rings=10, segments=18)
         pu.apply_transform(trimesh.geometry.align_vectors((0, 0, -1), d))
         pu.apply_translation(np.array((s * ex, ey, ez)) + d * (er - 0.03))
         pupils.append(pu)
     # Fangs: side x 1095..1150 from the lip (1650) to the tip (1762);
     # front view 212 px either side.
     fz, ftop = S(1122, 1648)
+    ftop += FANG_INTO_LIP   # final edit: the fangs reach up into the top lip
     _, ftip = S(1125, 1762)
     fangs = []
     for s in (1, -1):
         # Round 5: 1.5 times the drawing's size, hanging from the same place.
-        f = trimesh.creation.cone(radius=27 * PX * FANG, height=(ftop - ftip) * FANG, sections=12)
+        f = trimesh.creation.cone(radius=27 * PX * FANG, height=(ftop - FANG_INTO_LIP - ftip) * FANG + FANG_INTO_LIP,
+                                  sections=12)
         f.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (1, 0, 0)))   # point down
         f.apply_scale((1, 1, 0.75))
-        f.apply_translation((s * 212 * PX, ftop, fz))
+        f.apply_translation((s * 212 * PX, ftop, fz))   # tip stays where round 5 had it
         fangs.append(f)
     # Smile: the lip line curls up under the cheek, side view.
     smile_pts = [(1600, 1582), (1640, 1572), (1662, 1545), (1662, 1500)]
@@ -283,9 +288,9 @@ def head():
             pts = [c + n * d * er + ring_r * (math.cos(t) * a + math.sin(t) * b)
                    for t in np.linspace(0, 2 * math.pi, 41)]
             lid_lines.append(kit.tube(pts, 0.02, sections=6, joints=False))
-        dd = np.array([-0.45 * s, -0.05, -1.0])
+        dd = np.array([-0.35 * s, -0.12, -1.0])   # in towards the nose, down in the slit
         dd /= np.linalg.norm(dd)
-        pu = kit.ellipsoid((0, 0, 0), (45 * PX, 45 * PX, 0.05), rings=10, segments=18)
+        pu = kit.ellipsoid((0, 0, 0), (PUPIL_W * PX, PUPIL_H * PX, 0.05), rings=10, segments=18)
         pu.apply_transform(trimesh.geometry.align_vectors((0, 0, -1), dd))
         pu.apply_translation(c + dd * (er - 0.03))
         cross.append(pu)
@@ -684,7 +689,7 @@ def build():
               "eventFrames": {"flee": round(FLEE_SECONDS / 0.04)}, "motionFrames": round(LOOP_SECONDS / 0.04),
               "alwaysRealTime": True, "bodyLength": BODY_LENGTH, "radius": R,
               "headView": {"aim": [0, 0.55, -0.75], "zoom": 0.24},
-              "fleeFaceView": {"aim": [0, 3.3, -0.85], "zoom": 0.22},
+              "fleeFaceView": {"aim": [0, 3.45, -0.85], "zoom": 0.17},
               "motionView": {"azimuth": -50, "elevation": 48, "zoom": 0.85},
               "eventViews": {"flee": {"azimuth": -55, "elevation": 30, "zoom": 0.8, "aim": [0, 0.9, 2.0]}},
               "previewViews": {"three-quarter": {"azimuth": -40, "elevation": 20},
