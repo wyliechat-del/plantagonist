@@ -16,10 +16,10 @@ SnakeModel.model = "Snake"
 SnakeModel.body = "Head"
 SnakeModel.bodyCentre = table.freeze({ 0, 0.534, -0.722 })
 -- Length (tongue tip to rattle, lying straight) in model space, and the
--- length the game scales it to. Kept at the previewed size (my choice;
--- Wylie said the snake can be long). Slithering, the S makes it shorter.
+-- length the game scales it to (Wylie, build 25G: 1 stud bigger than the
+-- 13.8 previewed, all of it evenly). Slithering, the S makes it shorter.
 SnakeModel.modelLength = 13.827
-SnakeModel.length = 13.827
+SnakeModel.length = 14.827
 -- The model point (studs) that sits over the middle of the snake's hit
 -- block (a Medium block): on the ground, in the tight S's middle, so the
 -- head and the front of the body are what you aim at.
