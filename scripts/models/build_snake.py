@@ -96,6 +96,8 @@ COIL_STRETCH = 1.55               # body stretched this much while coiled (faked
 COIL_INNER_LIFT = 0.12            # inside coil sits this much higher
 TAIL_OUT = 1.0                    # round 5: this much body sticks out before the rattle
 TAIL_RISE = 65                    # raised tail: degrees up from flat, pointing back
+TAIL_LEAVE = 60                   # round 8: the tail leaves the coil this many degrees before its back
+TAIL_BEND_UP, TAIL_BEND_HANDLE = 0.6, 0.35   # and curves up over that stretch (studs)
 FANG = 1.5                        # round 5: fangs 1.5 times the drawing
 SQUINT_SLANT = 0.8                # flee lids: upper lid slants down to the nose
 SQUINT_TOP, SQUINT_BOTTOM = 0.05, 0.6   # lids reach this far past the eye's middle (a slit)
@@ -505,23 +507,27 @@ def coil_curve(shake_deg, total):
             bezier(head_pt, head_pt + [0, 0, 0.12], col_top + [0, 0.12, 0], col_top, n=30),
             bezier(col_top, col_top - [0, 0.2, 0], col_bot + [0, 0.2, 0], col_bot, n=20)[1:],
             bezier(col_bot, col_bot - [0, 0.45, 0], q - tq * 0.4, q, n=30)[1:]])
-        return neck, coil
+        # Round 8: the coil stops TAIL_LEAVE degrees short of the back, and
+        # the tail rises over that last stretch instead of running out
+        # sideways past the coil and turning (that made a bulge).
+        cut = int(round(len(coil) * TAIL_LEAVE / (360 * turns)))
+        return neck, coil[:len(coil) - cut], coil[-1]
     # The inside coil's size is whatever fits the body into the turns.
     lo, hi = 0.05, 3.0
     for _ in range(40):
         r_in = (lo + hi) / 2
-        neck, coil = lay(r_in)
+        neck, coil, back = lay(r_in)
         length = Curve(np.vstack([neck, coil[1:]])).s[-1]
         lo, hi = (r_in, hi) if length < rise_at else (lo, r_in)
-    # Tail: leaves the coil at the back (heading across) and turns to stick
-    # out backwards, rising TAIL_RISE.
+    # Tail: leaves the coil before the back, curving up over where the
+    # coil would end, then sticks out backwards, rising TAIL_RISE.
     e = coil[-1]
     te = coil[-1] - coil[-2]
     te /= np.linalg.norm(te)
     rise = math.radians(TAIL_RISE)
     out = np.array([0, math.sin(rise), math.cos(rise)])
-    top = e + te * 0.12 + out * 0.35   # round 5: turns out sooner, so the whole tail shows
-    bend = bezier(e, e + te * 0.18, top - out * 0.18, top, n=30)
+    top = back + out * TAIL_BEND_UP
+    bend = bezier(e, e + te * TAIL_BEND_HANDLE, top - out * TAIL_BEND_HANDLE, top, n=30)
     rest = [top + out * 0.05 * i for i in range(1, 90)]
     tail = np.vstack([bend, rest])
     # Shake: the raised tail turns side to side about where it leaves the
