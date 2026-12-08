@@ -15,7 +15,8 @@ the lowest point.
 
 Motion:
   The four wings flap all the time, FLAPS times a loop (the bee does 5).
-  The thin outer antennae flap gently up and down about their elbow (Wylie).
+  The thin outer antennae flap gently up and down about their elbow, and
+  each leg swings out to its side a little and back, once a loop (Wylie).
   "onEvent": "flee": the wasp flies up RISE studs and tips nose up BODY_TILT
   degrees about the thorax's middle, its legs stretch forward, and its tail
   swings back and down TAIL_SWINGS times about the waist ball (up and down
@@ -30,7 +31,7 @@ Parts:
   TailRim    black keyline round the tail (moves with it)
   Limbs      black antennae bases (to the elbow)
   AntennaTips  black thin outer antennae (flap)
-  Legs1, Legs2, Legs3   black legs, front to back, both sides (reach forward in the flee)
+  LegR1-3, LegL1-3  black legs, front to back (swing out in flight, reach forward in the flee)
   Eyes       big black eyes;  EyeShine  white spot in each
   WingFrontR/L, WingBackR/L   wing insides (white, Transparency 0.5)
   WingRimFrontR/L, WingRimBackR/L   black rims round the wings
@@ -128,6 +129,8 @@ TAIL_SWINGS = 3              # back then down, 3 times
 TAIL_BACK = -30              # degrees about +x from rest, about the waist: tail out behind
 TAIL_DOWN = 30               # tail hanging down under the body
 LEG_FORWARD = 40             # degrees the legs stretch forward for the whole flee
+LEG_OUT = 15                 # degrees each leg swings out to its side in flight (Wylie: a little)
+LEG_OUT_CYCLES = 1           # out and back once a loop
 ANTENNA_FLAP = 35            # degrees the outer antennae lift (Wylie: gently)
 ANTENNA_FLAPS = 2            # flaps a loop
 
@@ -341,10 +344,15 @@ def build():
     colours = {"Head": PURPLE, "Thorax": PURPLE, "Waist": PURPLE, "Fur": PURPLE, "Abdomen": PURPLE, "Stripes": BLACK,
                "Outline": BLACK, "TailRim": BLACK, "Limbs": BLACK, "AntennaTips": BLACK,
                "Eyes": BLACK, "EyeShine": WHITE}
-    for i, pts in enumerate(LEGS, 1):
-        parts[f"Legs{i}"] = cat(leg(pts, 1) + leg(pts, -1))
-        colours[f"Legs{i}"] = BLACK
     moving = []
+    for i, pts in enumerate(LEGS, 1):
+        for side, name in ((1, "R"), (-1, "L")):
+            parts[f"Leg{name}{i}"] = cat(leg(pts, side))
+            colours[f"Leg{name}{i}"] = BLACK
+            # In flight each leg swings out to its side a little and back (Wylie).
+            hip = P(*pts[0], side * LEG_SPREAD[0] * THORAX[2])
+            moving.append({"parts": [f"Leg{name}{i}"], "hinge": r3(hip), "axis": [0, 0, 1],
+                           "from": 0, "to": side * LEG_OUT, "cycles": LEG_OUT_CYCLES})
     for which, outline in (("Front", WING_FRONT), ("Back", WING_BACK)):
         for side, name in ((1, "R"), (-1, "L")):
             inside, rim, hinge = wing(outline, WING_TILT[which], side)
@@ -376,7 +384,7 @@ def build():
         {"parts": tail, "hinge": r3(waist_c), "axis": [1, 0, 0], "onEvent": "flee", "keys": swing},
     ]
     for i, pts in enumerate(LEGS, 1):
-        moving.append({"parts": [f"Legs{i}"], "hinge": r3(P(*pts[0])), "axis": [1, 0, 0], "onEvent": "flee",
+        moving.append({"parts": [f"LegR{i}", f"LegL{i}"], "hinge": r3(P(*pts[0])), "axis": [1, 0, 0], "onEvent": "flee",
                        "keys": reach})
     extras = {"wingTransparency": 0.5, "moving": moving, "loopSeconds": LOOP_SECONDS,
               "eventSeconds": {"flee": FLEE_SECONDS}, "motionFrames": 30, "eventFrames": {"flee": 60},
