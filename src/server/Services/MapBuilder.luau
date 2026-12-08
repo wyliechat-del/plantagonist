@@ -676,6 +676,14 @@ local function placeSound(parent: Instance, place: any, position: Vector3)
 	sound:Play()
 end
 
+-- A place sound must never stop the map build.
+local function safePlaceSound(parent: Instance, place: any, position: Vector3)
+	local ok, err = pcall(placeSound, parent, place, position)
+	if not ok then
+		warn(`[MapBuilder] place sound {place.sound} failed: {err}`)
+	end
+end
+
 local function fountain(parent: Instance)
 	local f = Map.Conservatory.fountain
 	local holder = Instance.new("Model")
@@ -694,7 +702,7 @@ local function fountain(parent: Instance)
 		Parent = holder,
 	}, 0, GROUND, 0, f.plinthWidth, f.plinthHeight)
 	local floor = GROUND + f.plinthHeight
-	placeSound(holder, Sounds.places.fountain, Vector3.new(0, floor + 4, 0))
+	safePlaceSound(holder, Sounds.places.fountain, Vector3.new(0, floor + 4, 0))
 	local dropHolder = Util.part({
 		Name = "DropHolder",
 		Size = Vector3.one,
@@ -1178,7 +1186,7 @@ local function ropeBridgeModel(options: {
 	local creaks = math.max(1, math.ceil(length / creak.spacing))
 	for i = 1, creaks do
 		local offset = ((i - 0.5) / creaks - 0.5) * length
-		placeSound(options.parent, creak, at(offset, deckHeight(offset) + 1))
+		safePlaceSound(options.parent, creak, at(offset, deckHeight(offset) + 1))
 	end
 	return model
 end
@@ -2216,6 +2224,16 @@ local function buildPathLights(parent: Instance)
 	end
 end
 
+-- Runs one part of the map build. If it fails, the error goes to Output
+-- (with "[MapBuilder] <name> failed") and the rest of the map still gets
+-- built (build 26A: one failure used to stop everything after it).
+local function buildStep(name: string, build: () -> ())
+	local ok, err = xpcall(build, debug.traceback)
+	if not ok then
+		warn(`[MapBuilder] {name} failed, the rest of the map carries on: {err}`)
+	end
+end
+
 local function buildRiverQuarter()
 	local wet = Instance.new("Folder")
 	wet.Name = "River"
@@ -2223,25 +2241,37 @@ local function buildRiverQuarter()
 	local decor = Instance.new("Folder")
 	decor.Name = "RiverDecor"
 	decor.Parent = folder
-	riverGround()
-	buildRiver(wet)
+	buildStep("riverGround", riverGround)
+	buildStep("buildRiver", function()
+		buildRiver(wet)
+	end)
 	-- The river's sound, at points along its middle (build 26).
-	local flow = Sounds.places.river
-	for _, spot in MapRules.pointsAlong(Map.River.centreLine, flow.spacing) do
-		placeSound(wet, flow, Vector3.new(spot[1], GROUND + Map.River.depth, spot[2]))
+	buildStep("river sound", function()
+		local flow = Sounds.places.river
+		for _, spot in MapRules.pointsAlong(Map.River.centreLine, flow.spacing) do
+			safePlaceSound(wet, flow, Vector3.new(spot[1], GROUND + Map.River.depth, spot[2]))
+		end
+	end)
+	for _, part in
+		{
+			{ "buildMoonBridge", buildMoonBridge, wet },
+			{ "buildBridgeTowers", buildBridgeTowers, wet },
+			{ "buildRopeBridge", buildRopeBridge, wet },
+			{ "buildFord", buildFord, wet },
+			{ "buildLilyPads", buildLilyPads, wet },
+			{ "buildMarsh", buildMarsh, decor },
+			{ "buildPath", buildPath, decor },
+			{ "buildPathLights", buildPathLights, decor },
+			{ "buildRiverReeds", buildRiverReeds, decor },
+			{ "buildGate", buildGate, decor },
+			{ "buildStoneWall", buildStoneWall, decor },
+			{ "buildHidingGrass", buildHidingGrass, decor },
+		}
+	do
+		buildStep(part[1], function()
+			part[2](part[3])
+		end)
 	end
-	buildMoonBridge(wet)
-	buildBridgeTowers(wet)
-	buildRopeBridge(wet)
-	buildFord(wet)
-	buildLilyPads(wet)
-	buildMarsh(decor)
-	buildPath(decor)
-	buildPathLights(decor)
-	buildRiverReeds(decor)
-	buildGate(decor)
-	buildStoneWall(decor)
-	buildHidingGrass(decor)
 end
 
 -- Hills quarter ------------------------------------------------------------
@@ -5516,9 +5546,9 @@ function MapBuilder.start()
 	folder.Parent = workspace
 	rayParams.FilterType = Enum.RaycastFilterType.Include
 
-	buildGround()
-	buildHills()
-	buildRiverQuarter()
+	buildStep("buildGround", buildGround)
+	buildStep("buildHills", buildHills)
+	buildStep("buildRiverQuarter", buildRiverQuarter)
 	-- The ground ray only looks at walkable ground, not trees or grass
 	-- (terrain is the Hills rock; water is skipped).
 	rayParams.IgnoreWater = true
@@ -5528,12 +5558,12 @@ function MapBuilder.start()
 		folder:FindFirstChild("Hills") :: Instance,
 		folder:FindFirstChild("River") :: Instance,
 	}
-	buildField()
-	buildConservatory()
-	buildForest()
-	buildHollowLogs()
-	buildGrassland()
-	buildForestEdge()
+	buildStep("buildField", buildField)
+	buildStep("buildConservatory", buildConservatory)
+	buildStep("buildForest", buildForest)
+	buildStep("buildHollowLogs", buildHollowLogs)
+	buildStep("buildGrassland", buildGrassland)
+	buildStep("buildForestEdge", buildForestEdge)
 	local blockers = table.clone(rayParams.FilterDescendantsInstances)
 	-- Attacks don't go through the hollow logs' wood.
 	table.insert(blockers, folder:FindFirstChild("HollowLogs") :: Instance)
