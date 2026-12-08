@@ -30,15 +30,14 @@ Sounds.ids = table.freeze({
 	snakeHiss = "",
 	snakeRattle = "",
 	-- The farm gate's chain when a plant bumps the gate (Map.Grassland
-	-- .gate). Our own rattle is models/map/sounds/gate-chain.wav; until
-	-- Wylie uploads it, Studio's snap played higher (see `pitchBy`).
-	gateChain = "rbxasset://sounds/snap.mp3",
+	-- .gate): our own rattle, models/map/sounds/gate-chain.wav, uploaded
+	-- by Wylie (build 25Q).
+	gateChain = "rbxassetid://73938788608501",
 })
 
 -- Sounds played lower (under 1) or higher than usual, by name.
 Sounds.pitchBy = table.freeze({
 	squelch = 0.6,
-	gateChain = 1.6,
 })
 
 Sounds.volume = 0.6
