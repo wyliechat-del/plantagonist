@@ -1186,6 +1186,25 @@ return function(t)
 		t.expectEqual(x, nil)
 	end)
 
+	t.test("fenceRunsWithGap: the farm gate cuts the right edge fence in two", function()
+		local gate = Map.Grassland.gate
+		local runs = MapRules.fenceRunsWithGap(Map.Grassland.edgeFence, gate.line, gate.z, 9, 0.5)
+		t.expectEqual(#runs, 3)
+		t.expectEqual(runs[1][4], gate.z - 9)
+		t.expectEqual(runs[2][2], gate.z + 9)
+		t.expectEqual(runs[2][4], 349)
+		t.expectEqual(runs[3][1], 349)
+		t.expectEqual(runs[3][3], 0)
+	end)
+
+	t.test("halfOvalStrips: deepest in the middle, shallow at the ends", function()
+		local strips = MapRules.halfOvalStrips(12, 12, 32)
+		t.expectEqual(#strips, 32)
+		t.expect(strips[16][2] > 11.9, "middle nearly full depth")
+		t.expect(strips[1][2] < 3, "ends shallow")
+		t.expect(math.abs(strips[1][1] + strips[32][1]) < 1e-9, "symmetric")
+	end)
+
 	t.test("caveEyeSpots: 21 eye pairs fit the cave's back wall without overlapping", function()
 		local cave = Map.Hills.cave
 		local seed = 11

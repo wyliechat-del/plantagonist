@@ -1598,6 +1598,64 @@ Map.Grassland = table.freeze({
 		table.freeze({ 349, 0, 349, 349 }),
 		table.freeze({ 349, 349, 0, 349 }),
 	}),
+	-- The Grassland's gate (build 25L, Wylie's pink mark): a plain farm gate
+	-- in the right edge fence (x = `line`) halfway along it, at z = `z`. It
+	-- never opens. Two leaves `leafWidth` wide hang between square posts
+	-- `postSize` across and `postHeight` tall; the edge fence stops at the
+	-- post middles. Each leaf has `rails` flat rails (`railSize` tall and
+	-- thick) evenly from `railBottom` to `railTop` above the grass, an
+	-- upright stile `stileWidth` wide at each end, and a diagonal brace
+	-- `braceWidth` wide from the hinge foot up to the middle top. The gap
+	-- has its own invisible wall like the fence's.
+	gate = table.freeze({
+		line = 349,
+		z = 175,
+		leafWidth = 8,
+		postSize = 1.2,
+		postHeight = 7,
+		rails = 4,
+		railBottom = 0.8,
+		railTop = 5.2,
+		railSize = table.freeze({ 0.5, 0.25 }),
+		stileWidth = 0.45,
+		braceWidth = 0.45,
+		woodColour = table.freeze({ 150, 128, 100 }),
+		postColour = table.freeze({ 112, 88, 62 }),
+		-- A steel grey chain wrapped once round the two middle stiles at
+		-- `chainHeight`: `chainLinks` links `linkSize` (long, wide,
+		-- thick) on an oval `chainReach` out from the stiles' faces,
+		-- alternately flat and edge on.
+		chainHeight = 3.3,
+		chainLinks = 10,
+		linkSize = table.freeze({ 0.6, 0.32, 0.1 }),
+		chainReach = 0.25,
+		chainColour = table.freeze({ 118, 122, 128 }),
+		chainReflectance = 0.15,
+		-- Grey gravel in front (arena side): a half oval `gravelDepth` out
+		-- from the fence and `gravelHalfWidth` each way along it, laid as
+		-- `gravelStrips` strips `gravelLift` above the terrain grass.
+		gravelDepth = 12,
+		gravelHalfWidth = 12,
+		gravelStrips = 32,
+		gravelLift = 0.15,
+		gravelThickness = 0.2,
+		gravelColour = table.freeze({ 150, 150, 146 }),
+		-- One medium tree to the left of the gate seen from inside the
+		-- arena (towards the conservatory end): { studs in from the fence,
+		-- studs along from the gate's middle }, the forest small tree style.
+		tree = table.freeze({ 8, -19 }),
+		treeHeight = 18,
+		treeCrown = 11,
+		treeTrunk = 2.3,
+		-- Loose grass clumps (looks only, no hiding) to the right: each
+		-- { studs in, studs along, size scale }.
+		grass = table.freeze({
+			table.freeze({ 5, 13, 1 }),
+			table.freeze({ 8, 16, 0.8 }),
+			table.freeze({ 4, 19, 0.9 }),
+			table.freeze({ 7, 22, 0.7 }),
+		}),
+	}),
 })
 
 -- Keep spawned things this far from the map edge and the field edge.

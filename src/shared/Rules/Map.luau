@@ -755,6 +755,54 @@ function MapRules.penFenceRuns(field: any, gateWidth: number): ({ { number } }, 
 	return runs, gate, alongX
 end
 
+-- Fence `runs` ({ x0, z0, x1, z1 } each) with a gap `halfGap` each way
+-- along the run from (x, z), for any run that (x, z) lies on (within
+-- `near` studs). Other runs come back as they are.
+function MapRules.fenceRunsWithGap(
+	runs: { { number } },
+	x: number,
+	z: number,
+	halfGap: number,
+	near: number
+): { { number } }
+	local out = {}
+	for _, run in runs do
+		local x0, z0, x1, z1 = run[1], run[2], run[3], run[4]
+		local dx, dz = x1 - x0, z1 - z0
+		local length = math.sqrt(dx * dx + dz * dz)
+		local along = if length > 0 then ((x - x0) * dx + (z - z0) * dz) / length else 0
+		local off = if length > 0
+			then math.abs((x - x0) * dz - (z - z0) * dx) / length
+			else math.huge
+		if off > near or along < -near or along > length + near then
+			table.insert(out, run)
+		else
+			local ux, uz = dx / length, dz / length
+			local a, b = along - halfGap, along + halfGap
+			if a > 0 then
+				table.insert(out, { x0, z0, x0 + ux * a, z0 + uz * a })
+			end
+			if b < length then
+				table.insert(out, { x0 + ux * b, z0 + uz * b, x1, z1 })
+			end
+		end
+	end
+	return out
+end
+
+-- Strips that fill a half oval `depth` deep and `halfWidth` each way:
+-- `count` strips side by side, each { middle along, length out }.
+function MapRules.halfOvalStrips(depth: number, halfWidth: number, count: number): { { number } }
+	local strips = {}
+	local width = 2 * halfWidth / count
+	for i = 1, count do
+		local along = -halfWidth + (i - 0.5) * width
+		local u = along / halfWidth
+		table.insert(strips, { along, depth * math.sqrt(math.max(0, 1 - u * u)) })
+	end
+	return strips
+end
+
 -- The cow pen (from `map.Grassland.cowFields`) that (x, z) is in, grown by
 -- `margin` studs, or nil.
 function MapRules.cowPenAt(map: any, x: number, z: number, margin: number?): any

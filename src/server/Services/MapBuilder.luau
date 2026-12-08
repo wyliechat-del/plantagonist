@@ -5022,6 +5022,164 @@ local function buildForestEdge()
 	buildForestGate(forest)
 end
 
+-- The Grassland's shut farm gate in the right edge fence (build 25L):
+-- square posts, two leaves of flat rails with stiles and a brace, a steel
+-- chain round the middle stiles, grey gravel in front, a tree to its left
+-- and grass clumps (put in `clumps` so they sway) to its right. The gate
+-- is on an x = `line` fence, with the arena towards -x.
+local function buildFarmGate(parent: Instance, clumps: Instance)
+	local gate = Map.Grassland.gate
+	local fence = Map.Grassland.penFence
+	local line, gz = gate.line, gate.z
+	local base = grassSurfaceY(line - 1, gz)
+	local model = Instance.new("Model")
+	model.Name = "FarmGate"
+	local function piece(extra: { [string]: any }): Part
+		extra.CanCollide = false
+		extra.CanTouch = false
+		extra.Parent = model
+		return Util.part(extra)
+	end
+	local wood = Util.colour(gate.woodColour)
+	local railTall, railThick = gate.railSize[1], gate.railSize[2]
+	-- Posts, sunk half a stud into the ground.
+	for _, side in { -1, 1 } do
+		piece({
+			Name = "GatePost",
+			Size = Vector3.new(gate.postSize, gate.postHeight + 0.5, gate.postSize),
+			Position = Vector3.new(
+				line,
+				base + (gate.postHeight - 0.5) / 2,
+				gz + side * (gate.leafWidth + gate.postSize / 2)
+			),
+			Color = Util.colour(gate.postColour),
+			Material = Enum.Material.Wood,
+		})
+	end
+	local railSpan = gate.railTop - gate.railBottom
+	for _, side in { -1, 1 } do
+		local middle = gz + side * gate.leafWidth / 2
+		for i = 0, gate.rails - 1 do
+			piece({
+				Name = "GateRail",
+				Size = Vector3.new(railThick, railTall, gate.leafWidth - 0.1),
+				Position = Vector3.new(
+					line,
+					base + gate.railBottom + railSpan * i / (gate.rails - 1),
+					middle
+				),
+				Color = wood,
+				Material = Enum.Material.Wood,
+			})
+		end
+		-- Stiles at the hinge end and the middle end.
+		for _, from in { gate.leafWidth - gate.stileWidth / 2 - 0.05, gate.stileWidth / 2 + 0.05 } do
+			piece({
+				Name = "GateStile",
+				Size = Vector3.new(railThick + 0.06, railSpan + railTall, gate.stileWidth),
+				Position = Vector3.new(
+					line,
+					base + (gate.railBottom + gate.railTop) / 2,
+					gz + side * from
+				),
+				Color = wood,
+				Material = Enum.Material.Wood,
+			})
+		end
+		-- The brace on the arena face, from the hinge foot to the middle top.
+		local braceX = line - railThick
+		local foot = Vector3.new(
+			braceX,
+			base + gate.railBottom,
+			gz + side * (gate.leafWidth - gate.stileWidth)
+		)
+		local top = Vector3.new(braceX, base + gate.railTop, gz + side * gate.stileWidth)
+		piece({
+			Name = "GateBrace",
+			Size = Vector3.new(railThick, gate.braceWidth, (top - foot).Magnitude),
+			CFrame = CFrame.lookAt((foot + top) / 2, top),
+			Color = wood,
+			Material = Enum.Material.Wood,
+		})
+	end
+	-- The chain: open links round an oval about the two middle stiles,
+	-- alternately flat and edge on. Each link is two sides and two ends.
+	local rz = gate.stileWidth + 0.05 + gate.chainReach
+	local rx = railThick / 2 + 0.03 + gate.chainReach
+	local long, wide, bar = gate.linkSize[1], gate.linkSize[2], gate.linkSize[3]
+	local steel = Util.colour(gate.chainColour)
+	for k = 0, gate.chainLinks - 1 do
+		local a = 2 * math.pi * k / gate.chainLinks
+		local at =
+			Vector3.new(line + rx * math.cos(a), base + gate.chainHeight, gz + rz * math.sin(a))
+		local tangent = Vector3.new(-rx * math.sin(a), 0, rz * math.cos(a))
+		local frame = CFrame.lookAt(at, at + tangent)
+		if k % 2 == 1 then
+			frame *= CFrame.Angles(0, 0, math.rad(90))
+		end
+		for _, s in { -1, 1 } do
+			piece({
+				Name = "ChainLink",
+				Size = Vector3.new(bar, bar, long),
+				CFrame = frame * CFrame.new(s * (wide - bar) / 2, 0, 0),
+				Color = steel,
+				Material = Enum.Material.Metal,
+				Reflectance = gate.chainReflectance,
+			})
+			piece({
+				Name = "ChainLink",
+				Size = Vector3.new(wide, bar, bar),
+				CFrame = frame * CFrame.new(0, 0, s * (long - bar) / 2),
+				Color = steel,
+				Material = Enum.Material.Metal,
+				Reflectance = gate.chainReflectance,
+			})
+		end
+	end
+	-- Nothing walks through the gap (the fence's own walls stop at it).
+	local halfGap = gate.leafWidth + gate.postSize / 2
+	Util.part({
+		Name = "PenWall",
+		Size = Vector3.new(fence.wallThickness, fence.wallHeight, 2 * halfGap),
+		Position = Vector3.new(line, GROUND + fence.wallHeight / 2, gz),
+		Transparency = 1,
+		CanCollide = true,
+		CanTouch = false,
+		CollisionGroup = fence.wallGroup,
+		Parent = model,
+	})
+	-- Grey gravel in front, a half oval of strips out from the fence.
+	local gravelY = grassSurfaceY(line - gate.gravelDepth / 2, gz) + gate.gravelLift
+	local stripWidth = 2 * gate.gravelHalfWidth / gate.gravelStrips
+	for _, strip in
+		MapRules.halfOvalStrips(gate.gravelDepth, gate.gravelHalfWidth, gate.gravelStrips)
+	do
+		local out = strip[2]
+		if out > 0.05 then
+			piece({
+				Name = "Gravel",
+				Size = Vector3.new(out, gate.gravelThickness, stripWidth + 0.02),
+				Position = Vector3.new(line - out / 2, gravelY, gz + strip[1]),
+				Color = Util.colour(gate.gravelColour),
+				Material = Enum.Material.Pebble,
+				CanQuery = false,
+			})
+		end
+	end
+	model.Parent = parent
+	tree(
+		parent,
+		line - gate.tree[1],
+		gz + gate.tree[2],
+		gate.treeHeight,
+		gate.treeCrown,
+		gate.treeTrunk
+	)
+	for _, spot in gate.grass do
+		grassClump(clumps, line - spot[1], gz + spot[2], spot[3])
+	end
+end
+
 local function buildGrassland()
 	local grass = Instance.new("Folder")
 	grass.Name = "Grassland"
@@ -5052,9 +5210,14 @@ local function buildGrassland()
 	local edgeFence = Instance.new("Model")
 	edgeFence.Name = "EdgeFence"
 	edgeFence.Parent = grass
-	for _, run in Map.Grassland.edgeFence do
+	local gate = Map.Grassland.gate
+	local halfGap = gate.leafWidth + gate.postSize / 2
+	for _, run in
+		MapRules.fenceRunsWithGap(Map.Grassland.edgeFence, gate.line, gate.z, halfGap, 0.5)
+	do
 		penFenceRun(edgeFence, run, penFencePieces())
 	end
+	buildFarmGate(grass, clumps)
 	buildHayBales(grass)
 	buildShed(grass)
 end
