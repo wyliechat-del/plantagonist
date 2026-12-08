@@ -1146,4 +1146,43 @@ return function(t)
 		)
 		t.expect(gate.x < 0 and gate.x > -Map.halfSize, "gate in the forest's bottom edge")
 	end)
+
+	t.test("randomPointInGrass: river snakes spawn in or by the grass patches", function()
+		local Creatures = require("../src/shared/Config/Creatures")
+		local grass = Creatures.grassSpawn.snake
+		local seed = 7
+		local function random()
+			seed = (seed * 16807 + 12345) % 2147483647
+			return seed / 2147483647
+		end
+		local found = 0
+		for _ = 1, 200 do
+			local x, z = MapRules.randomPointInGrass(
+				Map,
+				"River",
+				"Land",
+				grass.edgeMargin,
+				grass.tries,
+				random,
+				HillsShape
+			)
+			if x and z then
+				found += 1
+				t.expectEqual(MapRules.territoryAt(Map, x, z), "River")
+				t.expect(
+					MapRules.spawnAllowed("Land", MapRules.areaAt(Map, x, z, HillsShape)),
+					"on land"
+				)
+				local near = false
+				for _, circle in Map.HidingGrass.circles do
+					local d = math.sqrt((x - circle.x) ^ 2 + (z - circle.z) ^ 2)
+					near = near or d <= circle.radius + grass.edgeMargin
+				end
+				t.expect(near, "in or by a grass circle")
+			end
+		end
+		t.expect(found > 190, "almost always finds a spot")
+		local x = MapRules.randomPointInGrass(Map, "Hills", "Land", 4, 10, random, HillsShape)
+		t.expectEqual(x, nil)
+	end)
 end

@@ -1883,6 +1883,45 @@ function MapRules.randomPointInArea(
 	return x, z
 end
 
+-- A random point in or near (up to `edgeMargin` studs outside) one of the
+-- hiding grass circles in `territory`, where a creature from `home` may
+-- spawn. Returns nil after `tries` misses, or when the territory has no
+-- grass.
+function MapRules.randomPointInGrass(
+	map: any,
+	territory: string,
+	home: string,
+	edgeMargin: number,
+	tries: number,
+	random: () -> number,
+	hills: any?
+): (number?, number?)
+	local circles = {}
+	for _, circle in map.HidingGrass.circles do
+		if MapRules.territoryAt(map, circle.x, circle.z) == territory then
+			table.insert(circles, circle)
+		end
+	end
+	if #circles == 0 then
+		return nil, nil
+	end
+	for _ = 1, tries do
+		local circle = circles[math.min(#circles, 1 + math.floor(random() * #circles))]
+		-- Even over the disc's area (square root of the distance share).
+		local distance = math.sqrt(random()) * (circle.radius + edgeMargin)
+		local angle = random() * 2 * math.pi
+		local x = circle.x + distance * math.cos(angle)
+		local z = circle.z + distance * math.sin(angle)
+		if
+			MapRules.territoryAt(map, x, z) == territory
+			and MapRules.spawnAllowed(home, MapRules.areaAt(map, x, z, hills))
+		then
+			return x, z
+		end
+	end
+	return nil, nil
+end
+
 function MapRules.randomPointIn(map: any, territory: string, random: () -> number): (number, number)
 	local info = map.territories[territory]
 	assert(info, `unknown territory "{territory}"`)

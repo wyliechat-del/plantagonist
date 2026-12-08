@@ -623,7 +623,22 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 		colour = Color3.fromRGB(30, 30, 30)
 		label = "Fly"
 	else
-		x, z = MapRules.randomPointInArea(Map, territory, area, Util.random, HillsShape)
+		-- Snakes at home start in their quarter's grass patches if they can.
+		local grass = CreaturesConfig.grassSpawn[id]
+		if grass and native then
+			x, z = MapRules.randomPointInGrass(
+				Map,
+				territory,
+				area,
+				grass.edgeMargin,
+				grass.tries,
+				Util.random,
+				HillsShape
+			)
+		end
+		if x == nil or z == nil then
+			x, z = MapRules.randomPointInArea(Map, territory, area, Util.random, HillsShape)
+		end
 		local info = PowerUpsConfig.creatures[id]
 		size = CreaturesConfig.bodySize[info.size]
 		colour = Util.colour(PowerUpsConfig.families[info.family].colour)

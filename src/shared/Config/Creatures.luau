@@ -66,6 +66,14 @@ Creatures.fleeRise = table.freeze({
 Creatures.frightCoil = table.freeze({
 	snake = table.freeze({ seconds = 3, faceThreat = true }),
 })
+-- Creatures that spawn in the hiding grass (Map.HidingGrass) of their own
+-- quarter where they can (Wylie, build 25G: snakes in the River
+-- quarter's grass patches). A spot up to `edgeMargin` studs outside a
+-- circle counts; after `tries` misses they spawn anywhere as usual.
+-- Visitors from other quarters spawn by the normal rules.
+Creatures.grassSpawn = table.freeze({
+	snake = table.freeze({ edgeMargin = 4, tries = 30 }),
+})
 -- Creatures that stay on the ground instead of bobbing as they go.
 Creatures.grounded = table.freeze({
 	snail = true,
