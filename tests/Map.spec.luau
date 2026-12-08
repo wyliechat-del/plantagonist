@@ -634,6 +634,36 @@ return function(t)
 			"on top"
 		)
 		t.expectEqual(MapRules.hollowLogExit(Map, log.x, 4, log.z + 20), nil, "outside")
+		-- Creatures go in and out of a log only through its ends (log 2
+		-- runs east to west, so its sides face north and south).
+		local wall = forest.logInnerWidth / 2 + forest.logThickness / 2
+		t.expect(
+			MapRules.crossesLogWall(Map, log.x, log.z + wall + 3, log.x, log.z + wall + 2, 1),
+			"into the side wall"
+		)
+		t.expect(
+			MapRules.crossesLogWall(Map, log.x, log.z, log.x, log.z + 20, 1),
+			"straight through the side"
+		)
+		t.expect(
+			not MapRules.crossesLogWall(
+				Map,
+				log.x + log.length / 2 + 2,
+				log.z,
+				log.x + log.length / 2 - 1,
+				log.z,
+				1
+			),
+			"in through the end"
+		)
+		t.expect(
+			not MapRules.crossesLogWall(Map, log.x, log.z, log.x + 1, log.z, 1),
+			"along inside"
+		)
+		t.expect(
+			not MapRules.crossesLogWall(Map, log.x, log.z + wall, log.x, log.z + wall + 0.5, 1),
+			"out of a wall it is stuck in"
+		)
 		-- The cross section: flat floor, the arch peaks at the clearance.
 		local inner, outer = MapRules.hollowLogSection(Map, 0)
 		t.expectEqual(#inner, #outer)

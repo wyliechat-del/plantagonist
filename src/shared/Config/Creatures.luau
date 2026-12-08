@@ -47,9 +47,16 @@ Creatures.frightHide = table.freeze({
 -- flee clip, WaspModel's flee moves): it runs away as usual while it
 -- climbs `height` studs by `upShare` of the flee, holds, and comes back
 -- down from `downShare`. If its way is blocked it stops running but
--- finishes the flee.
+-- finishes the flee. With `faceThreat` it keeps facing the plant that
+-- scared it the whole time, so it flies away backwards (Wylie, build 25F).
 Creatures.fleeRise = table.freeze({
-	wasp = table.freeze({ seconds = 2.4, height = 4, upShare = 0.15, downShare = 0.85 }),
+	wasp = table.freeze({
+		seconds = 2.4,
+		height = 4,
+		upShare = 0.15,
+		downShare = 0.85,
+		faceThreat = true,
+	}),
 })
 -- Creatures that stay on the ground instead of bobbing as they go.
 Creatures.grounded = table.freeze({

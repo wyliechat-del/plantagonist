@@ -1559,6 +1559,49 @@ function MapRules.hollowLogAt(map: any, x: number, height: number, z: number): a
 	return nil
 end
 
+-- Whether a creature `radius` across moving from (x0, z0) to (x1, z1)
+-- would go through a hollow log's side wall (build 25F: creatures only go
+-- in and out through the open ends). The wall counts as `radius` thicker
+-- each side. A creature already in a wall can move anywhere, to get out.
+function MapRules.crossesLogWall(
+	map: any,
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number,
+	radius: number
+): boolean
+	local forest = map.Forest
+	local inner = forest.logInnerWidth / 2
+	local wallFrom, wallTo = inner - radius, inner + forest.logThickness + radius
+	for _, log in forest.logs do
+		local along0, across0 = MapRules.logLocal(log, x0, z0)
+		local along1, across1 = MapRules.logLocal(log, x1, z1)
+		local half = log.length / 2
+		local function inWall(along: number, across: number): boolean
+			return math.abs(along) <= half
+				and math.abs(across) >= wallFrom
+				and math.abs(across) <= wallTo
+		end
+		if inWall(along0, across0) then
+			continue
+		end
+		if inWall(along1, across1) then
+			return true
+		end
+		-- A step that jumps the wall in one go: inside to outside (or back)
+		-- alongside the log.
+		if
+			math.abs(along0) <= half
+			and math.abs(along1) <= half
+			and (math.abs(across0) < wallFrom) ~= (math.abs(across1) < wallFrom)
+		then
+			return true
+		end
+	end
+	return false
+end
+
 -- Where a plant inside a hollow log is put out when it grows too big:
 -- `logExitMargin` beyond the nearer end. Nil when not in a log.
 function MapRules.hollowLogExit(map: any, x: number, height: number, z: number): (number?, number?)

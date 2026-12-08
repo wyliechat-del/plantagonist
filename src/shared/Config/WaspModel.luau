@@ -21,11 +21,11 @@ WaspModel.model = "Wasp"
 WaspModel.body = "Thorax"
 WaspModel.bodyCentre = table.freeze({ 0, 1.479, 0 })
 -- Length (antennae to tail) in model space, and the length the game
--- scales it to (Wylie, build 25E: as previewed). The lowest point (the
+-- scales it to (Wylie, build 25F: 1 stud bigger than the 3.4 previewed). The lowest point (the
 -- feet) is `feetBelowCentre` below the thorax's middle and the top is
 -- `height` above the lowest point.
 WaspModel.modelLength = 3.407
-WaspModel.length = 3.4
+WaspModel.length = 4.4
 WaspModel.feetBelowCentre = 1.605
 WaspModel.height = 2.712
 -- Parts used to find which way Studio's import faced the model: one at the

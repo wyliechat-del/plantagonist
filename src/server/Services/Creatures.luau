@@ -54,6 +54,8 @@ export type Creature = {
 	dodgeSide: number,
 	dodgeX: number,
 	dodgeZ: number,
+	-- The plant it is fleeing from (for creatures that face it, fleeRise).
+	fleeFrom: BasePart?,
 	-- Set on a sleeping bat: where it hangs.
 	roost: any?,
 }
@@ -724,7 +726,7 @@ local function moveTick(dt: number)
 	local threats = {}
 	for _, plant in Plants.all() do
 		local position = plant.root.Position
-		table.insert(threats, { x = position.X, z = position.Z })
+		table.insert(threats, { x = position.X, z = position.Z, root = plant.root })
 	end
 	local parts, frames = {}, {}
 	for _, creature in creatures do
@@ -749,6 +751,7 @@ local function moveTick(dt: number)
 				creature.dodgeX, creature.dodgeZ =
 					Steering.dodgeDirection(oldX, oldZ, nearest.x, nearest.z, side)
 				creature.dodgeSide = side
+				creature.fleeFrom = nearest.root
 				-- A creature that circles flies its circle after the hop.
 				local circle = CreaturesConfig.fleeCircle[creature.id]
 				local hide = CreaturesConfig.frightHide[creature.id]
@@ -824,6 +827,12 @@ local function moveTick(dt: number)
 			endDodge(creature, now)
 			newTarget(creature)
 		end
+		if not isFly and MapRules.crossesLogWall(Map, oldX, oldZ, nx, nz, creature.radius) then
+			-- Hollow logs are entered and left only through their ends.
+			nx, nz, ground = oldX, oldZ, oldGround
+			endDodge(creature, now)
+			newTarget(creature)
+		end
 		creature.x, creature.z = nx, nz
 		local rise = CreaturesConfig.fleeRise[creature.id]
 		local height = if isFly
@@ -845,6 +854,11 @@ local function moveTick(dt: number)
 				))
 		local position = Vector3.new(creature.x, ground + height, creature.z)
 		local facing = Vector3.new(creature.x - oldX, 0, creature.z - oldZ)
+		local from = creature.fleeFrom
+		if rise and rise.faceThreat and now < creature.dodgeUntil and from and from.Parent then
+			-- The wasp faces the plant that scared it, flying away backwards.
+			facing = Vector3.new(from.Position.X - creature.x, 0, from.Position.Z - creature.z)
+		end
 		local frame = if facing.Magnitude > 0.01
 			then CFrame.lookAt(position, position + facing)
 			else creature.part.CFrame.Rotation + position
