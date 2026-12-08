@@ -949,10 +949,15 @@ Map.Hills = table.freeze({
 		-- Wylie, build 25I: opening 1.5x taller, more rocks, 15 eye pairs
 		-- with 5 lit.
 		rocks = 22,
-		rockMinSize = 2,
-		rockMaxSize = 5,
-		rockReach = 18,
-		rockSpread = 16,
+		-- Build 25J (Wylie): the rocks are piled against the mouth, partly
+		-- blocking it: later rocks land on earlier ones, up to
+		-- `pileHeight` (the opening's lower third). Cacti keep clear of
+		-- the rocks and their sand.
+		rockMinSize = 2.5,
+		rockMaxSize = 6,
+		rockReach = 8,
+		rockSpread = 13,
+		pileHeight = 8,
 		sandBorder = 5,
 		-- Eyes on the back wall (Wylie's design: orange almonds, slanted
 		-- tops, black slit pupils): `eyePairs` pairs `eyeMinWidth` to

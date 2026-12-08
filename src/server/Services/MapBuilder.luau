@@ -3135,14 +3135,24 @@ local function placeCactus(parent: Instance, x: number, z: number)
 	cactus(parent, kind, base, radius)
 end
 
-local function hillsCacti(parent: Instance)
+local function hillsCacti(parent: Instance, caveRocks: { { number } })
 	local hills = Map.Hills
 	local clear = hills.cactusClearance
+	-- Not on or by the rocks in front of the cliff cave (they floated).
+	local function byCaveRock(x: number, z: number): boolean
+		for _, spot in caveRocks do
+			local reach = spot[3] / 2 + hills.cave.sandBorder + clear
+			if (x - spot[1]) ^ 2 + (z - spot[2]) ^ 2 <= reach * reach then
+				return true
+			end
+		end
+		return false
+	end
 	local placed, tries = 0, 0
 	while placed < hills.cacti and tries < hills.cacti * 20 do
 		tries += 1
 		local x, z = MapRules.randomPointIn(Map, "Hills", Util.random)
-		local open = MapRules.areaAt(Map, x, z, HillsShape) == "Land"
+		local open = MapRules.areaAt(Map, x, z, HillsShape) == "Land" and not byCaveRock(x, z)
 		for _, offset in { { 0, 0 }, { clear, 0 }, { -clear, 0 }, { 0, clear }, { 0, -clear } } do
 			local px, pz = x + offset[1], z + offset[2]
 			if
@@ -3305,14 +3315,14 @@ local function hillsCliffWall(parent: Instance)
 	)
 end
 
--- Rocks scattered on the ground in front of the cliff cave: { x, z, size }.
+-- Rocks piled against the cliff cave's mouth: { x, z, size }.
 local function caveRockSpots(): { { number } }
 	local cave = Map.Hills.cave
 	local front = Map.halfSize - Map.Hills.cliffThickness * 1.2
 	local spots = {}
 	for _ = 1, cave.rocks do
 		table.insert(spots, {
-			front - Util.between(1, cave.rockReach),
+			front - Util.between(0.3, cave.rockReach),
 			cave.z + Util.between(-cave.rockSpread, cave.rockSpread),
 			Util.between(cave.rockMinSize, cave.rockMaxSize),
 		})
@@ -3510,20 +3520,26 @@ local function hillsCave(parent: Instance, caveRocks: { { number } })
 	for _, spot in MapRules.caveEyeSpots(cave, Util.random) do
 		caveEyePair(parent, Vector3.new(backFace, GROUND + spot[2], cave.z + spot[1]), spot[3])
 	end
-	-- Rocks on the sand in front.
+	-- Rocks piled against the mouth: each lands on the ground or on the
+	-- rocks already there (the surface ray hits them), no higher than
+	-- pileHeight.
 	for _, spot in caveRocks do
 		local size = spot[3]
 		local dimensions =
 			Vector3.new(size, size * Util.between(0.55, 0.9), size * Util.between(0.7, 1.2))
+		local hit = surfaceY(spot[1], spot[2])
+		-- A hit high up is the rough rock over the opening, not the pile.
+		local base = if hit > GROUND + cave.pileHeight
+			then GROUND
+			else math.min(hit, GROUND + cave.pileHeight - dimensions.Y)
 		Util.part({
 			Name = "CaveRock",
 			Size = dimensions,
-			CFrame = CFrame.new(spot[1], surfaceY(spot[1], spot[2]) + dimensions.Y * 0.5, spot[2])
-				* CFrame.Angles(
-					math.rad(Util.roll(-15, 15)),
-					Util.random() * math.pi * 2,
-					math.rad(Util.roll(-15, 15))
-				),
+			CFrame = CFrame.new(spot[1], base + dimensions.Y * 0.5, spot[2]) * CFrame.Angles(
+				math.rad(Util.roll(-15, 15)),
+				Util.random() * math.pi * 2,
+				math.rad(Util.roll(-15, 15))
+			),
 			Color = variedColour(hills.riseColours[2], hills.slabColourVariation),
 			Material = Enum.Material.Slate,
 			Parent = parent,
@@ -3555,7 +3571,7 @@ local function buildHills()
 	hillsLanterns(decor)
 	hillsBoulders(hills)
 	hillsCave(hills, caveRocks)
-	hillsCacti(decor)
+	hillsCacti(decor, caveRocks)
 	print(
 		string.format(
 			"Hills: %d cacti, feet from %.1f to %.1f studs high; %d surface rays missed",
