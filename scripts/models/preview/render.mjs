@@ -96,7 +96,11 @@ for (const [n, event] of clips.entries()) {
   for (let i = 0; i < N; i++) {
     const f = join(tmp, `move-${n}-${String(i).padStart(2, "0")}.png`);
     const view = (event && info.eventViews?.[event]) || info.motionView || { azimuth: -35, elevation: 12 };
-    await shot({ ...view, time: i / N, event }, f);
+    // `alwaysRealTime`: parts that always move (wings) keep their own speed
+    // in an event clip, instead of one loop over the event's length.
+    const real = event && info.alwaysRealTime
+      ? { alwaysTime: ((i / N) * info.eventSeconds[event] / info.loopSeconds) % 1 } : {};
+    await shot({ ...view, time: i / N, event, ...real }, f);
     frames.push(f);
   }
   const name = n === 0 ? "motion.gif" : `${event}.gif`;   // an event clip after motion.gif
