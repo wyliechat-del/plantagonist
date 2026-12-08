@@ -15,10 +15,11 @@ the lowest point.
 
 Motion:
   The four wings flap all the time, FLAPS times a loop (the bee does 5).
-  "onEvent": "flee": the wasp flies up RISE studs, its tail swings round in
-  a circle TAIL_TURNS times (pivoting at the waist, the stinger tip drawing
-  the circle), then it comes back down. The tail swing is two movers on the
-  same parts, one tipping it forward and back, one side to side.
+  The thin outer antennae flap gently up and down about their elbow (Wylie).
+  "onEvent": "flee": the wasp flies up RISE studs and its tail swings up and
+  down TAIL_SWINGS times about the waist (Wylie: up and down only, from
+  level behind to hanging under the body), the legs swinging back as the tail
+  goes up and forward as it comes down; then it comes back down.
 
 Parts:
   Head, Thorax, Abdomen  purple body (Abdomen is the tail between the bands)
@@ -26,7 +27,9 @@ Parts:
   Stripes    the tail's black bands
   Outline    black keyline round the head and thorax
   TailRim    black keyline round the tail (moves with it)
-  Limbs      black antennae and legs
+  Limbs      black antennae bases (to the elbow)
+  AntennaTips  black thin outer antennae (flap)
+  Legs1, Legs2, Legs3   black legs, front to back, both sides (swing in the flee)
   Eyes       big black eyes;  EyeShine  white spot in each
   WingFrontR/L, WingBackR/L   wing insides (white, Transparency 0.5)
   WingRimFrontR/L, WingRimBackR/L   black rims round the wings
@@ -98,8 +101,13 @@ FUR_SEED = 5
 # Flee (preview): rise, swing the tail round, come down.
 FLEE_SECONDS = 2.4
 RISE = 0.8                   # studs in the preview; the game sets its own height
-TAIL_TURNS = 3
-TAIL_SWING = 25              # degrees the tail leans while it swings round
+TAIL_SWINGS = 3              # up then down, 3 times (Wylie)
+TAIL_UP = -72                # degrees about +x from rest: the tail level, pointing back
+TAIL_DOWN = 23               # degrees: hanging straight down under the body
+LEG_BACK = -35               # degrees the legs swing back as the tail goes up
+LEG_FORWARD = 30             # and forward as it comes down
+ANTENNA_FLAP = 35            # degrees the outer antennae lift (Wylie: gently)
+ANTENNA_FLAPS = 2            # flaps a loop
 
 
 def P(x, y, side=0.0):
@@ -192,21 +200,19 @@ def thorax_x(x, y):
     return math.sqrt(max(THORAX[2] ** 2 - dz * dz - dy * dy, 0))
 
 
-def legs(side):
-    out = []
-    for pts in LEGS:
-        n = len(pts) - 1
-        spread = [LEG_SPREAD[0]] + list(np.linspace(LEG_SPREAD[1], LEG_SPREAD[2], n))
-        p3 = [P(x, y, side * s * THORAX[2]) for (x, y), s in zip(pts, spread)]
-        out.append(kit.tube(p3[:2], LEG_THICK * PX, sections=8))
-        out.append(kit.tube(p3[1:], LEG_THIN * PX, sections=6))
-    return out
+def leg(pts, side):
+    """One leg: a thick upper part, then the thin bent rest."""
+    spread = [LEG_SPREAD[0]] + list(np.linspace(LEG_SPREAD[1], LEG_SPREAD[2], len(pts) - 1))
+    p3 = [P(x, y, side * s * THORAX[2]) for (x, y), s in zip(pts, spread)]
+    return [kit.tube(p3[:2], LEG_THICK * PX, sections=8), kit.tube(p3[1:], LEG_THIN * PX, sections=6)]
 
 
 def antenna(side):
+    """(base to the elbow, thin outer part)"""
     p3 = [P(x, y, side * sx) for (x, y), sx in zip(ANTENNA, ANTENNA_X)]
-    return [kit.tube(p3[:2], ANTENNA_THICK * PX, sections=8), kit.tube(p3[1:], ANTENNA_THIN * PX, sections=6),
-            kit.ellipsoid(p3[1], (ANTENNA_THICK * PX,) * 3, rings=5, segments=8)]
+    return ([kit.tube(p3[:2], ANTENNA_THICK * PX, sections=8),
+             kit.ellipsoid(p3[1], (ANTENNA_THICK * PX,) * 3, rings=5, segments=8)],
+            [kit.tube(p3[1:], ANTENNA_THIN * PX, sections=6)])
 
 
 def fur():
@@ -267,9 +273,11 @@ def build():
         e = [(x, y) for x, y in ellipse(*EYE)]
         eyes.append(kit.bend_onto(on, e, 4, 6, max_edge=20))
         shine.append(kit.bend_onto(on, ellipse(*SHINE), 9, 4, max_edge=12))
-    limbs = []
+    limbs, tips = [], []
     for side in (1, -1):
-        limbs += legs(side) + antenna(side)
+        base, tip_ = antenna(side)
+        limbs += base
+        tips += tip_
     hm = head.mesh()
     fur_hull = kit.ellipsoid(P(THORAX[0], THORAX[1]), ((THORAX[2] + FUR_LINE * FUR_LENGTH) * PX,) * 3,
                              rings=24, segments=36)
@@ -282,11 +290,16 @@ def build():
         "Outline": cat([kit.outline_shell(hm, KEYLINE_W), kit.outline_shell(fur_hull, KEYLINE_W)]),
         "TailRim": kit.outline_shell(tail_all, KEYLINE_W),
         "Limbs": cat(limbs),
+        "AntennaTips": cat(tips),
         "Eyes": cat(eyes),
         "EyeShine": cat(shine),
     }
     colours = {"Head": PURPLE, "Thorax": PURPLE, "Fur": PURPLE, "Abdomen": PURPLE, "Stripes": BLACK,
-               "Outline": BLACK, "TailRim": BLACK, "Limbs": BLACK, "Eyes": BLACK, "EyeShine": WHITE}
+               "Outline": BLACK, "TailRim": BLACK, "Limbs": BLACK, "AntennaTips": BLACK,
+               "Eyes": BLACK, "EyeShine": WHITE}
+    for i, pts in enumerate(LEGS, 1):
+        parts[f"Legs{i}"] = cat(leg(pts, 1) + leg(pts, -1))
+        colours[f"Legs{i}"] = BLACK
     moving = []
     for which, outline in (("Front", WING_FRONT), ("Back", WING_BACK)):
         for side, name in ((1, "R"), (-1, "L")):
@@ -295,35 +308,34 @@ def build():
             colours[f"Wing{which}{name}"], colours[f"WingRim{which}{name}"] = WING, BLACK
             moving.append({"parts": [f"Wing{which}{name}", f"WingRim{which}{name}"], "hinge": r3(hinge),
                            "axis": [0, 0, 1], "from": -side * FLAP, "to": side * FLAP, "cycles": FLAPS})
-    # Flee: up, the tail swings round TAIL_TURNS times, down.
-    up0, up1, down0 = 0.15, 0.25, 0.85
+    # Outer antennae flap up and down all the time about their elbow.
+    moving.append({"parts": ["AntennaTips"], "hinge": r3(P(*ANTENNA[1])), "axis": [1, 0, 0],
+                   "from": 0, "to": ANTENNA_FLAP, "cycles": ANTENNA_FLAPS})
+    # Flee: up, the tail swings up and down TAIL_SWINGS times, down.
+    up0, up1, down0 = 0.15, 0.2, 0.85
     rise = [[0, [0, 0, 0], [1, 1, 1]], [up0, [0, RISE, 0], [1, 1, 1]], [down0, [0, RISE, 0], [1, 1, 1]],
             [1, [0, 0, 0], [1, 1, 1]]]
     tail = ["Abdomen", "Stripes", "TailRim"]
-    waist = P(*WAIST)
-    tip = P(*TAIL[-1][:2])
-    d = (tip - waist) / np.linalg.norm(tip - waist)
-    across = np.array([0, d[2], -d[1]])        # turning about this leans the tail sideways
-    steps = 16 * TAIL_TURNS
-    lean, sway = [[0, [0, 0, 0], [1, 1, 1], 0]], [[0, [0, 0, 0], [1, 1, 1], 0]]
-    for k in range(steps + 1):
-        t = up1 + (down0 - up1) * k / steps
-        a = 2 * math.pi * TAIL_TURNS * k / steps
-        ramp = min(1, k / 8, (steps - k) / 8)   # ease into and out of the circle
-        lean.append([round(t, 4), [0, 0, 0], [1, 1, 1], round(TAIL_SWING * ramp * math.sin(a), 2)])
-        # the tip draws a circle that starts and ends at rest
-        sway.append([round(t, 4), [0, 0, 0], [1, 1, 1], round(TAIL_SWING * ramp * (math.cos(a) - 1), 2)])
-    lean.append([1, [0, 0, 0], [1, 1, 1], 0])
-    sway.append([1, [0, 0, 0], [1, 1, 1], 0])
+    ends = [0] + [a for _ in range(TAIL_SWINGS) for a in (1, -1)] + [0]   # 1 tail up, -1 tail down
+    times = np.linspace(up1, down0 + 0.05, len(ends))
+
+    def swing(up, down):
+        keys = [[0, [0, 0, 0], [1, 1, 1], 0]]
+        keys += [[round(float(t), 4), [0, 0, 0], [1, 1, 1], up if e > 0 else down if e < 0 else 0]
+                 for t, e in zip(times, ends)]
+        return keys + [[1, [0, 0, 0], [1, 1, 1], 0]]
     moving += [
         {"parts": "all", "hinge": [0, 0, 0], "onEvent": "flee", "keys": rise},
-        {"parts": tail, "hinge": r3(waist), "axis": [1, 0, 0], "onEvent": "flee", "keys": sway},
-        {"parts": tail, "hinge": r3(waist), "axis": r3(across), "onEvent": "flee", "keys": lean},
+        {"parts": tail, "hinge": r3(P(*WAIST)), "axis": [1, 0, 0], "onEvent": "flee",
+         "keys": swing(TAIL_UP, TAIL_DOWN)},
     ]
+    for i, pts in enumerate(LEGS, 1):
+        moving.append({"parts": [f"Legs{i}"], "hinge": r3(P(*pts[0])), "axis": [1, 0, 0], "onEvent": "flee",
+                       "keys": swing(LEG_BACK, LEG_FORWARD)})
     extras = {"wingTransparency": 0.5, "moving": moving, "loopSeconds": LOOP_SECONDS,
               "eventSeconds": {"flee": FLEE_SECONDS}, "motionFrames": 30, "eventFrames": {"flee": 60},
               "motionView": {"azimuth": -40, "elevation": 15},
-              "eventViews": {"flee": {"azimuth": -40, "elevation": 10, "zoom": 1.1}},
+              "eventViews": {"flee": {"azimuth": -70, "elevation": 8, "zoom": 1.15}},
               "looks": {"no-fur": {"hide": ["Fur"]}}, "alwaysRealTime": True}
     return parts, colours, extras
 
