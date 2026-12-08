@@ -937,16 +937,18 @@ Map.Hills = table.freeze({
 		blockHeight = 40,
 		sectionLength = 32,
 		mouthWidth = 20,
-		mouthHeight = 16,
+		mouthHeight = 24,
 		backColour = table.freeze({ 20, 18, 16 }),
 		rimRocks = 9,
 		rimRockMinSize = 3,
 		rimRockMaxSize = 6,
 		-- Rocks in the Second Rise's brown scattered on the ground in
 		-- front, up to `rockReach` studs out and `rockSpread` either side
-		-- of the middle, each with sand round it like the foot of a rise
-		-- (`sandBorder` studs past its edge).
-		rocks = 14,
+		-- of the middle, sitting on the ground, each with sand round it
+		-- like the foot of a rise (`sandBorder` studs past its edge).
+		-- Wylie, build 25I: opening 1.5x taller, more rocks, 15 eye pairs
+		-- with 5 lit.
+		rocks = 22,
 		rockMinSize = 2,
 		rockMaxSize = 5,
 		rockReach = 18,
@@ -958,8 +960,8 @@ Map.Hills = table.freeze({
 		-- `eyeMargin` in from the opening's edge. Only `eyesLit` are lit at
 		-- once; each stays lit `eyeLitSeconds` and then a random dark pair
 		-- lights instead, each on its own timing.
-		eyePairs = 21,
-		eyesLit = 7,
+		eyePairs = 15,
+		eyesLit = 5,
 		eyeLitSeconds = 2,
 		eyeMinWidth = 1.4,
 		eyeMaxWidth = 3.2,

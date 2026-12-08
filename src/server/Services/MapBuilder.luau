@@ -2322,14 +2322,23 @@ local function hillsGround(terrain: Terrain, grid: { { { number } } }, caveRocks
 			)
 		end
 	end
-	-- Sand round the rocks in front of the cliff cave, like the foot of a rise.
+	-- Sand round the rocks in front of the cliff cave, like the foot of a
+	-- rise: whole ground cells, laid like the slate (a thinner fill that
+	-- only part filled a cell lost to the slate, build 25H).
 	for _, spot in caveRocks do
-		terrain:FillCylinder(
-			CFrame.new(spot[1], GROUND - cell / 2, spot[2]),
-			cell,
-			spot[3] / 2 + hills.cave.sandBorder,
-			Enum.Material.Sand
-		)
+		local reach = spot[3] / 2 + hills.cave.sandBorder
+		local i0, i1 =
+			math.floor((spot[1] - reach) / cell) + 1, math.floor((spot[1] + reach) / cell) + 1
+		local j0, j1 =
+			math.floor((-spot[2] - reach) / cell) + 1, math.floor((-spot[2] + reach) / cell) + 1
+		for j = math.max(1, j0), math.min(count, j1) do
+			for i = math.max(1, i0), math.min(count, i1) do
+				local x, z = middle(i, j)
+				if (x - spot[1]) ^ 2 + (z - spot[2]) ^ 2 <= reach * reach then
+					fillRun(i, i, j, Enum.Material.Sand)
+				end
+			end
+		end
 	end
 	-- Cells under the bottom left hill's ramps, so they get sand round
 	-- them like the foot of a cliff.
@@ -3509,7 +3518,7 @@ local function hillsCave(parent: Instance, caveRocks: { { number } })
 		Util.part({
 			Name = "CaveRock",
 			Size = dimensions,
-			CFrame = CFrame.new(spot[1], surfaceY(spot[1], spot[2]) + dimensions.Y * 0.3, spot[2])
+			CFrame = CFrame.new(spot[1], surfaceY(spot[1], spot[2]) + dimensions.Y * 0.5, spot[2])
 				* CFrame.Angles(
 					math.rad(Util.roll(-15, 15)),
 					Util.random() * math.pi * 2,
