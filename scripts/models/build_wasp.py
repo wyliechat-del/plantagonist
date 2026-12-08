@@ -9,27 +9,28 @@ Usage (from the repo root):
   python3 scripts/models/build_wasp.py models/creatures/Wasp.glb
 
 Measured from the drawing (1738 x 1726 px, side view, facing left). The
-wasp is LENGTH studs from the front of the head to the back of the tail.
+wasp is about 2.9 studs from the front of the head to the back of the tail.
 Front is -Z; the middle of the thorax is at z 0; y 0 is the stinger tip,
 the lowest point.
 
 Motion:
   The four wings flap all the time, FLAPS times a loop (the bee does 5).
   The thin outer antennae flap gently up and down about their elbow (Wylie).
-  "onEvent": "flee": the wasp flies up RISE studs and its tail swings up and
-  down TAIL_SWINGS times about the waist (Wylie: up and down only, from
-  level behind to hanging under the body), the legs swinging back as the tail
-  goes up and forward as it comes down; then it comes back down.
+  "onEvent": "flee": the wasp flies up RISE studs and tips nose up BODY_TILT
+  degrees about the thorax's middle, its legs stretch forward, and its tail
+  swings back and down TAIL_SWINGS times about the waist ball (up and down
+  only); then it all settles back.
 
 Parts:
-  Head, Thorax, Abdomen  purple body (Abdomen is the tail between the bands)
+  Head, Thorax, Waist, Abdomen  purple body (Waist is the small ball before
+             the tail; Abdomen is the tail between the bands)
   Fur        purple tufts all over the thorax (Wylie: furry middle)
   Stripes    the tail's black bands
   Outline    black keyline round the head and thorax
   TailRim    black keyline round the tail (moves with it)
   Limbs      black antennae bases (to the elbow)
   AntennaTips  black thin outer antennae (flap)
-  Legs1, Legs2, Legs3   black legs, front to back, both sides (swing in the flee)
+  Legs1, Legs2, Legs3   black legs, front to back, both sides (reach forward in the flee)
   Eyes       big black eyes;  EyeShine  white spot in each
   WingFrontR/L, WingBackR/L   wing insides (white, Transparency 0.5)
   WingRimFrontR/L, WingRimBackR/L   black rims round the wings
@@ -41,11 +42,11 @@ import numpy as np
 
 import creature_kit as kit
 
-LENGTH = 2.5                 # studs, front of the head to the back of the tail
-HEAD_FRONT, TAIL_BACK = 200, 1505   # drawing x
-PX = LENGTH / (TAIL_BACK - HEAD_FRONT)
+# Studs per drawing px: the first drawing was 2.5 studs from the head (x 200)
+# to the tail (x 1505). The round 3 tail reaches further back (about 2.9).
+PX = 2.5 / (1505 - 200)
 THORAX = (808, 798, 272)     # centre x, y and radius (px)
-GROUND = 1665                # drawing y of the stinger tip (y 0)
+GROUND = 1570                # drawing y of the stinger tip (y 0)
 KEYLINE_W = 0.03
 
 PURPLE = (172, 100, 217, 255)   # ac64d9, picked from the drawing
@@ -56,10 +57,25 @@ WING = (255, 255, 255, 128)     # Wylie: white, 50% see-through
 # Head: a teardrop, round end (centre, radius) and point, plus its width.
 HEAD = ((437, 612), 237, (320, 1050), 0.85)
 # Tail spine, waist to stinger tip: (x, y, half thickness, half width).
-TAIL = [(1000, 900, 150, 140), (1125, 995, 240, 225), (1235, 1115, 275, 255), (1300, 1255, 255, 235),
-        (1310, 1400, 200, 185), (1285, 1530, 120, 110), (1270, 1645, 18, 18)]
+# Round 3 (Wylie): a small round waist between the thorax and the tail, and
+# the tail further back and lower, measured from art/wasp-drawing-waist.png
+# (its thorax is at (685, 840), radius 215) and moved onto this drawing's scale.
+NEW_THORAX = (685, 840, 215)
+
+
+def from_new(x, y):
+    k = THORAX[2] / NEW_THORAX[2]
+    return THORAX[0] + (x - NEW_THORAX[0]) * k, THORAX[1] + (y - NEW_THORAX[1]) * k
+
+
+WAIST_R = 65 * THORAX[2] / NEW_THORAX[2]
+WAIST = from_new(850, 1005)  # the waist ball's middle; the tail swings about it
+# Tail spine, waist to stinger tip, new drawing px: (x, y, half thickness).
+TAIL_NEW = [(850, 1005, 55), (970, 1010, 175), (1095, 1065, 195), (1200, 1180, 185), (1280, 1290, 130),
+            (1310, 1380, 70), (1318, 1445, 10)]
+TAIL = [(*from_new(x, y), h * THORAX[2] / NEW_THORAX[2], 0.93 * h * THORAX[2] / NEW_THORAX[2])
+        for x, y, h in TAIL_NEW]   # (x, y, half thickness, half width)
 BANDS = [(0.30, 0.38), (0.50, 0.58), (0.70, 0.78)]   # black bands, share of the tail's length
-WAIST = (1030, 915)          # where the tail pivots
 
 # Eye on the side of the head: centre, half sizes and tilt (degrees, the
 # top leaning back); the white spot in it.
@@ -100,12 +116,12 @@ FUR_SEED = 5
 
 # Flee (preview): rise, swing the tail round, come down.
 FLEE_SECONDS = 2.4
-RISE = 0.8                   # studs in the preview; the game sets its own height
-TAIL_SWINGS = 3              # up then down, 3 times (Wylie)
-TAIL_UP = -72                # degrees about +x from rest: the tail level, pointing back
-TAIL_DOWN = 23               # degrees: hanging straight down under the body
-LEG_BACK = -35               # degrees the legs swing back as the tail goes up
-LEG_FORWARD = 30             # and forward as it comes down
+RISE = 1.6                   # studs in the preview (Wylie: higher); the game sets its own height
+BODY_TILT = 20               # degrees the whole wasp tips nose up about the thorax's middle
+TAIL_SWINGS = 3              # back then down, 3 times
+TAIL_BACK = -30              # degrees about +x from rest, about the waist: tail out behind
+TAIL_DOWN = 30               # tail hanging down under the body
+LEG_FORWARD = 40             # degrees the legs stretch forward for the whole flee
 ANTENNA_FLAP = 35            # degrees the outer antennae lift (Wylie: gently)
 ANTENNA_FLAPS = 2            # flaps a loop
 
@@ -279,6 +295,7 @@ def build():
         limbs += base
         tips += tip_
     hm = head.mesh()
+    waist = kit.ellipsoid(P(*WAIST), (WAIST_R * PX,) * 3, rings=14, segments=20)
     fur_hull = kit.ellipsoid(P(THORAX[0], THORAX[1]), ((THORAX[2] + FUR_LINE * FUR_LENGTH) * PX,) * 3,
                              rings=24, segments=36)
     parts = {
@@ -287,14 +304,16 @@ def build():
         "Fur": fur(),
         "Abdomen": cat(purple_bits),
         "Stripes": cat(black_bits),
-        "Outline": cat([kit.outline_shell(hm, KEYLINE_W), kit.outline_shell(fur_hull, KEYLINE_W)]),
+        "Waist": waist,
+        "Outline": cat([kit.outline_shell(hm, KEYLINE_W), kit.outline_shell(fur_hull, KEYLINE_W),
+                        kit.outline_shell(waist, KEYLINE_W)]),
         "TailRim": kit.outline_shell(tail_all, KEYLINE_W),
         "Limbs": cat(limbs),
         "AntennaTips": cat(tips),
         "Eyes": cat(eyes),
         "EyeShine": cat(shine),
     }
-    colours = {"Head": PURPLE, "Thorax": PURPLE, "Fur": PURPLE, "Abdomen": PURPLE, "Stripes": BLACK,
+    colours = {"Head": PURPLE, "Thorax": PURPLE, "Waist": PURPLE, "Fur": PURPLE, "Abdomen": PURPLE, "Stripes": BLACK,
                "Outline": BLACK, "TailRim": BLACK, "Limbs": BLACK, "AntennaTips": BLACK,
                "Eyes": BLACK, "EyeShine": WHITE}
     for i, pts in enumerate(LEGS, 1):
@@ -311,31 +330,33 @@ def build():
     # Outer antennae flap up and down all the time about their elbow.
     moving.append({"parts": ["AntennaTips"], "hinge": r3(P(*ANTENNA[1])), "axis": [1, 0, 0],
                    "from": 0, "to": ANTENNA_FLAP, "cycles": ANTENNA_FLAPS})
-    # Flee: up, the tail swings up and down TAIL_SWINGS times, down.
-    up0, up1, down0 = 0.15, 0.2, 0.85
-    rise = [[0, [0, 0, 0], [1, 1, 1]], [up0, [0, RISE, 0], [1, 1, 1]], [down0, [0, RISE, 0], [1, 1, 1]],
-            [1, [0, 0, 0], [1, 1, 1]]]
+    # Flee (Wylie, round 3): the whole wasp rises and tips nose up about the
+    # thorax's middle, the legs stretch forward, and the tail swings back and
+    # down TAIL_SWINGS times about the waist ball; then it all settles back.
+    up0, up1, down0, down1 = 0.15, 0.2, 0.85, 1.0
+    rise = [[0, [0, 0, 0], [1, 1, 1], 0], [up0, [0, RISE, 0], [1, 1, 1], BODY_TILT],
+            [down0, [0, RISE, 0], [1, 1, 1], BODY_TILT], [down1, [0, 0, 0], [1, 1, 1], 0]]
     tail = ["Abdomen", "Stripes", "TailRim"]
-    ends = [0] + [a for _ in range(TAIL_SWINGS) for a in (1, -1)] + [0]   # 1 tail up, -1 tail down
-    times = np.linspace(up1, down0 + 0.05, len(ends))
-
-    def swing(up, down):
-        keys = [[0, [0, 0, 0], [1, 1, 1], 0]]
-        keys += [[round(float(t), 4), [0, 0, 0], [1, 1, 1], up if e > 0 else down if e < 0 else 0]
-                 for t, e in zip(times, ends)]
-        return keys + [[1, [0, 0, 0], [1, 1, 1], 0]]
+    ends = [0] + [a for _ in range(TAIL_SWINGS) for a in (1, -1)] + [0]   # 1 tail back, -1 tail down
+    times = np.linspace(up1, down0, len(ends))
+    swing = [[0, [0, 0, 0], [1, 1, 1], 0]]
+    swing += [[round(float(t), 4), [0, 0, 0], [1, 1, 1], TAIL_BACK if e > 0 else TAIL_DOWN if e < 0 else 0]
+              for t, e in zip(times, ends)]
+    swing += [[1, [0, 0, 0], [1, 1, 1], 0]]
+    reach = [[0, [0, 0, 0], [1, 1, 1], 0], [up0, [0, 0, 0], [1, 1, 1], LEG_FORWARD],
+             [down0, [0, 0, 0], [1, 1, 1], LEG_FORWARD], [down1, [0, 0, 0], [1, 1, 1], 0]]
     moving += [
-        {"parts": "all", "hinge": [0, 0, 0], "onEvent": "flee", "keys": rise},
-        {"parts": tail, "hinge": r3(P(*WAIST)), "axis": [1, 0, 0], "onEvent": "flee",
-         "keys": swing(TAIL_UP, TAIL_DOWN)},
+        {"parts": "all", "hinge": r3(P(THORAX[0], THORAX[1])), "axis": [1, 0, 0], "onEvent": "flee",
+         "keys": rise},
+        {"parts": tail, "hinge": r3(P(*WAIST)), "axis": [1, 0, 0], "onEvent": "flee", "keys": swing},
     ]
     for i, pts in enumerate(LEGS, 1):
         moving.append({"parts": [f"Legs{i}"], "hinge": r3(P(*pts[0])), "axis": [1, 0, 0], "onEvent": "flee",
-                       "keys": swing(LEG_BACK, LEG_FORWARD)})
+                       "keys": reach})
     extras = {"wingTransparency": 0.5, "moving": moving, "loopSeconds": LOOP_SECONDS,
               "eventSeconds": {"flee": FLEE_SECONDS}, "motionFrames": 30, "eventFrames": {"flee": 60},
               "motionView": {"azimuth": -40, "elevation": 15},
-              "eventViews": {"flee": {"azimuth": -70, "elevation": 8, "zoom": 1.15}},
+              "eventViews": {"flee": {"azimuth": -70, "elevation": 8, "zoom": 1.35, "lift": 0.8}},
               "looks": {"no-fur": {"hide": ["Fur"]}}, "alwaysRealTime": True}
     return parts, colours, extras
 

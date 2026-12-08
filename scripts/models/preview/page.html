@@ -84,7 +84,7 @@ function setOpacity(m, opacity) {
 }
 
 window.draw = ({ azimuth = 0, elevation = 0, time: clock = null, hide = [], show = [], zoom = 1, event = null,
-                 alwaysTime, alwaysBlend = 1 }) => {
+                 alwaysTime, alwaysBlend = 1, lift = 0 }) => {
   for (const [name, m] of Object.entries(nodes)) m.visible = !hide.includes(name);
   for (const m of Object.values(nodes)) {
     m.userData.opacity ??= m.material.opacity;
@@ -167,9 +167,11 @@ window.draw = ({ azimuth = 0, elevation = 0, time: clock = null, hide = [], show
   const a = THREE.MathUtils.degToRad(azimuth), e = THREE.MathUtils.degToRad(elevation);
   // zoom > 1 pulls the camera back (e.g. to fit blobs that fly out).
   const d = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.05 * zoom;
-  camera.position.set(centre.x + d * Math.cos(e) * Math.sin(a), centre.y + d * Math.sin(e),
-                      centre.z - d * Math.cos(e) * Math.cos(a));
-  camera.lookAt(centre);
+  // `lift` raises the camera's aim (studs), e.g. to follow a creature that flies up.
+  const aim = centre.clone().add(new THREE.Vector3(0, lift, 0));
+  camera.position.set(aim.x + d * Math.cos(e) * Math.sin(a), aim.y + d * Math.sin(e),
+                      aim.z - d * Math.cos(e) * Math.cos(a));
+  camera.lookAt(aim);
   renderer.render(scene, camera);
 };
 window.ready = true;
