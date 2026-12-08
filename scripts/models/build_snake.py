@@ -99,8 +99,11 @@ TAIL_RISE = 65                    # raised tail: degrees up from flat, pointing 
 FANG = 1.5                        # round 5: fangs 1.5 times the drawing
 SQUINT_SLANT = 0.8                # flee lids: upper lid slants down to the nose
 SQUINT_TOP, SQUINT_BOTTOM = 0.05, 0.6   # lids reach this far past the eye's middle (a slit)
-PUPIL_W, PUPIL_H = 24, 52         # final edit: tall ellipse pupils (drawing px; were round 45)
-FANG_INTO_LIP = 0.12              # fangs reach this far up inside the top lip
+PUPIL_W, PUPIL_H = 24, 52         # flee slit pupils (drawing px)
+PUPIL_ROUND = 45                  # normal pupils: round (Wylie: keep round 5's when not fleeing)
+SLIT_OUT = 0.35                   # flee slits turned out this far, into the whites
+FANG_INTO_LIP = 0.05              # fangs reach this far up over the lip line
+FANG_FORWARD = 0.12               # fangs sit this far forward, in front of the lip's keyline
 HEAD_UP = 3.1                     # neck height under the head when coiled
 RATTLE_SHAKE = 25                 # degrees either side
 RATTLE_HZ = 7                     # shakes a second
@@ -236,15 +239,15 @@ def head():
     for s in (1, -1):
         d = np.array([0.3 * s, 0.08, -1.0])
         d /= np.linalg.norm(d)
-        # Final edit: tall ellipse (slit) pupils instead of round ones.
-        pu = kit.ellipsoid((0, 0, 0), (PUPIL_W * PX, PUPIL_H * PX, 0.05), rings=10, segments=18)
+        pu = kit.ellipsoid((0, 0, 0), (PUPIL_ROUND * PX, PUPIL_ROUND * PX, 0.05), rings=10, segments=18)
         pu.apply_transform(trimesh.geometry.align_vectors((0, 0, -1), d))
         pu.apply_translation(np.array((s * ex, ey, ez)) + d * (er - 0.03))
         pupils.append(pu)
     # Fangs: side x 1095..1150 from the lip (1650) to the tip (1762);
     # front view 212 px either side.
     fz, ftop = S(1122, 1648)
-    ftop += FANG_INTO_LIP   # final edit: the fangs reach up into the top lip
+    ftop += FANG_INTO_LIP   # the fangs reach up over the lip line
+    fz -= FANG_FORWARD      # and stand in front of it, so its keyline doesn't cross them
     _, ftip = S(1125, 1762)
     fangs = []
     for s in (1, -1):
@@ -270,7 +273,7 @@ def head():
                 p3.append((s * (side + 0.005), yy, z))
             lines.append(kit.tube(p3, 0.016, sections=8))
     # Flee face (round 5): squinting lids over each eye, the upper one
-    # slanting down towards the nose, and cross-eyed pupils.
+    # slanting down towards the nose, and slit pupils turned out into the whites.
     lids, lid_lines, cross = [], [], []
     for s in (1, -1):
         c = np.array((s * ex, ey, ez))
@@ -288,7 +291,7 @@ def head():
             pts = [c + n * d * er + ring_r * (math.cos(t) * a + math.sin(t) * b)
                    for t in np.linspace(0, 2 * math.pi, 41)]
             lid_lines.append(kit.tube(pts, 0.02, sections=6, joints=False))
-        dd = np.array([-0.35 * s, -0.12, -1.0])   # in towards the nose, down in the slit
+        dd = np.array([SLIT_OUT * s, -0.12, -1.0])   # out into the white, down in the slit
         dd /= np.linalg.norm(dd)
         pu = kit.ellipsoid((0, 0, 0), (PUPIL_W * PX, PUPIL_H * PX, 0.05), rings=10, segments=18)
         pu.apply_transform(trimesh.geometry.align_vectors((0, 0, -1), dd))
