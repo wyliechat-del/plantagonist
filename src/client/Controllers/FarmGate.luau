@@ -7,6 +7,7 @@
 ]]
 
 local CollectionService = game:GetService("CollectionService")
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -22,33 +23,60 @@ local gate = Map.Grassland.gate
 local heard: { [Instance]: number } = {}
 local shown: { [Instance]: number } = {}
 
-local function rattle(model: Model)
+-- One Sound per gate, made and preloaded when the gate is first seen, so a
+-- bump plays at once (build 25S: a new Sound each bump loaded the audio
+-- first and was heard only after the gate had shut).
+local sounds: { [Instance]: Sound } = {}
+-- Bumps counted per gate, so an older bump's fade can't stop a newer one.
+local plays: { [Instance]: number } = {}
+
+local function chainSound(model: Model): Sound?
+	local existing = sounds[model]
+	if existing and existing.Parent then
+		return existing
+	end
 	local id = Sounds.ids[gate.chainSound]
 	local link = model:FindFirstChild("ChainLink", true)
 	if id == nil or id == "" or link == nil then
-		return
+		return nil
 	end
 	local sound = Instance.new("Sound")
+	sound.Name = "ChainRattle"
 	sound.SoundId = id
-	sound.Volume = Sounds.volume
 	sound.RollOffMaxDistance = gate.soundMaxDistance
+	sound.Parent = link
+	sounds[model] = sound
+	task.spawn(function()
+		ContentProvider:PreloadAsync({ sound })
+	end)
+	return sound
+end
+
+local function rattle(model: Model)
+	local sound = chainSound(model)
+	if sound == nil then
+		return
+	end
+	local count = (plays[model] or 0) + 1
+	plays[model] = count
 	local pitch = Sounds.pitchBy[gate.chainSound] or 1
 	sound.PlaybackSpeed = pitch
 		* (Sounds.pitchMin + math.random() * (Sounds.pitchMax - Sounds.pitchMin))
-	sound.Parent = link
-	sound.Ended:Once(function()
-		sound:Destroy()
-	end)
+	sound.Volume = Sounds.volume
+	sound.TimePosition = gate.chainSoundStart
 	sound:Play()
-	-- Only the first `chainSoundSeconds` of it, fading out at the end.
+	-- Only `chainSoundSeconds` of it, fading out at the end.
 	local fade = gate.chainFadeSeconds
 	task.delay(gate.chainSoundSeconds - fade, function()
-		if sound.Parent then
-			TweenService:Create(sound, TweenInfo.new(fade), { Volume = 0 }):Play()
-			task.delay(fade, function()
-				sound:Destroy()
-			end)
+		if plays[model] ~= count or sound.Parent == nil then
+			return
 		end
+		TweenService:Create(sound, TweenInfo.new(fade), { Volume = 0 }):Play()
+		task.delay(fade, function()
+			if plays[model] == count then
+				sound:Stop()
+			end
+		end)
 	end)
 end
 
@@ -57,6 +85,8 @@ local function step(now: number)
 		if not model:IsA("Model") then
 			continue
 		end
+		-- Made and loaded before the first bump.
+		chainSound(model)
 		local bumpAt = model:GetAttribute("BumpAt")
 		if type(bumpAt) ~= "number" then
 			continue

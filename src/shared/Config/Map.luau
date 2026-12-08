@@ -1650,6 +1650,9 @@ Map.Grassland = table.freeze({
 		-- Only this much of the chain sound plays, the last
 		-- `chainFadeSeconds` of it fading out.
 		chainSoundSeconds = 1,
+		-- Seconds into the sound where playing starts (to skip any quiet
+		-- lead in at the start of the clip).
+		chainSoundStart = 0,
 		chainFadeSeconds = 0.15,
 		soundMaxDistance = 120,
 		tag = "FarmGate",
