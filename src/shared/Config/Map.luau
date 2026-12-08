@@ -924,6 +924,52 @@ Map.Hills = table.freeze({
 	cliffGrassColour = table.freeze({ 110, 150, 70 }),
 	pillarHeight = 52,
 	pillarSize = 14,
+	-- The cave in the right cliff wall (Wylie, build 25G: the Hills
+	-- quarter's gate, at the mark on the Hills map): two fixed tall
+	-- blocks `sectionLength` long in all with a `mouthWidth` x
+	-- `mouthHeight` opening (about as wide as the forest gate; my choice)
+	-- going back the wall's full thickness to a very dark back wall
+	-- (`backColour`, 141210). `rimRocks` slate chunks rough up the
+	-- opening's edge. An invisible wall across the mouth keeps every
+	-- plant out; creatures never get this close to the edge.
+	cave = table.freeze({
+		z = -234,
+		blockHeight = 40,
+		sectionLength = 32,
+		mouthWidth = 20,
+		mouthHeight = 16,
+		backColour = table.freeze({ 20, 18, 16 }),
+		rimRocks = 9,
+		rimRockMinSize = 3,
+		rimRockMaxSize = 6,
+		-- Rocks in the Second Rise's brown scattered on the ground in
+		-- front, up to `rockReach` studs out and `rockSpread` either side
+		-- of the middle, each with sand round it like the foot of a rise
+		-- (`sandBorder` studs past its edge).
+		rocks = 14,
+		rockMinSize = 2,
+		rockMaxSize = 5,
+		rockReach = 18,
+		rockSpread = 16,
+		sandBorder = 5,
+		-- Eyes on the back wall (Wylie's design: orange almonds, slanted
+		-- tops, black slit pupils): `eyePairs` pairs `eyeMinWidth` to
+		-- `eyeMaxWidth` across (both eyes), at least `eyeGap` apart and
+		-- `eyeMargin` in from the opening's edge. Only `eyesLit` are lit at
+		-- once; each stays lit `eyeLitSeconds` and then a random dark pair
+		-- lights instead, each on its own timing.
+		eyePairs = 21,
+		eyesLit = 7,
+		eyeLitSeconds = 2,
+		eyeMinWidth = 1.4,
+		eyeMaxWidth = 3.2,
+		eyeGap = 0.5,
+		eyeMargin = 1.5,
+		eyeColour = table.freeze({ 166, 96, 40 }),
+		pupilColour = table.freeze({ 20, 18, 16 }),
+		-- Tag on each eye pair, so the client lights them.
+		eyeTag = "CaveEyes",
+	}),
 })
 
 -- Forest (builds 16M, 16O, from Wylie's forest map and bridge guide): three

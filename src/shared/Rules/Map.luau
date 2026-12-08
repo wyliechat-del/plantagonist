@@ -512,6 +512,60 @@ function MapRules.cliffSandWidth(map: any, x: number, z: number): number
 	return config.cliffSandMinWidth + (config.cliffSandMaxWidth - config.cliffSandMinWidth) * share
 end
 
+-- Where the eye pairs go on the Hills cliff cave's back wall
+-- (Map.Hills.cave): `eyePairs` spots { along, up, width }, `along` across
+-- the opening from its middle and `up` above the floor, inside the opening
+-- by `eyeMargin`, not overlapping (each pair is `width` across and a third
+-- of that tall, kept `eyeGap` apart). Fewer if they don't fit.
+function MapRules.caveEyeSpots(cave: any, random: () -> number): { { number } }
+	local spots = {}
+	local tries = 0
+	while #spots < cave.eyePairs and tries < cave.eyePairs * 200 do
+		tries += 1
+		local width = cave.eyeMinWidth + random() * (cave.eyeMaxWidth - cave.eyeMinWidth)
+		local height = width / 3
+		local halfAcross = cave.mouthWidth / 2 - cave.eyeMargin - width / 2
+		local low = cave.eyeMargin + height / 2
+		local high = cave.mouthHeight - cave.eyeMargin - height / 2
+		local along = (random() * 2 - 1) * halfAcross
+		local up = low + random() * (high - low)
+		local clear = true
+		for _, other in spots do
+			local apartX = math.abs(along - other[1]) - (width + other[3]) / 2
+			local apartY = math.abs(up - other[2]) - (height + other[3] / 3) / 2
+			if apartX < cave.eyeGap and apartY < cave.eyeGap then
+				clear = false
+				break
+			end
+		end
+		if clear then
+			table.insert(spots, { along, up, width })
+		end
+	end
+	return spots
+end
+
+-- The cave's eye pair that lights next: a random one of `count` that is
+-- neither lit (`lit[index]` set) nor `last` (the one that just went
+-- dark), or nil if there is none.
+function MapRules.nextCaveEye(
+	count: number,
+	lit: { [number]: any },
+	last: number?,
+	random: () -> number
+): number?
+	local dark = {}
+	for index = 1, count do
+		if lit[index] == nil and index ~= last then
+			table.insert(dark, index)
+		end
+	end
+	if #dark == 0 then
+		return nil
+	end
+	return dark[math.min(#dark, 1 + math.floor(random() * #dark))]
+end
+
 -- Where the cave lanterns go: `caveLanternsPerWall` on each of the
 -- cave's two long walls, spread along its length. Each spot is the face of
 -- the wall (the edge of the first solid terrain cell, from `grid`) and the

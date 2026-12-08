@@ -14,6 +14,7 @@ for _, name in
 		"Flies",
 		"Nuts",
 		"ForestGate",
+		"CaveEyes",
 		"Strands",
 		"Spiders",
 		"Bees",

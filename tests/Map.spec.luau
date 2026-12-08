@@ -1185,4 +1185,46 @@ return function(t)
 		local x = MapRules.randomPointInGrass(Map, "Hills", "Land", 4, 10, random, HillsShape)
 		t.expectEqual(x, nil)
 	end)
+
+	t.test("caveEyeSpots: 21 eye pairs fit the cave's back wall without overlapping", function()
+		local cave = Map.Hills.cave
+		local seed = 11
+		local function random()
+			seed = (seed * 16807 + 12345) % 2147483647
+			return seed / 2147483647
+		end
+		local spots = MapRules.caveEyeSpots(cave, random)
+		t.expectEqual(#spots, cave.eyePairs)
+		for i, a in spots do
+			t.expect(a[3] >= cave.eyeMinWidth and a[3] <= cave.eyeMaxWidth, "size in range")
+			t.expect(
+				math.abs(a[1]) + a[3] / 2 <= cave.mouthWidth / 2 - cave.eyeMargin + 1e-9,
+				"inside"
+			)
+			t.expect(a[2] - a[3] / 6 >= cave.eyeMargin - 1e-9, "above the floor")
+			t.expect(a[2] + a[3] / 6 <= cave.mouthHeight - cave.eyeMargin + 1e-9, "below the top")
+			for j = i + 1, #spots do
+				local b = spots[j]
+				local apartX = math.abs(a[1] - b[1]) - (a[3] + b[3]) / 2
+				local apartY = math.abs(a[2] - b[2]) - (a[3] + b[3]) / 6
+				t.expect(apartX >= cave.eyeGap or apartY >= cave.eyeGap, "not overlapping")
+			end
+		end
+		-- The cave sits on the right wall in the Hills, on open ground.
+		t.expectEqual(MapRules.territoryAt(Map, Map.halfSize - 20, cave.z), "Hills")
+	end)
+
+	t.test("nextCaveEye: lights a dark pair, never the one that just went dark", function()
+		local seed = 5
+		local function random()
+			seed = (seed * 16807 + 12345) % 2147483647
+			return seed / 2147483647
+		end
+		local lit = { [1] = true, [2] = true, [3] = true }
+		for _ = 1, 50 do
+			local index = MapRules.nextCaveEye(5, lit, 4, random)
+			t.expectEqual(index, 5)
+		end
+		t.expectEqual(MapRules.nextCaveEye(3, lit, nil, random), nil)
+	end)
 end

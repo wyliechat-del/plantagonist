@@ -2260,7 +2260,7 @@ end
 
 -- Slate ground (not under the safe field), grass patches, and sand round
 -- the foot of the cliffs.
-local function hillsGround(terrain: Terrain, grid: { { { number } } })
+local function hillsGround(terrain: Terrain, grid: { { { number } } }, caveRocks: { { number } })
 	local hills = Map.Hills
 	local cell = hills.terrainCell
 	local count = #grid
@@ -2321,6 +2321,15 @@ local function hillsGround(terrain: Terrain, grid: { { { number } } })
 				Enum.Material.Grass
 			)
 		end
+	end
+	-- Sand round the rocks in front of the cliff cave, like the foot of a rise.
+	for _, spot in caveRocks do
+		terrain:FillCylinder(
+			CFrame.new(spot[1], GROUND - cell / 2, spot[2]),
+			cell,
+			spot[3] / 2 + hills.cave.sandBorder,
+			Enum.Material.Sand
+		)
 	end
 	-- Cells under the bottom left hill's ramps, so they get sand round
 	-- them like the foot of a cliff.
@@ -3234,11 +3243,22 @@ local function hillsCliffWall(parent: Instance)
 			Parent = parent,
 		})
 	end
-	local function run(from: number, to: number, place: (position: number, length: number) -> ())
+	-- Blocks from `from` to `to`, leaving out `gap` ({ from, to }) if given.
+	local function run(
+		from: number,
+		to: number,
+		place: (position: number, length: number) -> (),
+		gap: { number }?
+	)
 		local position = from
 		while position < to do
+			if gap and position >= gap[1] and position < gap[2] then
+				position = gap[2]
+				continue
+			end
+			local stop = if gap and position < gap[1] then math.min(to, gap[1]) else to
 			local length =
-				math.min(Util.roll(hills.cliffMinLength, hills.cliffMaxLength), to - position)
+				math.min(Util.roll(hills.cliffMinLength, hills.cliffMaxLength), stop - position)
 			place(position + length / 2, length + 2)
 			position += length
 		end
@@ -3256,7 +3276,8 @@ local function hillsCliffWall(parent: Instance)
 			Vector3.new(thickness, tall + 2, length)
 		)
 	end)
-	-- Right edge, stopping at the pillar.
+	-- Right edge, stopping at the pillar, with a gap for the cave.
+	local cave = hills.cave
 	run(hills.pillarSize, edge, function(z, length)
 		local tall = height()
 		rock(
@@ -3265,7 +3286,7 @@ local function hillsCliffWall(parent: Instance)
 			Vector3.zAxis,
 			Vector3.new(thickness, tall + 2, length)
 		)
-	end)
+	end, { -cave.z - cave.sectionLength / 2, -cave.z + cave.sectionLength / 2 })
 	local size = hills.pillarSize
 	rock(
 		"CliffPillar",
@@ -3273,6 +3294,232 @@ local function hillsCliffWall(parent: Instance)
 		Vector3.zAxis,
 		Vector3.new(size, hills.pillarHeight + 2, size)
 	)
+end
+
+-- Rocks scattered on the ground in front of the cliff cave: { x, z, size }.
+local function caveRockSpots(): { { number } }
+	local cave = Map.Hills.cave
+	local front = Map.halfSize - Map.Hills.cliffThickness * 1.2
+	local spots = {}
+	for _ = 1, cave.rocks do
+		table.insert(spots, {
+			front - Util.between(1, cave.rockReach),
+			cave.z + Util.between(-cave.rockSpread, cave.rockSpread),
+			Util.between(cave.rockMinSize, cave.rockMaxSize),
+		})
+	end
+	return spots
+end
+
+-- One pair of the cave's eyes (Wylie's design): each eye an orange almond
+-- (the bottom of a glowing ellipse, its top cut off by a slanted strip in
+-- the back wall's colour, high at the outside) with a black slit pupil.
+-- `centre` is the middle of the pair on the back wall's face, `width`
+-- both eyes across. The glowing parts are named Glow and Pupil, so the
+-- client can light them; they start dark.
+local function caveEyePair(parent: Instance, centre: Vector3, width: number)
+	local cave = Map.Hills.cave
+	local model = Instance.new("Model")
+	model.Name = "CaveEyePair"
+	-- Facing out of the wall (-x): right along +z, up +y, depth along x.
+	local right, up = Vector3.zAxis, Vector3.yAxis
+	local eye = width * 0.42
+	local function oval(
+		name: string,
+		middle: Vector3,
+		size: Vector3,
+		colour: { number },
+		glow: boolean
+	)
+		local part = Util.part({
+			Name = name,
+			Size = size,
+			CFrame = CFrame.fromMatrix(middle, right, up),
+			Color = Util.colour(colour),
+			Material = if glow then Enum.Material.Neon else Enum.Material.SmoothPlastic,
+			Transparency = 1,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+			Parent = model,
+		})
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = part
+	end
+	for _, side in { -1, 1 } do
+		local middle = centre + right * side * (width - eye) / 2
+		oval(
+			"Glow",
+			middle - Vector3.xAxis * 0.1,
+			Vector3.new(eye, eye * 0.75, 0.1),
+			cave.eyeColour,
+			true
+		)
+		oval(
+			"Pupil",
+			middle - Vector3.xAxis * 0.16 - up * eye * 0.06 - right * side * eye * 0.06,
+			Vector3.new(eye * 0.17, eye * 0.6, 0.1),
+			cave.pupilColour,
+			false
+		)
+		-- The lid strip: its bottom edge runs down from the outside of the
+		-- eye to the inside, through the oval's middle.
+		local slant = math.rad(12)
+		local inward = right * -side
+		local along = inward * math.cos(slant) - up * math.sin(slant)
+		local normal = up * math.cos(slant) + inward * math.sin(slant)
+		local lid = eye * 0.8
+		Util.part({
+			Name = "Lid",
+			Size = Vector3.new(eye * 1.4, lid, 0.06),
+			CFrame = CFrame.fromMatrix(
+				middle - Vector3.xAxis * 0.22 + normal * (lid / 2 - eye * 0.04),
+				along,
+				normal
+			),
+			Color = Util.colour(cave.backColour),
+			Material = Enum.Material.SmoothPlastic,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			CastShadow = false,
+			Parent = model,
+		})
+	end
+	model.Parent = parent
+	CollectionService:AddTag(model, cave.eyeTag)
+end
+
+-- The cave in the right cliff wall (Map.Hills.cave): two tall blocks round
+-- an opening that goes back the wall's thickness to a dark back wall with
+-- eyes on it, rough rocks round the opening's edge, an invisible wall
+-- across the mouth, and brown rocks on the sand in front (`caveRocks`;
+-- the sand is laid with the ground).
+local function hillsCave(parent: Instance, caveRocks: { { number } })
+	local hills = Map.Hills
+	local cave = hills.cave
+	local thickness = hills.cliffThickness
+	local line = Map.halfSize - thickness * 0.2
+	local front = line - thickness / 2
+	local back = line + thickness / 2
+	local width, high = cave.mouthWidth, cave.mouthHeight
+	local section = cave.sectionLength
+	local tall = cave.blockHeight
+	local function block(name: string, centre: Vector3, size: Vector3)
+		Util.part({
+			Name = name,
+			Size = size,
+			CFrame = CFrame.new(centre),
+			Color = variedColour(hills.cliffColour, hills.slabColourVariation),
+			Material = Enum.Material.Slate,
+			Parent = parent,
+		})
+	end
+	-- The two blocks either side of the opening (each to the section's
+	-- end), and the rock over it, with grass on top like the rest.
+	local side = (section - width) / 2
+	for _, sign in { -1, 1 } do
+		block(
+			"CaveSide",
+			Vector3.new(line, GROUND + tall / 2 - 1, cave.z + sign * (width + side) / 2),
+			Vector3.new(thickness, tall + 2, side + 1)
+		)
+	end
+	block(
+		"CaveTop",
+		Vector3.new(line, GROUND + (high + tall) / 2, cave.z),
+		Vector3.new(thickness, tall - high, width)
+	)
+	Util.part({
+		Name = "CliffGrass",
+		Size = Vector3.new(thickness * 0.85, 0.8, section * 0.95),
+		CFrame = CFrame.new(line, GROUND + tall + 0.2, cave.z),
+		Color = variedColour(hills.cliffGrassColour, 8),
+		Material = Enum.Material.Grass,
+		CanCollide = false,
+		Parent = parent,
+	})
+	-- Dark back wall and floor.
+	local dark = Util.colour(cave.backColour)
+	local backFace = back - 1
+	Util.part({
+		Name = "CaveBack",
+		Size = Vector3.new(1, high + 1, width + 1),
+		CFrame = CFrame.new(back - 0.5, GROUND + high / 2, cave.z),
+		Color = dark,
+		Material = Enum.Material.Slate,
+		Parent = parent,
+	})
+	Util.part({
+		Name = "CaveFloor",
+		Size = Vector3.new(thickness, 1, width),
+		CFrame = CFrame.new(line, GROUND - 0.5, cave.z),
+		Color = dark,
+		Material = Enum.Material.Slate,
+		Parent = parent,
+	})
+	-- Rough edge: chunks of rock overlapping the opening's sides and top.
+	for index = 1, cave.rimRocks do
+		local size = Util.between(cave.rimRockMinSize, cave.rimRockMaxSize)
+		local share = (index - 0.5) / cave.rimRocks
+		-- Up the left side, across the top, down the right side.
+		local run = high * 2 + width
+		local along = share * run
+		local y, z
+		if along < high then
+			y, z = along, cave.z - width / 2
+		elseif along < high + width then
+			y, z = high, cave.z - width / 2 + (along - high)
+		else
+			y, z = high - (along - high - width), cave.z + width / 2
+		end
+		Util.part({
+			Name = "CaveRim",
+			Size = Vector3.new(size * Util.between(0.6, 0.9), size, size * Util.between(0.7, 1)),
+			CFrame = CFrame.new(front + size * 0.15, GROUND + y, z) * CFrame.Angles(
+				math.rad(Util.roll(-25, 25)),
+				math.rad(Util.roll(-25, 25)),
+				math.rad(Util.roll(-25, 25))
+			),
+			Color = variedColour(hills.cliffColour, hills.slabColourVariation),
+			Material = Enum.Material.Slate,
+			Parent = parent,
+		})
+	end
+	-- Nothing goes in: an invisible wall across the mouth.
+	Util.part({
+		Name = "CaveBarrier",
+		Size = Vector3.new(1, high + 2, width + 2),
+		CFrame = CFrame.new(front - 0.5, GROUND + high / 2, cave.z),
+		Transparency = 1,
+		CanQuery = false,
+		Parent = parent,
+	})
+	-- Eyes on the back wall.
+	for _, spot in MapRules.caveEyeSpots(cave, Util.random) do
+		caveEyePair(parent, Vector3.new(backFace, GROUND + spot[2], cave.z + spot[1]), spot[3])
+	end
+	-- Rocks on the sand in front.
+	for _, spot in caveRocks do
+		local size = spot[3]
+		local dimensions =
+			Vector3.new(size, size * Util.between(0.55, 0.9), size * Util.between(0.7, 1.2))
+		Util.part({
+			Name = "CaveRock",
+			Size = dimensions,
+			CFrame = CFrame.new(spot[1], surfaceY(spot[1], spot[2]) + dimensions.Y * 0.3, spot[2])
+				* CFrame.Angles(
+					math.rad(Util.roll(-15, 15)),
+					Util.random() * math.pi * 2,
+					math.rad(Util.roll(-15, 15))
+				),
+			Color = variedColour(hills.riseColours[2], hills.slabColourVariation),
+			Material = Enum.Material.Slate,
+			Parent = parent,
+		})
+	end
 end
 
 -- The Hills: walkable rock goes in `Hills` (seen by the ground ray, with
@@ -3286,7 +3533,8 @@ local function buildHills()
 	decor.Parent = folder
 	local terrain = workspace.Terrain
 	local grid = MapRules.hillsGrid(Map, HillsShape)
-	hillsGround(terrain, grid)
+	local caveRocks = caveRockSpots()
+	hillsGround(terrain, grid, caveRocks)
 	hillsRock(terrain, grid)
 	hillsArches(hills, grid)
 	hillsSlabs(hills)
@@ -3297,6 +3545,7 @@ local function buildHills()
 	surfaceParams.FilterDescendantsInstances = { decor }
 	hillsLanterns(decor)
 	hillsBoulders(hills)
+	hillsCave(hills, caveRocks)
 	hillsCacti(decor)
 	print(
 		string.format(
