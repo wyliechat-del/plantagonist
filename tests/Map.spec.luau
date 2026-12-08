@@ -1197,6 +1197,12 @@ return function(t)
 		t.expectEqual(runs[3][3], 0)
 	end)
 
+	t.test("fenceScaleForTop: the scaled top rail's top lands on the target", function()
+		local u = MapRules.fenceScaleForTop(6.45, 1, 10.3, 4.4, 6.6, 0.8)
+		local centre = 6.6 * u + (1 + 10.3 * u) / 2 - 4.4 * u
+		t.expect(math.abs(centre + 0.8 * u / 2 - 6.45) < 1e-9, "top rail top at 6.45")
+	end)
+
 	t.test("halfOvalStrips: deepest in the middle, shallow at the ends", function()
 		local strips = MapRules.halfOvalStrips(12, 12, 32)
 		t.expectEqual(#strips, 32)

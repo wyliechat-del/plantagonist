@@ -790,6 +790,21 @@ function MapRules.fenceRunsWithGap(
 	return out
 end
 
+-- The pen fence height scale that puts the top of its top rail `top`
+-- studs above the flat ground. In MapBuilder's penFenceRun, at scale u a
+-- rail at model height h sits at h*u + (groundShow + postHeight*u)/2 -
+-- beamMiddle*u, and is railThick*u tall.
+function MapRules.fenceScaleForTop(
+	top: number,
+	groundShow: number,
+	postHeight: number,
+	beamMiddle: number,
+	topRail: number,
+	railThick: number
+): number
+	return (top - groundShow / 2) / (topRail + postHeight / 2 - beamMiddle + railThick / 2)
+end
+
 -- Strips that fill a half oval `depth` deep and `halfWidth` each way:
 -- `count` strips side by side, each { middle along, length out }.
 function MapRules.halfOvalStrips(depth: number, halfWidth: number, count: number): { { number } }

@@ -1910,16 +1910,23 @@ end
 -- One grass clump standing at (x, z): a copy of the grass mesh, turned any
 -- way, sized and coloured at random. It keeps its foot in a `BladeBase`
 -- attribute so clients can wave it.
-local function grassClump(parent: Instance, x: number, z: number, sizeScale: number?)
+local function grassClump(
+	parent: Instance,
+	x: number,
+	z: number,
+	sizeScale: number?,
+	exactHeight: number?
+)
 	local template = grassClumpTemplate()
 	if template == nil then
 		return
 	end
 	local grass = Map.HidingGrass
 	local shape = grass.clumpShape
-	local height = grass.height
-		* Util.between(grass.sizeRange[1], grass.sizeRange[2])
-		* (sizeScale or 1)
+	local height = exactHeight
+		or grass.height
+			* Util.between(grass.sizeRange[1], grass.sizeRange[2])
+			* (sizeScale or 1)
 	local scale = height / shape[2]
 	local base = CFrame.new(x, GROUND + grass.clumpLift, z)
 		* CFrame.Angles(0, Util.random() * math.pi * 2, 0)
@@ -5029,7 +5036,7 @@ end
 
 -- The Grassland's shut farm gate in the right edge fence (build 25L):
 -- square posts, two leaves of flat rails with stiles and a brace, a steel
--- chain round the middle stiles, grey gravel in front, a tree to its left
+-- chain round the middle stiles, mud in front, a tree to its left
 -- and grass clumps (put in `clumps` so they sway) to its right. The gate
 -- is on an x = `line` fence, with the arena towards -x.
 local function buildFarmGate(parent: Instance, clumps: Instance)
@@ -5153,33 +5160,31 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 		CollisionGroup = fence.wallGroup,
 		Parent = model,
 	})
-	-- Grey gravel in front, a half oval of strips out from the fence.
-	local gravelY = grassSurfaceY(line - gate.gravelDepth / 2, gz) + gate.gravelLift
-	-- Ring 0 is the solid middle; rings 1 and up are wider, see-through
-	-- and a little lower, for the soft edge.
-	for ring = 0, gate.gravelFadeRings do
-		local grow = gate.gravelFadeReach * ring / gate.gravelFadeRings
-		local halfWidth = gate.gravelHalfWidth + grow
-		local stripWidth = 2 * halfWidth / gate.gravelStrips
-		for _, strip in
-			MapRules.halfOvalStrips(gate.gravelDepth + grow, halfWidth, gate.gravelStrips)
-		do
+	-- Mud in front, like the potting shed's: `mudRings` stacked
+	-- see-through half ovals, each `mudShrink` of the one under it, the
+	-- biggest as wide as the gate.
+	local shed = Map.Grassland.shed
+	local mudY = grassSurfaceY(line - gate.mudOut / 2, gz) + gate.mudLift
+	local size = 1
+	for ring = 1, shed.mudRings do
+		local halfWidth = gate.leafWidth * size
+		local stripWidth = 2 * halfWidth / gate.mudStrips
+		for _, strip in MapRules.halfOvalStrips(gate.mudOut * size, halfWidth, gate.mudStrips) do
 			local out = strip[2]
 			if out > 0.05 then
 				piece({
-					Name = if ring == 0 then "Gravel" else "GravelFade",
-					Size = Vector3.new(out, gate.gravelThickness, stripWidth + 0.02),
-					Position = Vector3.new(line - out / 2, gravelY - 0.01 * ring, gz + strip[1]),
-					Color = Util.colour(gate.gravelColour),
-					Material = if ring == 0
-						then Enum.Material.Pebble
-						else Enum.Material.SmoothPlastic,
-					Transparency = if ring == 0 then 0 else gate.gravelFadeTransparency,
+					Name = "GateMud",
+					Size = Vector3.new(out, gate.mudThickness, stripWidth + 0.02),
+					Position = Vector3.new(line - out / 2, mudY + 0.02 * ring, gz + strip[1]),
+					Color = Util.colour(shed.floorColour),
+					Material = (Enum.Material :: any)[shed.floorMaterial],
+					Transparency = shed.mudTransparency,
 					CastShadow = false,
 					CanQuery = false,
 				})
 			end
 		end
+		size *= shed.mudShrink
 	end
 	model.Parent = parent
 	tree(
@@ -5191,16 +5196,7 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 		gate.treeTrunk
 	)
 	for _, spot in gate.grass do
-		for _ = 1, gate.grassPerTuft do
-			local angle = Util.random() * math.pi * 2
-			local reach = Util.between(0, gate.grassTuftSpread)
-			grassClump(
-				clumps,
-				line - spot[1] + math.cos(angle) * reach,
-				gz + spot[2] + math.sin(angle) * reach,
-				gate.grassScale
-			)
-		end
+		grassClump(clumps, line - spot[1], gz + spot[2], nil, spot[3])
 	end
 end
 
@@ -5235,11 +5231,29 @@ local function buildGrassland()
 	edgeFence.Name = "EdgeFence"
 	edgeFence.Parent = grass
 	local gate = Map.Grassland.gate
+	local fence = Map.Grassland.penFence
+	local pieces = penFencePieces()
+	-- Taller than the pen fences: its top rail level with the gate's.
+	local edgeScale = fence.edgeHeightScale
+	if pieces then
+		local gateTop = grassSurfaceY(gate.line - 1, gate.z)
+			- GROUND
+			+ gate.railTop
+			+ gate.railSize[1] / 2
+		edgeScale = MapRules.fenceScaleForTop(
+			gateTop,
+			fence.groundShow,
+			pieces.post.Size.Y,
+			fence.beamMiddle,
+			fence.railHeights[#fence.railHeights],
+			pieces.rail.Size.Y
+		)
+	end
 	local halfGap = gate.leafWidth + gate.postSize / 2
 	for _, run in
 		MapRules.fenceRunsWithGap(Map.Grassland.edgeFence, gate.line, gate.z, halfGap, 0.5)
 	do
-		penFenceRun(edgeFence, run, penFencePieces(), Map.Grassland.penFence.edgeHeightScale)
+		penFenceRun(edgeFence, run, pieces, edgeScale)
 	end
 	buildFarmGate(grass, clumps)
 	buildHayBales(grass)
