@@ -4219,16 +4219,21 @@ end
 
 -- Height above the flat ground of the middle of the visible pen post: the
 -- rails, pickets and gate centre on it.
-local function penFenceMiddle(pieces: { [string]: BasePart }): number
+local function penFenceMiddle(pieces: { [string]: BasePart }, heightScale: number?): number
 	local fence = Map.Grassland.penFence
-	local postTop = pieces.post.Size.Y * fence.heightScale
+	local postTop = pieces.post.Size.Y * (heightScale or fence.heightScale)
 	return (fence.groundShow + postTop) / 2
 end
 
 -- One straight run of pen fence from (x0, z0) to (x1, z1): posts with caps
 -- at each end of each section, two rails and pickets between, and an
 -- invisible wall the plants can't walk through.
-local function penFenceRun(parent: Instance, run: { number }, pieces: { [string]: BasePart }?)
+local function penFenceRun(
+	parent: Instance,
+	run: { number },
+	pieces: { [string]: BasePart }?,
+	heightScale: number?
+)
 	local fence = Map.Grassland.penFence
 	local x0, z0, x1, z1 = run[1], run[2], run[3], run[4]
 	local length = math.sqrt((x1 - x0) ^ 2 + (z1 - z0) ^ 2)
@@ -4252,7 +4257,7 @@ local function penFenceRun(parent: Instance, run: { number }, pieces: { [string]
 		CollisionGroup = fence.wallGroup,
 		Parent = parent,
 	})
-	local up, thick = fence.heightScale, fence.thicknessScale
+	local up, thick = heightScale or fence.heightScale, fence.thicknessScale
 	if pieces == nil then
 		local count = math.max(1, math.round(length / fence.plainPostStep))
 		for i = 0, count do
@@ -4276,7 +4281,7 @@ local function penFenceRun(parent: Instance, run: { number }, pieces: { [string]
 		copy.CFrame = at(share, height * up + (lift or 0))
 		copy.Parent = parent
 	end
-	local beamLift = penFenceMiddle(pieces) - fence.beamMiddle * up
+	local beamLift = penFenceMiddle(pieces, up) - fence.beamMiddle * up
 	local sections = math.max(1, math.round(length / fence.sectionLength))
 	local section = length / sections
 	for i = 0, sections do
@@ -5150,20 +5155,30 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 	})
 	-- Grey gravel in front, a half oval of strips out from the fence.
 	local gravelY = grassSurfaceY(line - gate.gravelDepth / 2, gz) + gate.gravelLift
-	local stripWidth = 2 * gate.gravelHalfWidth / gate.gravelStrips
-	for _, strip in
-		MapRules.halfOvalStrips(gate.gravelDepth, gate.gravelHalfWidth, gate.gravelStrips)
-	do
-		local out = strip[2]
-		if out > 0.05 then
-			piece({
-				Name = "Gravel",
-				Size = Vector3.new(out, gate.gravelThickness, stripWidth + 0.02),
-				Position = Vector3.new(line - out / 2, gravelY, gz + strip[1]),
-				Color = Util.colour(gate.gravelColour),
-				Material = Enum.Material.Pebble,
-				CanQuery = false,
-			})
+	-- Ring 0 is the solid middle; rings 1 and up are wider, see-through
+	-- and a little lower, for the soft edge.
+	for ring = 0, gate.gravelFadeRings do
+		local grow = gate.gravelFadeReach * ring / gate.gravelFadeRings
+		local halfWidth = gate.gravelHalfWidth + grow
+		local stripWidth = 2 * halfWidth / gate.gravelStrips
+		for _, strip in
+			MapRules.halfOvalStrips(gate.gravelDepth + grow, halfWidth, gate.gravelStrips)
+		do
+			local out = strip[2]
+			if out > 0.05 then
+				piece({
+					Name = if ring == 0 then "Gravel" else "GravelFade",
+					Size = Vector3.new(out, gate.gravelThickness, stripWidth + 0.02),
+					Position = Vector3.new(line - out / 2, gravelY - 0.01 * ring, gz + strip[1]),
+					Color = Util.colour(gate.gravelColour),
+					Material = if ring == 0
+						then Enum.Material.Pebble
+						else Enum.Material.SmoothPlastic,
+					Transparency = if ring == 0 then 0 else gate.gravelFadeTransparency,
+					CastShadow = false,
+					CanQuery = false,
+				})
+			end
 		end
 	end
 	model.Parent = parent
@@ -5176,7 +5191,16 @@ local function buildFarmGate(parent: Instance, clumps: Instance)
 		gate.treeTrunk
 	)
 	for _, spot in gate.grass do
-		grassClump(clumps, line - spot[1], gz + spot[2], spot[3])
+		for _ = 1, gate.grassPerTuft do
+			local angle = Util.random() * math.pi * 2
+			local reach = Util.between(0, gate.grassTuftSpread)
+			grassClump(
+				clumps,
+				line - spot[1] + math.cos(angle) * reach,
+				gz + spot[2] + math.sin(angle) * reach,
+				gate.grassScale
+			)
+		end
 	end
 end
 
@@ -5215,7 +5239,7 @@ local function buildGrassland()
 	for _, run in
 		MapRules.fenceRunsWithGap(Map.Grassland.edgeFence, gate.line, gate.z, halfGap, 0.5)
 	do
-		penFenceRun(edgeFence, run, penFencePieces())
+		penFenceRun(edgeFence, run, penFencePieces(), Map.Grassland.penFence.edgeHeightScale)
 	end
 	buildFarmGate(grass, clumps)
 	buildHayBales(grass)

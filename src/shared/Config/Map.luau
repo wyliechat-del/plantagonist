@@ -1417,6 +1417,9 @@ Map.Grassland = table.freeze({
 		groundShow = 1,
 		beamMiddle = 4.4,
 		heightScale = 0.5,
+		-- The Grassland edge fence is taller, its posts as tall as the farm
+		-- gate's (Wylie, build 25M); the walls stay `wallHeight`.
+		edgeHeightScale = 0.7,
 		thicknessScale = 0.7,
 		wallHeight = 5.5,
 		wallThickness = 1,
@@ -1640,6 +1643,13 @@ Map.Grassland = table.freeze({
 		gravelLift = 0.15,
 		gravelThickness = 0.2,
 		gravelColour = table.freeze({ 150, 150, 146 }),
+		-- The soft edge (build 25M): `gravelFadeRings` see-through half
+		-- ovals (`gravelFadeTransparency` each) under the solid one, each
+		-- `gravelFadeReach` / rings wider, so where they overlap the grey
+		-- is thicker and it fades out into the grass.
+		gravelFadeRings = 3,
+		gravelFadeReach = 4,
+		gravelFadeTransparency = 0.6,
 		-- One medium tree to the left of the gate seen from inside the
 		-- arena (towards the conservatory end): { studs in from the fence,
 		-- studs along from the gate's middle }, the forest small tree style.
@@ -1647,14 +1657,18 @@ Map.Grassland = table.freeze({
 		treeHeight = 18,
 		treeCrown = 11,
 		treeTrunk = 2.3,
-		-- Loose grass clumps (looks only, no hiding) to the right: each
-		-- { studs in, studs along, size scale }.
+		-- Small grass tufts (looks only, no hiding) to the right: each
+		-- { studs in, studs along } is `grassPerTuft` grass clumps at
+		-- `grassScale` of their size (the potting shed's), up to
+		-- `grassTuftSpread` studs from the spot (build 25M).
 		grass = table.freeze({
-			table.freeze({ 5, 13, 1 }),
-			table.freeze({ 8, 16, 0.8 }),
-			table.freeze({ 4, 19, 0.9 }),
-			table.freeze({ 7, 22, 0.7 }),
+			table.freeze({ 5, 13 }),
+			table.freeze({ 8, 17 }),
+			table.freeze({ 4.5, 21 }),
 		}),
+		grassScale = 0.5,
+		grassPerTuft = 4,
+		grassTuftSpread = 1.2,
 	}),
 })
 
