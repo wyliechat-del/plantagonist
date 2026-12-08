@@ -688,8 +688,6 @@ Map.CreatureAreas = table.freeze({
 	blowfish = "Water",
 	toad = "Marsh",
 	bat = "Tunnel",
-	-- The chameleon's id is `snake` (Config/PowerUps).
-	snake = "FirstRise",
 })
 
 -- Hills quarter, from Wylie's Hills map. The outlines of the rises,

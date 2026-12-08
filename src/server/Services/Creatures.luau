@@ -902,7 +902,7 @@ local function moveTick(dt: number)
 			)
 		then
 			-- Blowfish stay in the river, toads in the marsh, bats in the
-			-- tunnels, chameleons on the First Rise, the rest on land.
+			-- tunnels, the rest on land.
 			nx, nz = oldX, oldZ
 			endDodge(creature, now)
 			newTarget(creature)
