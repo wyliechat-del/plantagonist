@@ -3318,13 +3318,18 @@ end
 -- Rocks piled against the cliff cave's mouth: { x, z, size }.
 local function caveRockSpots(): { { number } }
 	local cave = Map.Hills.cave
-	local front = Map.halfSize - Map.Hills.cliffThickness * 1.2
+	-- The wall's face (as in hillsCliffWall: the wall's middle line is
+	-- 0.2 of its thickness in from the edge). Build 25J measured from 5
+	-- studs further out, which left a gap.
+	local front = Map.halfSize - Map.Hills.cliffThickness * 0.7
 	local spots = {}
 	for _ = 1, cave.rocks do
+		local size = Util.between(cave.rockMinSize, cave.rockMaxSize)
 		table.insert(spots, {
-			front - Util.between(0.3, cave.rockReach),
+			-- From touching the wall out to rockReach studs from it.
+			front - Util.between(size * 0.35, cave.rockReach),
 			cave.z + Util.between(-cave.rockSpread, cave.rockSpread),
-			Util.between(cave.rockMinSize, cave.rockMaxSize),
+			size,
 		})
 	end
 	return spots
