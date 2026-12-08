@@ -9,7 +9,7 @@ Usage (from the repo root):
   python3 scripts/models/build_wasp.py models/creatures/Wasp.glb
 
 Measured from the drawing (1738 x 1726 px, side view, facing left). The
-wasp is about 2.9 studs from the front of the head to the back of the tail.
+wasp is about 3.4 studs from the front of the head to the back of the tail.
 Front is -Z; the middle of the thorax is at z 0; y 0 is the stinger tip,
 the lowest point.
 
@@ -43,7 +43,7 @@ import numpy as np
 import creature_kit as kit
 
 # Studs per drawing px: the first drawing was 2.5 studs from the head (x 200)
-# to the tail (x 1505). The round 3 tail reaches further back (about 2.9).
+# to the tail (x 1505). With the round 3 waist and the round 4 gaps it is about 3.4 long.
 PX = 2.5 / (1505 - 200)
 THORAX = (808, 798, 272)     # centre x, y and radius (px)
 GROUND = 1570                # drawing y of the stinger tip (y 0)
@@ -71,11 +71,17 @@ def from_new(x, y):
 WAIST_R = 65 * THORAX[2] / NEW_THORAX[2]
 WAIST = from_new(850, 1005)  # the waist ball's middle; the tail swings about it
 # Tail spine, waist to stinger tip, new drawing px: (x, y, half thickness).
-TAIL_NEW = [(850, 1005, 55), (970, 1010, 175), (1095, 1065, 195), (1200, 1180, 185), (1280, 1290, 130),
+TAIL_NEW = [(878, 1004, 10), (888, 1004, 85), (910, 1004, 130), (970, 1010, 175), (1095, 1065, 195), (1200, 1180, 185), (1280, 1290, 130),
             (1310, 1380, 70), (1318, 1445, 10)]
 TAIL = [(*from_new(x, y), h * THORAX[2] / NEW_THORAX[2], 0.93 * h * THORAX[2] / NEW_THORAX[2])
         for x, y, h in TAIL_NEW]   # (x, y, half thickness, half width)
 BANDS = [(0.30, 0.38), (0.50, 0.58), (0.70, 0.78)]   # black bands, share of the tail's length
+# Round 4 (Wylie, art/wasp-touching-reference.png): the sections only just
+# touch. Each is moved straight out from the one before until it overlaps
+# it by this many px (the thorax counts out to its fur's keyline).
+HEAD_OVERLAP = 15            # head into the thorax
+WAIST_OVERLAP = 6            # waist ball into the thorax
+TAIL_INTO_WAIST = 0.4        # tail end into the waist ball, share of the ball's radius
 
 # Eye on the side of the head: centre, half sizes and tilt (degrees, the
 # top leaning back); the white spot in it.
@@ -295,7 +301,26 @@ def build():
         limbs += base
         tips += tip_
     hm = head.mesh()
-    waist = kit.ellipsoid(P(*WAIST), (WAIST_R * PX,) * 3, rings=14, segments=20)
+    # Pull the sections apart so each only just touches the next (round 4).
+    tc = P(THORAX[0], THORAX[1])
+    seen = (THORAX[2] + FUR_LINE * FUR_LENGTH) * PX   # the thorax out to its keyline
+    u = P(*HEAD[0]) - tc
+    u /= np.linalg.norm(u)
+    head_shift = u * (seen - HEAD_OVERLAP * PX - float(np.min(np.linalg.norm(hm.vertices - tc, axis=1))))
+    u = P(*WAIST) - tc
+    dist = float(np.linalg.norm(u))
+    u /= dist
+    waist_shift = u * (seen + (WAIST_R - WAIST_OVERLAP) * PX - dist)
+    waist_c = P(*WAIST) + waist_shift
+    u = P(*TAIL[3][:2]) - P(*WAIST)
+    u /= np.linalg.norm(u)
+    near = float(np.min((tail_all.vertices + waist_shift - waist_c) @ u))
+    tail_shift = waist_shift + u * ((1 - TAIL_INTO_WAIST) * WAIST_R * PX - near)
+    for m in [hm, *eyes, *shine, *limbs, *tips]:
+        m.apply_translation(head_shift)
+    for m in [tail_all, *purple_bits, *black_bits]:
+        m.apply_translation(tail_shift)
+    waist = kit.ellipsoid(waist_c, (WAIST_R * PX,) * 3, rings=14, segments=20)
     fur_hull = kit.ellipsoid(P(THORAX[0], THORAX[1]), ((THORAX[2] + FUR_LINE * FUR_LENGTH) * PX,) * 3,
                              rings=24, segments=36)
     parts = {
@@ -328,7 +353,7 @@ def build():
             moving.append({"parts": [f"Wing{which}{name}", f"WingRim{which}{name}"], "hinge": r3(hinge),
                            "axis": [0, 0, 1], "from": -side * FLAP, "to": side * FLAP, "cycles": FLAPS})
     # Outer antennae flap up and down all the time about their elbow.
-    moving.append({"parts": ["AntennaTips"], "hinge": r3(P(*ANTENNA[1])), "axis": [1, 0, 0],
+    moving.append({"parts": ["AntennaTips"], "hinge": r3(P(*ANTENNA[1]) + head_shift), "axis": [1, 0, 0],
                    "from": 0, "to": ANTENNA_FLAP, "cycles": ANTENNA_FLAPS})
     # Flee (Wylie, round 3): the whole wasp rises and tips nose up about the
     # thorax's middle, the legs stretch forward, and the tail swings back and
@@ -348,7 +373,7 @@ def build():
     moving += [
         {"parts": "all", "hinge": r3(P(THORAX[0], THORAX[1])), "axis": [1, 0, 0], "onEvent": "flee",
          "keys": rise},
-        {"parts": tail, "hinge": r3(P(*WAIST)), "axis": [1, 0, 0], "onEvent": "flee", "keys": swing},
+        {"parts": tail, "hinge": r3(waist_c), "axis": [1, 0, 0], "onEvent": "flee", "keys": swing},
     ]
     for i, pts in enumerate(LEGS, 1):
         moving.append({"parts": [f"Legs{i}"], "hinge": r3(P(*pts[0])), "axis": [1, 0, 0], "onEvent": "flee",
