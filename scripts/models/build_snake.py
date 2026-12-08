@@ -81,15 +81,21 @@ LOOP_SECONDS = 1.6
 TIGHT, LOOSE = 2.3, 0.45        # round 3: tighter S at full contraction
 WAVES = 1.0
 SLITHER_KEYS = 24
-TONGUE_FLICKS = 2
+# Tongue: out over TONGUE_OUT s, held TONGUE_HOLD, in over TONGUE_OUT, then
+# hidden; one flick every TONGUE_SECONDS. Rounds 1 to 3 flicked every 0.8 s
+# (hidden about 0.2 s); round 4 hides it 1.5 times as long (about 0.3 s).
+TONGUE_OUT, TONGUE_HOLD, TONGUE_SECONDS = 0.2, 0.28, 0.9
 
 # Flee (coil). Times are shares of FLEE_SECONDS.
 FLEE_SECONDS = 3.0
 COIL_IN, COIL_OUT = 0.1, 0.88     # coiled from COIL_IN to COIL_OUT
 JUMP = 0.5                        # hop height into the coil (studs)
 COIL_TURNS = 2                    # round 3: two coils round
-HEAD_UP = 3.0                     # neck height under the head when coiled
-TAIL_LEAN = 15                    # raised tail leans back from upright (degrees)
+COIL_GAP = 0.85                   # coil to coil, in body thicknesses (under 1 overlaps)
+COIL_STRETCH = 1.35               # body stretched this much while coiled (faked)
+COIL_INNER_LIFT = 0.12            # inside coil sits this much higher
+TAIL_RISE = 40                    # raised tail: degrees up from flat, pointing back
+HEAD_UP = 2.6                     # neck height under the head when coiled
 RATTLE_SHAKE = 25                 # degrees either side
 RATTLE_HZ = 7                     # shakes a second
 FLEE_STEP = 1 / 56                # key spacing (seconds) while rattling
@@ -424,67 +430,76 @@ def bezier(a, b, c, d, n=60):
 
 
 def coil_curve(shake_deg, total):
-    """Coiled pose (round 2, snake-coil-reference.png): the body in a coil
-    on the ground that winds up a little on itself, the neck standing up
-    out of the middle (its beige underside to the front) with the head on
-    top facing forward, and the tail end sticking up at its left side, leaning
-    out TAIL_LEAN, turned `shake_deg` to the side about where it leaves
-    the coil."""
-    cz = 0.3                     # coil centre (z)
+    """Coiled pose: the body in COIL_TURNS coils lying side by side on the
+    ground, one inside the other (round 4: wider, not higher), the neck
+    standing up out of the middle (its beige underside to the front) with
+    the head on top facing forward, and the tail end sticking out of the
+    back, opposite the head, raised TAIL_RISE degrees and turned
+    `shake_deg` to the side about where it leaves the coil.
+    The body is stretched COIL_STRETCH times along its length in this pose
+    (faked, so two wide coils fit), so this curve is measured in stretched
+    lengths: see coil_s()."""
+    cz = 0.5                     # coil centre (z)
     turns = COIL_TURNS
-    pitch = 2 * R * 0.8          # rise a turn (the coil sits on itself)
-    rise_at = BODY_LENGTH - 0.5  # the tail starts to rise here (s)
-    head_pt = np.array([0, HEAD_UP, cz - 0.75])
-    rho = 0.6
+    gap = 2 * R * COIL_GAP       # out from one coil to the next
+    rise_at = coil_s(BODY_LENGTH - 0.5)   # the tail starts to rise here
+    head_pt = np.array([0, HEAD_UP, cz - 0.6])
 
-    def lay(rho):
-        phi = np.linspace(0, 2 * math.pi * turns, 300)
-        a = phi - phi[-1] - math.pi / 2   # ends on the left side (round 3,
-                                          # so the raised tail shows)
-        y = R + pitch * turns * (1 - phi / phi[-1])
-        coil = np.c_[rho * np.sin(a), y, cz + rho * np.cos(a)]
+    def lay(r_in):
+        phi = np.linspace(0, 2 * math.pi * turns, 400)
+        a = phi - phi[-1]                       # ends at the back (+z)
+        rad = r_in + gap * phi / (2 * math.pi)
+        y = R + COIL_INNER_LIFT * (1 - phi / phi[-1])
+        coil = np.c_[rad * np.sin(a), y, cz + rad * np.cos(a)]
         q = coil[0]
         tq = coil[1] - coil[0]
         tq /= np.linalg.norm(tq)
         # Neck: back from the head, bending down into a column that stands
-        # over the coil's middle, then bending onto the top of the coil.
-        col_top = np.array([0, HEAD_UP - 0.45, cz - 0.2])
-        col_bot = np.array([0, q[1] + 0.5, cz - 0.2])
+        # over the coil's middle, then bending onto the inside coil.
+        col_top = np.array([0, HEAD_UP - 0.45, cz - 0.15])
+        col_bot = np.array([0, q[1] + 0.55, cz - 0.15])
         neck = np.vstack([
             bezier(head_pt, head_pt + [0, 0, 0.35], col_top + [0, 0.3, 0], col_top, n=30),
             bezier(col_top, col_top - [0, 0.2, 0], col_bot + [0, 0.2, 0], col_bot, n=20)[1:],
-            bezier(col_bot, col_bot - [0, 0.45, 0], q - tq * 0.45, q, n=30)[1:]])
+            bezier(col_bot, col_bot - [0, 0.45, 0], q - tq * 0.4, q, n=30)[1:]])
         return neck, coil
-    # The coil's size is whatever fits the body into COIL_TURNS turns.
-    lo, hi = 0.2, 3.0
+    # The inside coil's size is whatever fits the body into the turns.
+    lo, hi = 0.05, 3.0
     for _ in range(40):
-        rho = (lo + hi) / 2
-        neck, coil = lay(rho)
+        r_in = (lo + hi) / 2
+        neck, coil = lay(r_in)
         length = Curve(np.vstack([neck, coil[1:]])).s[-1]
-        lo, hi = (rho, hi) if length < rise_at else (lo, rho)
-    # Tail: leaves the coil at the back and turns up, leaning back.
+        lo, hi = (r_in, hi) if length < rise_at else (lo, r_in)
+    # Tail: leaves the coil at the back (heading across) and turns to stick
+    # out backwards, rising TAIL_RISE.
     e = coil[-1]
     te = coil[-1] - coil[-2]
     te /= np.linalg.norm(te)
-    lean = math.radians(TAIL_LEAN)
-    up = np.array([-math.sin(lean), math.cos(lean), 0])   # leans out to the left
-    top = e + te * 0.3 + up * 0.6
-    bend = bezier(e, e + te * 0.35, top - up * 0.3, top, n=30)
-    rest = [top + up * 0.05 * i for i in range(1, 90)]
+    rise = math.radians(TAIL_RISE)
+    out = np.array([0, math.sin(rise), math.cos(rise)])
+    top = e + te * 0.25 + out * 0.6
+    bend = bezier(e, e + te * 0.4, top - out * 0.35, top, n=30)
+    rest = [top + out * 0.05 * i for i in range(1, 90)]
     tail = np.vstack([bend, rest])
     # Shake: the raised tail turns side to side about where it leaves the
-    # coil (a turn about the coil's back-to-front line, through e).
+    # coil (a turn about the back-to-front line through e).
     rot = trimesh.transformations.rotation_matrix(math.radians(shake_deg), (0, 0, 1), e)
     tail = trimesh.transformations.transform_points(tail, rot)
     return Curve(np.vstack([neck, coil[1:], tail[1:]]))
 
 
-def pose_keys(curve, pieces, lift=0.0):
+def coil_s(s):
+    """Where body distance s sits along the coiled curve: the body is
+    stretched COIL_STRETCH times, the rattle is not."""
+    return s * COIL_STRETCH if s <= BODY_LENGTH else BODY_LENGTH * COIL_STRETCH + (s - BODY_LENGTH)
+
+
+def pose_keys(curve, pieces, lift=0.0, where=None):
     """Offset and turn (quaternion x, y, z, w) for each piece on a curve.
-    pieces: list of (s, hinge, side offset)."""
+    pieces: list of (s, hinge). where(s) maps s onto the curve (coil_s)."""
     out = []
     for s, hinge in pieces:
-        p, t, u = curve.at(s)
+        p, t, u = curve.at(where(s) if where else s)
         side = np.cross(u, t)
         m = np.eye(4)
         m[:3, 0], m[:3, 1], m[:3, 2] = side, u, t
@@ -575,22 +590,24 @@ def build():
     times += [COIL_OUT, 1.0]
     flee = [[] for _ in groups]
     rest = [([0, 0, 0], [0, 0, 0, 1])] * len(groups)
-    def add(lst, tt, pose):
+    def add(lst, tt, pose, stretch=1.0):
         for g, (off, q) in enumerate(pose):
-            lst[g].append([round(tt, 4), off, [1, 1, 1], q])
+            sc = [1, 1, stretch] if groups[g][0][0].startswith("Body") else [1, 1, 1]
+            lst[g].append([round(tt, 4), off, sc, q])
     for tt in times:
         if tt == 0.0 or tt == 1.0:
             add(flee, tt, rest)
             continue
         secs = (tt - COIL_IN) * FLEE_SECONDS
         shake = RATTLE_SHAKE * math.sin(2 * math.pi * RATTLE_HZ * secs)
-        add(flee, tt, pose_keys(coil_curve(shake, total), spine))
+        add(flee, tt, pose_keys(coil_curve(shake, total), spine, where=coil_s), COIL_STRETCH)
     # The hop: halfway into the coil (and halfway out of it) everything is
     # JUMP higher, half way between straight and coiled.
     def halfway(tt, coiled):
         off, _, q = coiled[1], coiled[2], coiled[3]
         w, x, y, z = trimesh.transformations.quaternion_slerp([1, 0, 0, 0], [q[3], q[0], q[1], q[2]], 0.5)
-        return [round(tt, 4), [off[0] / 2, off[1] / 2 + JUMP, off[2] / 2], [1, 1, 1],
+        sc = [1 + (v - 1) / 2 for v in coiled[2]]
+        return [round(tt, 4), [off[0] / 2, off[1] / 2 + JUMP, off[2] / 2], sc,
                 [round(float(v), 5) for v in (x, y, z, w)]]
     for g in range(len(groups)):
         first, last = flee[g][1], flee[g][-2]
@@ -608,17 +625,15 @@ def build():
     for g, (names, s, hinge) in enumerate(groups):
         moving.append({"parts": names, "hinge": r3(hinge), "keys": slither[g], "linear": True,
                        "stillDuring": ["flee"]})
-    # Tongue: out and in TONGUE_FLICKS times a loop, scaling along its length
-    # from just inside the mouth.
+    # Tongue: out, held, and back in, then hidden, every TONGUE_SECONDS on
+    # its own clock (round 4: hidden 1.5 times as long as before), scaling
+    # along its length from just inside the mouth.
     tz, ty = S(1150, 1680)
-    flick = []
-    for c in range(TONGUE_FLICKS):
-        b = c / TONGUE_FLICKS
-        w = 1 / TONGUE_FLICKS
-        flick += [[b, [0, 0, 0], [1, 1, 0.02]], [b + 0.25 * w, [0, 0, 0], [1, 1, 1]],
-                  [b + 0.6 * w, [0, 0, 0], [1, 1, 1]], [b + 0.85 * w, [0, 0, 0], [1, 1, 0.02]]]
-    flick.append([1.0, [0, 0, 0], [1, 1, 0.02]])
-    moving.append({"parts": ["Tongue", "TongueLine"], "hinge": r3((0, ty, tz)), "keys":
+    T = TONGUE_SECONDS
+    flick = [[0, [0, 0, 0], [1, 1, 0.02]], [TONGUE_OUT / T, [0, 0, 0], [1, 1, 1]],
+             [(TONGUE_OUT + TONGUE_HOLD) / T, [0, 0, 0], [1, 1, 1]],
+             [(2 * TONGUE_OUT + TONGUE_HOLD) / T, [0, 0, 0], [1, 1, 0.02]], [1.0, [0, 0, 0], [1, 1, 0.02]]]
+    moving.append({"parts": ["Tongue", "TongueLine"], "hinge": r3((0, ty, tz)), "seconds": T, "keys":
                    [[round(k[0], 4), *k[1:]] for k in flick]})
 
     extras = {"moving": moving, "loopSeconds": LOOP_SECONDS, "eventSeconds": {"flee": FLEE_SECONDS},
@@ -626,7 +641,7 @@ def build():
               "alwaysRealTime": True, "bodyLength": BODY_LENGTH, "radius": R,
               "headView": {"aim": [0, 0.55, -0.75], "zoom": 0.24},
               "motionView": {"azimuth": -50, "elevation": 48, "zoom": 0.85},
-              "eventViews": {"flee": {"azimuth": -55, "elevation": 32, "zoom": 0.8, "aim": [0, 1.0, 2.2]}},
+              "eventViews": {"flee": {"azimuth": -55, "elevation": 30, "zoom": 0.8, "aim": [0, 0.9, 2.0]}},
               "previewViews": {"three-quarter": {"azimuth": -40, "elevation": 20},
                                "side": {"azimuth": -90, "elevation": 0, "zoom": 0.6}}}
     return parts, colours, extras, textures

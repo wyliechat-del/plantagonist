@@ -51,7 +51,7 @@ async function shot(opts, file) {
 const head = info.headView;
 const files = [];
 for (const [i, [azimuth, elevation]] of [[0, 8], [-40, 18], [-90, 0]].entries()) {
-  files.push(await shot({ azimuth, elevation, aim: head.aim, zoom: head.zoom, time: 0.15 }, join(tmp, `head-${i}.png`)));
+  files.push(await shot({ azimuth, elevation, aim: head.aim, zoom: head.zoom, time: 0.15, seconds: 0.3 }, join(tmp, `head-${i}.png`)));
 }
 execFileSync("python3", [join(here, "sheet.py"), join(outDir, "head.png"), ...files]);
 
@@ -62,17 +62,17 @@ const frames = [];
 let n = 0;
 const clock = (t) => (t / info.loopSeconds) % 1;
 for (let t = 0; t < BEFORE - 1e-6; t += FRAME) {
-  frames.push(await shot({ ...view, time: clock(t), alwaysTime: clock(t) }, join(tmp, `f-${String(n++).padStart(3, "0")}.png`)));
+  frames.push(await shot({ ...view, time: clock(t), alwaysTime: clock(t), seconds: t }, join(tmp, `f-${String(n++).padStart(3, "0")}.png`)));
 }
 for (let f = 0; f <= flee + 1e-6; f += FRAME) {
   const t = BEFORE + f;
   const still = Math.min(1, Math.max(0, 1 - f / BLEND, (f - (flee - BLEND)) / BLEND));
   frames.push(await shot({ ...view, event: "flee", time: Math.min(f / flee, 1), alwaysTime: clock(t),
-    stillBlend: still }, join(tmp, `f-${String(n++).padStart(3, "0")}.png`)));
+    stillBlend: still, seconds: t }, join(tmp, `f-${String(n++).padStart(3, "0")}.png`)));
 }
 for (let f = 0; f < AFTER - 1e-6; f += FRAME) {
   const t = BEFORE + flee + f;
-  frames.push(await shot({ ...view, time: clock(t), alwaysTime: clock(t) }, join(tmp, `f-${String(n++).padStart(3, "0")}.png`)));
+  frames.push(await shot({ ...view, time: clock(t), alwaysTime: clock(t), seconds: t }, join(tmp, `f-${String(n++).padStart(3, "0")}.png`)));
 }
 execFileSync("python3", [join(here, "sheet.py"), "--gif", join(outDir, "slither-flee.gif"), ...frames]);
 await browser.close();

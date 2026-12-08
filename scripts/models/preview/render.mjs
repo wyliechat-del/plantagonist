@@ -100,7 +100,9 @@ for (const [n, event] of clips.entries()) {
     // in an event clip, instead of one loop over the event's length.
     const real = event && info.alwaysRealTime
       ? { alwaysTime: ((i / N) * info.eventSeconds[event] / info.loopSeconds) % 1 } : {};
-    await shot({ ...view, time: i / N, event, ...real }, f);
+    // Movers with their own `seconds` get the clip's real time.
+    const seconds = (i / N) * (event ? info.eventSeconds[event] : info.loopSeconds);
+    await shot({ ...view, time: i / N, event, ...real, seconds }, f);
     frames.push(f);
   }
   const name = n === 0 ? "motion.gif" : `${event}.gif`;   // an event clip after motion.gif
