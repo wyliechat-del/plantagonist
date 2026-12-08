@@ -1647,6 +1647,10 @@ Map.Grassland = table.freeze({
 		bumpCloseSeconds = 0.7,
 		bumpCooldown = 1,
 		chainSound = "gateChain",
+		-- Only this much of the chain sound plays, the last
+		-- `chainFadeSeconds` of it fading out.
+		chainSoundSeconds = 1,
+		chainFadeSeconds = 0.15,
 		soundMaxDistance = 120,
 		tag = "FarmGate",
 		-- A mud patch in front (arena side, build 25N; replaced 25L's grey

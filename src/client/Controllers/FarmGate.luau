@@ -9,6 +9,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
@@ -39,6 +40,16 @@ local function rattle(model: Model)
 		sound:Destroy()
 	end)
 	sound:Play()
+	-- Only the first `chainSoundSeconds` of it, fading out at the end.
+	local fade = gate.chainFadeSeconds
+	task.delay(gate.chainSoundSeconds - fade, function()
+		if sound.Parent then
+			TweenService:Create(sound, TweenInfo.new(fade), { Volume = 0 }):Play()
+			task.delay(fade, function()
+				sound:Destroy()
+			end)
+		end
+	end)
 end
 
 local function step(now: number)

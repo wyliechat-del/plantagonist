@@ -30,9 +30,10 @@ Sounds.ids = table.freeze({
 	snakeHiss = "",
 	snakeRattle = "",
 	-- The farm gate's chain when a plant bumps the gate (Map.Grassland
-	-- .gate): our own rattle, models/map/sounds/gate-chain.wav, uploaded
-	-- by Wylie (build 25Q).
-	gateChain = "rbxassetid://73938788608501",
+	-- .gate): the Creator Store's "chains_rattle" by lucasc0 (4 s; only
+	-- the first `chainSoundSeconds` play), Wylie's pick in build 25R. Our
+	-- own models/map/sounds/gate-chain.wav was rbxassetid://73938788608501.
+	gateChain = "rbxassetid://119946234357295",
 })
 
 -- Sounds played lower (under 1) or higher than usual, by name.
