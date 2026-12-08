@@ -40,7 +40,7 @@ window.setup = async (url, info, size) => {
     if (!o.isMesh) return;
     nodes[o.name] = o;
     const m = o.material;
-    o.material = new THREE.MeshLambertMaterial({ color: m.color, transparent: m.transparent,
+    o.material = new THREE.MeshLambertMaterial({ color: m.color, map: m.map, transparent: m.transparent,
       opacity: m.opacity, side: m.side, depthWrite: !m.transparent });
   });
   // Moving parts turn about a hinge: wrap each in a group placed at its hinge.

@@ -255,14 +255,31 @@ def srgb_to_linear(c):
     return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
 
 
-def export(path, parts, colours, extras=None, flat=()):
+def export(path, parts, colours, extras=None, flat=(), textures=None):
     """parts: {name: mesh}. colours: {name: (r, g, b, a)}. Writes a GLB with
     one node per part and a JSON sidecar with sizes, triangle counts and
-    `extras` (pivots and anything the game script needs)."""
+    `extras` (pivots and anything the game script needs).
+    textures: {name: (uv, PIL image)} for parts painted with a picture
+    instead of one colour (uv per vertex, v up from the image's bottom)."""
+    textures = textures or {}
     scene = trimesh.Scene()
     info = {"parts": {}, "triangles": 0}
     for name, m in parts.items():
         m = m.copy()
+        if name in textures:
+            uv, image = textures[name]
+            mat = trimesh.visual.material.PBRMaterial(
+                name=name, baseColorTexture=image, metallicFactor=0, roughnessFactor=0.7)
+            m.visual = trimesh.visual.TextureVisuals(uv=uv, material=mat)
+            m.merge_vertices()   # keeps vertices with different uv apart
+            scene.add_geometry(m, node_name=name, geom_name=name)
+            tris = int(len(m.faces))
+            info["parts"][name] = {"triangles": tris, "colour": list(colours[name][:3]), "texture": True,
+                                   "transparency": 0,
+                                   "centre": [round(float(v), 3) for v in m.bounds.mean(axis=0)],
+                                   "size": [round(float(v), 3) for v in m.extents]}
+            info["triangles"] += tris
+            continue
         m.merge_vertices()
         if name in flat:   # thin flat parts (leaves) look best with hard edges
             m.unmerge_vertices()
