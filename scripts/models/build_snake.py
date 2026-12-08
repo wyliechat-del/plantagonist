@@ -59,7 +59,7 @@ PURPLE = (66, 32, 166, 255)   # 4220a6, the tongue
 # front view. The head is drawn to the round 1 size: the body tube, 335 px
 # tall in the side view, was 0.6 studs.
 PX = 0.6 / 335
-R = 0.3 * 1.75                # body radius (studs): round 2, 1.75 times as thick
+R = 0.3 * 1.75 * 0.8          # body radius (studs): round 2 1.75x, round 3 0.8x as thick
 GROUND = 1768                 # side view: bottom of the head
 NECK_X = 1900                 # side view: where the body meets the head (z 0)
 FRONT_MID = 437               # front view: middle of the face
@@ -71,14 +71,14 @@ TPX = 2 * R / 355
 BANDS = [(125, 333), (90, 335), (135, 293), (75, 280), (130, 243), (440, 225)]
 BAND_COLOURS = [BLACK, RED, BLACK, RED, BLACK, RED]
 
-BODY_LENGTH = 5.8             # round 1 was my choice (4.8); Wylie: 1 stud longer
+BODY_LENGTH = 5.8 * 1.5       # round 1 my choice (4.8); round 2 +1 stud; round 3 1.5x
 PIECE = 0.29                  # body piece length
 PIECES = round(BODY_LENGTH / PIECE)
 
 # Slither: tight and loose S, side to side amplitude in studs; one S wave
 # (two bends) along the whole snake.
 LOOP_SECONDS = 1.6
-TIGHT, LOOSE = 0.8, 0.3
+TIGHT, LOOSE = 2.3, 0.45        # round 3: tighter S at full contraction
 WAVES = 1.0
 SLITHER_KEYS = 24
 TONGUE_FLICKS = 2
@@ -87,8 +87,9 @@ TONGUE_FLICKS = 2
 FLEE_SECONDS = 3.0
 COIL_IN, COIL_OUT = 0.1, 0.88     # coiled from COIL_IN to COIL_OUT
 JUMP = 0.5                        # hop height into the coil (studs)
-HEAD_UP = 2.6                     # neck height under the head when coiled
-TAIL_LEAN = 25                    # raised tail leans back from upright (degrees)
+COIL_TURNS = 2                    # round 3: two coils round
+HEAD_UP = 3.0                     # neck height under the head when coiled
+TAIL_LEAN = 15                    # raised tail leans back from upright (degrees)
 RATTLE_SHAKE = 25                 # degrees either side
 RATTLE_HZ = 7                     # shakes a second
 FLEE_STEP = 1 / 56                # key spacing (seconds) while rattling
@@ -284,10 +285,10 @@ def tongue():
 # ---- Body paint (round 2) ----
 
 BELLY = 60          # beige underside: degrees either side of the bottom
-SPOT_EVERY = 1.37   # orange ellipses along the body (snake-pattern.png:
-SPOT_LONG = 0.4     # 392 px apart, 230 px long on a 300 px tall body)
+SPOT_EVERY = 1.31 * 2 * R   # orange ellipses along the body (snake-pattern.png:
+SPOT_LONG = 0.383 * 2 * R     # 392 px apart, 230 px long on a 300 px tall body)
 SPOT_FROM = 1.0     # first ellipse's middle, back from the neck
-TEX_W, TEX_H = 256, 2048
+TEX_W, TEX_H = 256, 3072
 V_FROM, V_TO = -0.8, BODY_LENGTH + 0.8   # body length the picture covers
 
 
@@ -295,9 +296,8 @@ def body_texture():
     """One picture for all the body pieces: across (u) is round the body,
     from the bottom (0) over the top (0.5) and back to the bottom (1); up
     (v) is along the body from the neck. Beige underside, red top, and an
-    orange ellipse on each side every SPOT_EVERY studs, in the middle of
-    the side, as tall as most of the side (red shows between them along
-    the top)."""
+    orange ellipse every SPOT_EVERY studs, centred on top of the body
+    (round 3) and reaching most of the way down each side."""
     from PIL import Image
     k = 4   # drawn 4 times bigger, then shrunk (smooth edges)
     u = (np.arange(TEX_W * k) + 0.5) / (TEX_W * k)
@@ -306,9 +306,8 @@ def body_texture():
     U, Sg = np.meshgrid(u, s)
     belly = (U < BELLY / 360) | (U > 1 - BELLY / 360)
     red_from = BELLY / 360
-    side_c = (red_from + 0.5) / 2                               # middle of each side
-    half = (0.5 - red_from) / 2 * 0.85                          # ellipse half height
-    du = np.minimum(np.abs(U - side_c), np.abs(U - (1 - side_c)))
+    half = (0.5 - red_from) * 0.85                              # ellipse half width round the body
+    du = np.abs(U - 0.5)
     ds = (Sg - SPOT_FROM + SPOT_EVERY / 2) % SPOT_EVERY - SPOT_EVERY / 2
     spot = ((ds / SPOT_LONG) ** 2 + (du / half) ** 2 < 1) & (Sg > SPOT_FROM - SPOT_LONG) \
         & (Sg < BODY_LENGTH - 0.3) & ~belly
@@ -428,18 +427,20 @@ def coil_curve(shake_deg, total):
     """Coiled pose (round 2, snake-coil-reference.png): the body in a coil
     on the ground that winds up a little on itself, the neck standing up
     out of the middle (its beige underside to the front) with the head on
-    top facing forward, and the tail end sticking up at the back, leaning
-    back TAIL_LEAN, turned `shake_deg` to the side about where it leaves
+    top facing forward, and the tail end sticking up at its left side, leaning
+    out TAIL_LEAN, turned `shake_deg` to the side about where it leaves
     the coil."""
     cz = 0.3                     # coil centre (z)
-    rho = 0.6                    # coil radius (to the body's middle line)
-    pitch = 2 * R * 0.6          # rise a turn (the coil sits on itself)
+    turns = COIL_TURNS
+    pitch = 2 * R * 0.8          # rise a turn (the coil sits on itself)
     rise_at = BODY_LENGTH - 0.5  # the tail starts to rise here (s)
     head_pt = np.array([0, HEAD_UP, cz - 0.75])
+    rho = 0.6
 
-    def lay(turns):
+    def lay(rho):
         phi = np.linspace(0, 2 * math.pi * turns, 300)
-        a = phi - phi[-1]            # ends at the back (+z)
+        a = phi - phi[-1] - math.pi / 2   # ends on the left side (round 3,
+                                          # so the raised tail shows)
         y = R + pitch * turns * (1 - phi / phi[-1])
         coil = np.c_[rho * np.sin(a), y, cz + rho * np.cos(a)]
         q = coil[0]
@@ -454,19 +455,20 @@ def coil_curve(shake_deg, total):
             bezier(col_top, col_top - [0, 0.2, 0], col_bot + [0, 0.2, 0], col_bot, n=20)[1:],
             bezier(col_bot, col_bot - [0, 0.45, 0], q - tq * 0.45, q, n=30)[1:]])
         return neck, coil
+    # The coil's size is whatever fits the body into COIL_TURNS turns.
     lo, hi = 0.2, 3.0
     for _ in range(40):
-        turns = (lo + hi) / 2
-        neck, coil = lay(turns)
+        rho = (lo + hi) / 2
+        neck, coil = lay(rho)
         length = Curve(np.vstack([neck, coil[1:]])).s[-1]
-        lo, hi = (turns, hi) if length < rise_at else (lo, turns)
+        lo, hi = (rho, hi) if length < rise_at else (lo, rho)
     # Tail: leaves the coil at the back and turns up, leaning back.
     e = coil[-1]
     te = coil[-1] - coil[-2]
     te /= np.linalg.norm(te)
     lean = math.radians(TAIL_LEAN)
-    up = np.array([0, math.cos(lean), math.sin(lean)])
-    top = e + te * 0.4 + up * 0.6
+    up = np.array([-math.sin(lean), math.cos(lean), 0])   # leans out to the left
+    top = e + te * 0.3 + up * 0.6
     bend = bezier(e, e + te * 0.35, top - up * 0.3, top, n=30)
     rest = [top + up * 0.05 * i for i in range(1, 90)]
     tail = np.vstack([bend, rest])
@@ -624,7 +626,7 @@ def build():
               "alwaysRealTime": True, "bodyLength": BODY_LENGTH, "radius": R,
               "headView": {"aim": [0, 0.55, -0.75], "zoom": 0.24},
               "motionView": {"azimuth": -50, "elevation": 48, "zoom": 0.85},
-              "eventViews": {"flee": {"azimuth": -60, "elevation": 22, "zoom": 0.75, "aim": [0, 0.9, 1.6]}},
+              "eventViews": {"flee": {"azimuth": -55, "elevation": 32, "zoom": 0.8, "aim": [0, 1.0, 2.2]}},
               "previewViews": {"three-quarter": {"azimuth": -40, "elevation": 20},
                                "side": {"azimuth": -90, "elevation": 0, "zoom": 0.6}}}
     return parts, colours, extras, textures
