@@ -1639,9 +1639,10 @@ Map.Grassland = table.freeze({
 		-- A mud patch in front (arena side, build 25N; replaced 25L's grey
 		-- gravel), like the potting shed's door mud (Grassland.shed's mud
 		-- colour, material, rings, shrink and see-through): a half oval the
-		-- gate's width (both leaves) reaching `mudOut` out, laid as
+		-- gate's width (both leaves) reaching `mudOut` out (build 25O: long
+		-- side into the field, Wylie's blue line), laid as
 		-- `mudStrips` strips `mudLift` above the terrain grass.
-		mudOut = 8,
+		mudOut = 22,
 		mudStrips = 32,
 		mudLift = 0.15,
 		mudThickness = 0.1,
@@ -1656,10 +1657,12 @@ Map.Grassland = table.freeze({
 		-- of the mud's edge, each { studs in, studs along, height }, the
 		-- heights 0.5 apart (Wylie, build 25N; the potting shed's grass is
 		-- about 4.75 tall).
+		-- Build 25O (Wylie's pink rings): 1 by the post, 2 further along
+		-- the fence, 3 out in front between them; each 0.5 shorter.
 		grass = table.freeze({
-			table.freeze({ 2.5, 9.5, 4 }),
-			table.freeze({ 6.5, 7.5, 4.5 }),
-			table.freeze({ 9.5, 3, 5 }),
+			table.freeze({ 2.5, 11, 5 }),
+			table.freeze({ 2.5, 16.5, 4.5 }),
+			table.freeze({ 6, 13.5, 4 }),
 		}),
 	}),
 })

@@ -33,9 +33,10 @@ Environment.Rain = table.freeze({
 	cloudHeight = 45,
 	-- The shadow goes from `shadowTransparency` to `shadowEndTransparency`
 	-- as it shrinks, reaching it when the puffs join (build 24): light
-	-- when big, dark under the cloud (Wylie, build 25M).
-	shadowTransparency = 0.75,
-	shadowEndTransparency = 0.1,
+	-- when big, darker under the cloud (Wylie, build 25M): 5% dark when
+	-- widest to 50% dark when full (build 25O).
+	shadowTransparency = 0.95,
+	shadowEndTransparency = 0.5,
 	-- Studs the shadow sits above the ground (or the water over the river),
 	-- clear of the grass that hid it at 0.4 (build 25).
 	shadowLift = 2,
