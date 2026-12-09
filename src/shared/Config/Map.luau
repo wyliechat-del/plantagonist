@@ -95,8 +95,9 @@ Map.Conservatory = table.freeze({
 	statuePedestal = "Pedestal",
 	statueNamePlate = "Letters",
 	statuePedestalCentre = table.freeze({ 0, 2.427, 0 }),
-	-- Extra turn (degrees) if the imported statues face the wrong way.
-	statueTurn = 0,
+	-- Extra turn (degrees) on top of facing out from the doors. Build 26C
+	-- (Wylie): turned round so the name plates face the conservatory.
+	statueTurn = 180,
 	-- Plants bump into a plain invisible box this size, not the statue.
 	statueBox = table.freeze({ 6.7, 14, 6.7 }),
 	-- Statue colours by part name. Parts whose names start with "Outline"
@@ -686,6 +687,8 @@ Map.HidingGrass = table.freeze({
 -- tunnels and the Third Rise.
 Map.CreatureAreas = table.freeze({
 	blowfish = "Water",
+	-- "Wet" is the river or the marsh (build 26C).
+	eel = "Wet",
 	toad = "Marsh",
 	bat = "Tunnel",
 })

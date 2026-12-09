@@ -655,7 +655,22 @@ end
 -- May a creature spawn in `area` when it belongs in `home` (from
 -- `creatureArea`)? Land creatures may also spawn on the First Rise.
 function MapRules.spawnAllowed(home: string, area: string): boolean
+	if home == "Wet" then
+		return area == "Water" or area == "Marsh"
+	end
 	return area == home or (home == "Land" and area == "FirstRise")
+end
+
+-- The creatures from `ids` that may visit another quarter: all but those
+-- in `stayHome` (build 26C).
+function MapRules.visitorIds(ids: { string }, stayHome: { [string]: boolean }): { string }
+	local out = {}
+	for _, id in ids do
+		if not stayHome[id] then
+			table.insert(out, id)
+		end
+	end
+	return out
 end
 
 -- May a creature that belongs in `home` wander into `area`? As for

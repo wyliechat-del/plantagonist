@@ -17,18 +17,19 @@ Sounds.ids = table.freeze({
 	powerUp = "rbxasset://sounds/electronicpingshort.wav",
 	choir = "rbxasset://sounds/electronicpingshort.wav",
 	button = "rbxasset://sounds/button.wav",
-	miss = "rbxasset://sounds/swordlunge.wav",
+	-- An attack that misses (build 26C, Wylie's pick).
+	miss = "rbxassetid://127592787019393",
 	roar = "rbxasset://sounds/uuhhh.mp3",
 	toss = "rbxasset://sounds/uuhhh.mp3",
 	gateBang = "rbxasset://sounds/collide.wav",
-	-- Running over cow poo. Studio has no squelch, so a low water splash
-	-- (see `pitchBy`) until a real one is uploaded.
-	squelch = "rbxasset://sounds/impact_water.mp3",
+	-- Running over cow poo (build 26C, Wylie's pick).
+	squelch = "rbxassetid://127991013927235",
 	-- Creature sounds (build 26, Wylie's picks): see `creatureLoops` and
 	-- `creatureFright` below for which creature plays which.
 	fly = "rbxassetid://71055034879291",
 	crawler = "rbxassetid://80916808311435",
 	buzz = "rbxassetid://9114876115",
+	bee = "rbxassetid://93161411388250",
 	toad = "rbxassetid://559490021",
 	snakeHiss = "rbxassetid://128142333374736",
 	-- Looped while the snake is coiled (Controllers/Snakes).
@@ -40,7 +41,7 @@ Sounds.ids = table.freeze({
 	chameleonTongue = "rbxassetid://9120086635",
 	skunkSpray = "rbxassetid://127854821731187",
 	bat = "rbxassetid://9125386730",
-	batSqueal = "rbxassetid://185857550",
+	batSqueal = "rbxassetid://133423182233493",
 	stickInsectFlee = "rbxassetid://9113619309",
 	-- Places (build 26; Config/Sounds `places`).
 	fountain = "rbxassetid://167674390",
@@ -48,6 +49,16 @@ Sounds.ids = table.freeze({
 	woodenBridge = "rbxassetid://9120805879",
 	-- Nuts or fruit coming out of a plant (build 26).
 	plantDrop = "rbxassetid://106879573498735",
+	-- Cows near your plant (build 26C).
+	cow = "rbxassetid://138037895676585",
+	-- A plant walking (build 26C): looped while it moves.
+	step = "rbxassetid://127420585104486",
+	-- Once when you spawn into a new game (build 26C; the breaking pot
+	-- animation is to come).
+	start = "rbxassetid://9114498456",
+	-- The plant laugh, for the laugh animation to come (build 26C). Nothing
+	-- plays it yet.
+	laugh = "rbxassetid://89425134113608",
 	-- The farm gate's chain when a plant bumps the gate (Map.Grassland
 	-- .gate): the Creator Store's "chains_rattle" by lucasc0 (4 s; only
 	-- the first `chainSoundSeconds` play), Wylie's pick in build 25R. Our
@@ -56,8 +67,17 @@ Sounds.ids = table.freeze({
 })
 
 -- Sounds played lower (under 1) or higher than usual, by name.
-Sounds.pitchBy = table.freeze({
-	squelch = 0.6,
+Sounds.pitchBy = table.freeze({})
+
+-- Volume share by sound name (1 is `volume`), wherever it plays
+-- (build 26C, Wylie).
+Sounds.volumeBy = table.freeze({
+	squelch = 0.8,
+	river = 0.5,
+	gateChain = 1.3,
+	buzz = 1.2,
+	snailHide = 0.5,
+	mantis = 0.5,
 })
 
 Sounds.volume = 0.6
@@ -81,13 +101,14 @@ Sounds.creatureCheckSeconds = 0.25
 
 -- The sound each creature loops while moving (sleeping bats don't).
 Sounds.creatureLoops = table.freeze({
+	cow = "cow",
 	fly = "fly",
 	spider = "crawler",
 	bullAnt = "crawler",
 	bombardierBeetle = "crawler",
 	centipede = "crawler",
 	wasp = "buzz",
-	bee = "buzz",
+	bee = "bee",
 	toad = "toad",
 	snake = "snakeHiss",
 	snail = "snail",
@@ -101,7 +122,9 @@ Sounds.creatureLoops = table.freeze({
 -- until the fright ends. The snake's rattle is played by Controllers/Snakes
 -- while it is coiled, so it only silences the hiss here.
 Sounds.creatureFright = table.freeze({
-	snail = table.freeze({ sound = "snailHide", replaces = true }),
+	-- `stopAtEnd`: the fright sound stops when the fright does (build 26C:
+	-- the snail's hide sound ran on after it came out).
+	snail = table.freeze({ sound = "snailHide", replaces = true, stopAtEnd = true }),
 	bat = table.freeze({ sound = "batSqueal", replaces = true }),
 	snake = table.freeze({ replaces = true }),
 	chameleon = table.freeze({ sound = "chameleonTongue" }),
@@ -109,10 +132,15 @@ Sounds.creatureFright = table.freeze({
 	stickInsect = table.freeze({ sound = "stickInsectFlee" }),
 })
 
--- Volume share for quieter creatures (Wylie: the mantis not too loud).
-Sounds.creatureVolume = table.freeze({
-	mantis = 0.5,
-})
+-- Cows (parts named `cowPartName` in the Creatures folder) loop `cow`
+-- like a creature (build 26C).
+Sounds.cowPartName = "Cow"
+
+-- Plants walking (build 26C, Controllers/PlantSounds): any plant within
+-- `creatureStartWithin` of yours that moved faster than `stepMinSpeed`
+-- studs a second since the last check loops `step`, at the creature
+-- distances.
+Sounds.stepMinSpeed = 2
 
 -- Looped place sounds built with the map (MapBuilder): full volume within
 -- `full` studs, silent at `silent`. The river has one every `spacing`

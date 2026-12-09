@@ -35,7 +35,7 @@ local function playSound(name: string, position: Vector3?)
 	if id == nil then
 		return
 	end
-	local volume = Sounds.volume
+	local volume = Sounds.volume * (Sounds.volumeBy[name] or 1)
 	if position then
 		local camera = workspace.CurrentCamera
 		local distance = if camera then (camera.CFrame.Position - position).Magnitude else 0

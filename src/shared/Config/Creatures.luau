@@ -85,6 +85,12 @@ Creatures.maxClimb = 1.5
 -- Where creatures spawn: share in their own territory, in the two
 -- neighbouring territories, and in the opposite one.
 Creatures.spawnMix = table.freeze({ native = 0.7, neighbour = 0.2, opposite = 0.1 })
+-- Creatures that never visit other quarters (build 26C, Wylie): blowfish
+-- stay in the river, eels in the river and the marsh (Map.CreatureAreas).
+Creatures.stayHome = table.freeze({
+	blowfish = true,
+	eel = true,
+})
 -- A wandering creature picks a new spot within this distance.
 Creatures.wanderRadius = 30
 -- Tries at finding a wander spot in the creature's own area (river, marsh

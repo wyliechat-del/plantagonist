@@ -430,7 +430,15 @@ return function(t)
 			t.expectEqual(MapRules.creatureArea(Map, "blowfish", true), "Water")
 			t.expectEqual(MapRules.creatureArea(Map, "toad", true), "Marsh")
 			t.expectEqual(MapRules.creatureArea(Map, "toad", false), "Land")
-			t.expectEqual(MapRules.creatureArea(Map, "eel", true), "Land")
+			t.expectEqual(MapRules.creatureArea(Map, "eel", true), "Wet")
+			t.expect(MapRules.spawnAllowed("Wet", "Water"), "eels in the river")
+			t.expect(MapRules.spawnAllowed("Wet", "Marsh"), "eels in the marsh")
+			t.expect(not MapRules.spawnAllowed("Wet", "Land"), "eels not on land")
+			local visitors = MapRules.visitorIds(
+				{ "toad", "eel", "blowfish", "snake" },
+				{ eel = true, blowfish = true }
+			)
+			t.expectEqual(#visitors, 2)
 			local seed = 1
 			local function random()
 				seed = (seed * 16807 + 12345) % 2147483647

@@ -668,7 +668,7 @@ local function placeSound(parent: Instance, place: any, position: Vector3)
 	sound.Name = place.sound
 	sound.SoundId = id
 	sound.Looped = true
-	sound.Volume = Sounds.volume
+	sound.Volume = Sounds.volume * (Sounds.volumeBy[place.sound] or 1)
 	sound.RollOffMode = Enum.RollOffMode.Linear
 	sound.RollOffMinDistance = place.full
 	sound.RollOffMaxDistance = place.silent

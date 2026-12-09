@@ -62,7 +62,7 @@ local function rattle(model: Model)
 	local pitch = Sounds.pitchBy[gate.chainSound] or 1
 	sound.PlaybackSpeed = pitch
 		* (Sounds.pitchMin + math.random() * (Sounds.pitchMax - Sounds.pitchMin))
-	sound.Volume = Sounds.volume
+	sound.Volume = Sounds.volume * (Sounds.volumeBy[gate.chainSound] or 1)
 	sound.TimePosition = gate.chainSoundStart
 	sound:Play()
 	-- Only `chainSoundSeconds` of it, fading out at the end.
@@ -89,6 +89,9 @@ local function step(now: number)
 		chainSound(model)
 		local bumpAt = model:GetAttribute("BumpAt")
 		if type(bumpAt) ~= "number" then
+			-- Never bumped yet: the first bump is new, so it rattles (build
+			-- 26C; the first bump used to count as an old one, silent).
+			heard[model] = heard[model] or 0
 			continue
 		end
 		if heard[model] ~= bumpAt then

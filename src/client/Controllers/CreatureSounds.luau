@@ -31,7 +31,7 @@ type State = {
 local states: { [BasePart]: State } = {}
 local listenerPart: BasePart? = nil
 
-local function newSound(name: string, parent: BasePart, creatureId: string): Sound?
+local function newSound(name: string, parent: BasePart): Sound?
 	local id = Sounds.ids[name]
 	if id == nil or id == "" then
 		return nil
@@ -39,7 +39,7 @@ local function newSound(name: string, parent: BasePart, creatureId: string): Sou
 	local sound = Instance.new("Sound")
 	sound.Name = name
 	sound.SoundId = id
-	sound.Volume = Sounds.volume * (Sounds.creatureVolume[creatureId] or 1)
+	sound.Volume = Sounds.volume * (Sounds.volumeBy[name] or 1)
 	sound.RollOffMode = Enum.RollOffMode.Linear
 	sound.RollOffMinDistance = Sounds.creatureFull
 	sound.RollOffMaxDistance = Sounds.creatureSilent
@@ -81,6 +81,9 @@ local function check()
 	if here and folder then
 		for _, part in folder:GetChildren() do
 			local id = part:GetAttribute("CreatureId")
+			if type(id) ~= "string" and part.Name == Sounds.cowPartName then
+				id = "cow"
+			end
 			if not part:IsA("BasePart") or type(id) ~= "string" then
 				continue
 			end
@@ -105,13 +108,22 @@ local function check()
 					end
 					local near = (part.Position - here).Magnitude < Sounds.creatureSilent
 					local sound = if fright.sound and near
-						then newSound(fright.sound, part, id)
+						then newSound(fright.sound, part)
 						else nil
 					if sound then
 						sound.Ended:Once(function()
 							sound:Destroy()
 						end)
 						sound:Play()
+						-- Some stop when the fright ends.
+						local lasts = part:GetAttribute("FleeSeconds")
+						if fright.stopAtEnd and type(lasts) == "number" then
+							task.delay(math.max(0, fleeStart + lasts - now), function()
+								if sound.Parent then
+									sound:Destroy()
+								end
+							end)
+						end
 					end
 				end
 			end
@@ -123,7 +135,7 @@ local function check()
 				and distance
 					<= (if state.loop then Sounds.creatureStopBeyond else Sounds.creatureStartWithin)
 			if wanted and state.loop == nil then
-				local loop = newSound(loopName :: string, part, id)
+				local loop = newSound(loopName :: string, part)
 				if loop then
 					loop.Looped = true
 					loop:Play()
@@ -162,8 +174,11 @@ local function preload()
 	for _, place in Sounds.places do
 		names[place.sound] = true
 	end
-	names.plantDrop = true
-	names.snakeRattle = true
+	for _, name in
+		{ "plantDrop", "snakeRattle", "cow", "step", "start", "laugh", "miss", "squelch" }
+	do
+		names[name] = true
+	end
 	for name in names do
 		local id = Sounds.ids[name]
 		if id and id ~= "" then

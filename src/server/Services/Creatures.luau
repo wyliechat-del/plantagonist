@@ -749,7 +749,14 @@ local function spawnTick()
 			-- Mostly native creatures, some from next door, a few from across the map.
 			local source =
 				MapRules.spawnSource(Map, territory, CreaturesConfig.spawnMix, Util.random)
-			spawnCreature(Util.pick(idsByTerritory[source] or ids), territory, source == territory)
+			local choices = idsByTerritory[source] or ids
+			if source ~= territory then
+				-- Blowfish and eels never visit (build 26C).
+				choices = MapRules.visitorIds(choices, CreaturesConfig.stayHome)
+			end
+			if #choices > 0 then
+				spawnCreature(Util.pick(choices), territory, source == territory)
+			end
 		end
 	end
 	if (counts.Field or 0) < CreaturesConfig.flies.cap then
