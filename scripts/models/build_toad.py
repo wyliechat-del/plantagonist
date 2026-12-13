@@ -175,6 +175,11 @@ def on_surface(x, y, lift):
     return np.array([x, y, hi - lift])
 
 
+POUT_HALF_W, POUT_HIGH = 46, 54   # front px: half width and height of the pout
+POUT_END, POUT_HOLLOW = 13, 16     # px: thickness at its ends, height of the hollow underneath
+POUT_BELOW = 32                    # px the pout's bottom sits below the mouth's top
+
+
 def mouth_outline():
     """The crescent in front px: (x out from the middle, y up from the ground)."""
     hw, my, hh = TUMMY_OVAL
@@ -215,6 +220,23 @@ def mouth():
     v, f = trimesh.remesh.subdivide_to_size(m.vertices, m.faces, max_edge=0.06)
     out = np.array([on_surface(-x, y, 0.012 + z) for x, y, z in v])
     m = trimesh.Trimesh(out, f)
+    m.fix_normals()
+    return m
+
+
+def pout():
+    """Wylie v3b: while the tongue is out the mouth is a small fat crescent
+    (a pout) at the front, round the tongue's root."""
+    from shapely.geometry import Polygon
+    a, b = POUT_HALF_W, POUT_HIGH
+    ai, bi = a - POUT_END, POUT_HOLLOW
+    outer = [(a * math.cos(t), b * math.sin(t)) for t in np.linspace(0, math.pi, 30)]
+    inner = [(ai * math.cos(t), bi * math.sin(t)) for t in np.linspace(math.pi, 0, 30)]
+    poly = Polygon(outer + inner).buffer(-POUT_END / 2.2).buffer(POUT_END / 2.2)
+    base = FRONT_GROUND - MOUTH_TOP - POUT_BELOW
+    m = kit.flat_shape([(u * PX, (base + v) * PX) for u, v in list(poly.exterior.coords)[:-1]], 0.012)
+    v, f = trimesh.remesh.subdivide_to_size(m.vertices, m.faces, max_edge=0.07)
+    m = trimesh.Trimesh(np.array([on_surface(x, y, 0.014 + z) for x, y, z in v]), f)
     m.fix_normals()
     return m
 
@@ -348,14 +370,14 @@ def build():
     parts = {
         "Body": body_skin, "Tummy": tummy, "BodyLine": line([b]),
         "EyeBumps": cat(bumps), "Eyes": cat(whites), "Pupils": cat(pupils), "EyeLine": line(bumps + whites),
-        "Mouth": mouth(),
+        "Mouth": mouth(), "Pout": pout(),
         "FrontLegs": cat(legs), "FrontWebs": cat(fwebs), "FrontLine": cat([line(legs)] + flines),
         "Thighs": cat(thighs), "ThighLine": line(thighs),
         "Feet": cat(feet), "BackWebs": cat(bwebs), "FootLine": cat([line(feet)] + blines),
         "Tongue": cat(tongue_parts), "TongueLine": line(tongue_parts),
     }
     colours = {"Body": PURPLE, "Tummy": TUMMY, "BodyLine": BLACK, "EyeBumps": PURPLE, "Eyes": WHITE,
-               "Pupils": BLACK, "EyeLine": BLACK, "Mouth": BLACK, "FrontLegs": PURPLE, "FrontWebs": PURPLE,
+               "Pupils": BLACK, "EyeLine": BLACK, "Mouth": BLACK, "Pout": BLACK, "FrontLegs": PURPLE, "FrontWebs": PURPLE,
                "FrontLine": BLACK, "Thighs": PURPLE, "ThighLine": BLACK, "Feet": PURPLE, "BackWebs": PURPLE,
                "FootLine": BLACK, "Tongue": PINK, "TongueLine": BLACK}
     toad = [n for n in parts]
@@ -433,6 +455,15 @@ def build():
                    [q((t0 + TONGUE_OUT + TONGUE_HOLD + TONGUE_IN - 0.02) / loop_seconds), [0, 0, 0], tiny, 0, 1],
                    [q((t0 + TONGUE_OUT + TONGUE_HOLD + TONGUE_IN) / loop_seconds), [0, 0, 0], tiny, 0, 0],
                    [1, [0, 0, 0], tiny, 0, 0]]
+    # The mouth swaps to the pout while the tongue is out, and back.
+    on, off = t0, t0 + TONGUE_OUT + TONGUE_HOLD + TONGUE_IN
+    swap = 0.03
+    def show(during):
+        a, b = (1, 0) if during else (0, 1)
+        return [[0, [0, 0, 0], [1, 1, 1], 0, b], [q(on / loop_seconds), [0, 0, 0], [1, 1, 1], 0, b],
+                [q((on + swap) / loop_seconds), [0, 0, 0], [1, 1, 1], 0, a],
+                [q((off - swap) / loop_seconds), [0, 0, 0], [1, 1, 1], 0, a],
+                [q(off / loop_seconds), [0, 0, 0], [1, 1, 1], 0, b], [1, [0, 0, 0], [1, 1, 1], 0, b]]
     x_axis = [1, 0, 0]
     moving = [
         {"parts": toad, "hinge": [0, 0, 0], "travel": True, "keys": hops["travel"], "stillDuring": ["flee"]},
@@ -445,6 +476,8 @@ def build():
         {"parts": thigh, "hinge": r3(hip), "axis": x_axis, "keys": hops["thigh"], "stillDuring": ["flee"]},
         {"parts": foot, "hinge": r3(knee), "axis": x_axis, "onEvent": "flee", "keys": leaps["foot"]},
         {"parts": foot, "hinge": r3(knee), "axis": x_axis, "keys": hops["foot"], "stillDuring": ["flee"]},
+        {"parts": ["Mouth"], "hinge": r3(mouth_at), "keys": show(False), "stillDuring": ["flee"]},
+        {"parts": ["Pout"], "hinge": r3(mouth_at), "keys": show(True), "hiddenAtRest": True, "stillDuring": ["flee"]},
         {"parts": tongue_names, "hinge": r3(mouth_at), "keys": tongue_keys, "hiddenAtRest": True,
          "stillDuring": ["flee"]},
     ]
@@ -454,21 +487,21 @@ def build():
     parts["PreviewGround"] = ground
     colours["PreviewGround"] = (169, 201, 143, 255)
     marks = []   # stripes across the ground, so the clips show it moving
-    for z in np.arange(-48, 8, 2.0):
-        m = kit.trimesh.creation.box(extents=(6, 0.01, 0.25))
+    for z in np.arange(-48, 8, 1.0):   # 1 apart, so hop and leap lengths line up with them
+        m = kit.trimesh.creation.box(extents=(6, 0.01, 0.12))
         m.apply_translation((0, 0.005, z))
         marks.append(m)
     parts["PreviewMarks"] = kit.trimesh.util.concatenate(marks)
     colours["PreviewMarks"] = (140, 176, 115, 255)
     extras = {"previewOnly": ["PreviewGround", "PreviewMarks"], "moving": moving, "loopSeconds": round(loop_seconds, 3),
-              "eventSeconds": {"flee": round(flee_seconds, 3)}, "hiddenAtRest": tongue_names,
+              "eventSeconds": {"flee": round(flee_seconds, 3)}, "hiddenAtRest": tongue_names + ["Pout"],
               "air": list(AIR), "hop": {"count": HOPS, "seconds": HOP_SECONDS, "high": HOP_HIGH, "forward": HOP_FORWARD,
                       "sitSeconds": SIT_SECONDS},
               "leap": {"count": LEAPS, "seconds": LEAP_SECONDS, "high": LEAP_HIGH, "forward": LEAP_FORWARD},
               "motionFrames": 84, "eventFrames": {"flee": 40},
               "motionView": {"azimuth": -70, "elevation": 12, "zoom": 1.9, "aim": [0, 1.4, -4.5]},
               "eventViews": {"flee": {"azimuth": -80, "elevation": 10, "zoom": 3.0, "aim": [0, 2.2, -8]}},
-              "looks": {"tongue": {"show": tongue_names}}}
+              "looks": {"tongue": {"show": tongue_names + ["Pout"], "hide": ["Mouth"]}}}
     return parts, colours, extras
 
 

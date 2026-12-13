@@ -152,6 +152,25 @@
     0.723
    ]
   },
+  "Pout": {
+   "triangles": 6060,
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "transparency": 0.0,
+   "centre": [
+    0.0,
+    2.761,
+    -2.014
+   ],
+   "size": [
+    0.709,
+    0.419,
+    0.154
+   ]
+  },
   "FrontLegs": {
    "triangles": 1792,
    "colour": [
@@ -362,7 +381,7 @@
    ]
   },
   "PreviewMarks": {
-   "triangles": 336,
+   "triangles": 672,
    "colour": [
     140,
     176,
@@ -372,16 +391,16 @@
    "centre": [
     0.0,
     0.005,
-    -21.0
+    -20.5
    ],
    "size": [
     6.0,
     0.01,
-    54.25
+    55.12
    ]
   }
  },
- "triangles": 67376,
+ "triangles": 73772,
  "size": [
   6.0,
   3.806,
@@ -402,6 +421,7 @@
     "Pupils",
     "EyeLine",
     "Mouth",
+    "Pout",
     "FrontLegs",
     "FrontWebs",
     "FrontLine",
@@ -631,6 +651,7 @@
     "Pupils",
     "EyeLine",
     "Mouth",
+    "Pout",
     "FrontLegs",
     "FrontWebs",
     "FrontLine",
@@ -788,6 +809,7 @@
     "Pupils",
     "EyeLine",
     "Mouth",
+    "Pout",
     "FrontLegs",
     "FrontWebs",
     "FrontLine",
@@ -949,6 +971,7 @@
     "Pupils",
     "EyeLine",
     "Mouth",
+    "Pout",
     "FrontLegs",
     "FrontWebs",
     "FrontLine",
@@ -2264,6 +2287,217 @@
   },
   {
    "parts": [
+    "Mouth"
+   ],
+   "hinge": [
+    0.0,
+    2.699,
+    -2.064
+   ],
+   "keys": [
+    [
+     0,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     1
+    ],
+    [
+     0.5522,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     1
+    ],
+    [
+     0.5612,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     0
+    ],
+    [
+     0.6925,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     0
+    ],
+    [
+     0.7015,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     1
+    ],
+    [
+     1,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     1
+    ]
+   ],
+   "stillDuring": [
+    "flee"
+   ]
+  },
+  {
+   "parts": [
+    "Pout"
+   ],
+   "hinge": [
+    0.0,
+    2.699,
+    -2.064
+   ],
+   "keys": [
+    [
+     0,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     0
+    ],
+    [
+     0.5522,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     0
+    ],
+    [
+     0.5612,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     1
+    ],
+    [
+     0.6925,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     1
+    ],
+    [
+     0.7015,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     0
+    ],
+    [
+     1,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0,
+     0
+    ]
+   ],
+   "hiddenAtRest": true,
+   "stillDuring": [
+    "flee"
+   ]
+  },
+  {
+   "parts": [
     "Tongue",
     "TongueLine"
    ],
@@ -2406,7 +2640,8 @@
  },
  "hiddenAtRest": [
   "Tongue",
-  "TongueLine"
+  "TongueLine",
+  "Pout"
  ],
  "air": [
   0.18,
@@ -2455,7 +2690,11 @@
   "tongue": {
    "show": [
     "Tongue",
-    "TongueLine"
+    "TongueLine",
+    "Pout"
+   ],
+   "hide": [
+    "Mouth"
    ]
   }
  }
