@@ -61,10 +61,13 @@ EYE_GROW = 1.2               # Wylie v2: eyes and bumps 120%
 EYE_R = 52 * EYE_GROW        # white
 BUMP_R = 64 * EYE_GROW       # purple bump round it
 PUPIL = (0.32, 0.62)         # pupil half width and height, share of EYE_R
-# Mouth (Wylie v2: 75% of v1's 180 x 100 px arch, shaped like his reference):
-# a crescent, thick at the top, thin at the rounded ends, which point down.
-MOUTH_W, MOUTH_H, MOUTH_TOP = 135, 75, 174.5   # front px: width, height, y of the top
-MOUTH_THICK, MOUTH_END = 21, 6                 # px: thickness at the top and at the ends
+# Mouth: a crescent, thick at the top, thin at the rounded ends (Wylie v2).
+# Wylie v3: it follows the tummy's top edge (an oval arc round the tummy's
+# middle) and is wider, its ends running down and out beside the tummy.
+MOUTH_TOP = 174.5            # front px y of the top (as v2)
+MOUTH_HALF_W = 155           # front px, half width of the arc's oval (tummy's is 128)
+MOUTH_ENDS = 118             # front px each end is out from the middle (v2: 67)
+MOUTH_THICK, MOUTH_END = 26, 7   # px: thickness at the top and at the ends
 # Front leg: (front px x, side px y, side px x) for shoulder, elbow, wrist.
 FRONT_LEG = [(200, 250, 300), (130, 372, 290), (175, 480, 218)]
 ARM_LENGTH = 0.75            # Wylie v2: arms 75% as long (shoulder comes down towards the wrist)
@@ -72,12 +75,14 @@ ARM_FORWARD = 45             # side px the arm moves forward (Wylie v2)
 LEG_R = 26
 # Webbed feet (Wylie v2, from the sketch): three round-tipped toes fanned
 # out with webbing between them, flat on the ground.
-FRONT_WEB = (0.5, 0.13)      # toe length and toe half width, studs
-BACK_WEB = (0.65, 0.16)
+WEB_GROW = 1.5               # Wylie v3: feet 150%
+FRONT_WEB = (0.5 * WEB_GROW, 0.13 * WEB_GROW)   # toe length and toe half width, studs
+BACK_WEB = (0.65 * WEB_GROW, 0.16 * WEB_GROW)
+ARM_FLARE = 1.6              # Wylie v3: the arm widens into the foot instead of a separate ball
 WEB_SPREAD = 32              # degrees between toes
 WEB_DIP = 0.62               # webbing between toes reaches this share of the toe length
 WEB_OUT = 15                 # degrees each foot points outward
-WEB_THICK = 0.07
+WEB_THICK = 0.09
 THIGH = (210, 380, 500, (70, 90, 135))   # front px x, side px y, side px x, radii (side, up, along)
 FOOT = (200, 492, 490, (58, 32, 150))    # the same for the flat foot
 TONGUE = [(0.3, -0.05), (-0.2, -0.08), (-0.7, -0.22), (-1.2, -0.3), (-1.6, -0.24), (-1.85, -0.1)]   # (forward, up) studs from the mouth
@@ -99,6 +104,7 @@ LEAP_HIGH, LEAP_FORWARD = 3.0, 8.0
 # the foot's top end; how far is worked out in thigh_contact().
 POSE = {"tilt": -22, "front": 40, "foot": -95}
 CROUCH, CROUCH_LEAN = 0.92, 6   # take off: squash to this height, face up this many degrees
+AIR = (0.18, 0.82)           # share of a hop between take off and landing (the game moves it only then)
 LITTLE = 0.6                 # a little hop stretches this share of the full pose
 
 
@@ -170,26 +176,44 @@ def on_surface(x, y, lift):
 
 
 def mouth_outline():
-    """The crescent in front px offsets from (FRONT_MID, MOUTH_TOP + MOUTH_H)."""
-    hw = MOUTH_W / 2
-    n = 40
-    outer = [(hw * math.sin(t), MOUTH_H * math.cos(t)) for t in np.linspace(-math.pi / 2, math.pi / 2, n)]
-    inner = [((hw - MOUTH_END) * math.sin(t), (MOUTH_H - MOUTH_THICK + (MOUTH_THICK - MOUTH_END) * 0) * math.cos(t))
-             for t in np.linspace(math.pi / 2, -math.pi / 2, n)]
-    cap = lambda cx: [(cx + MOUTH_END / 2 * math.cos(a), MOUTH_END / 2 * math.sin(a))
-                      for a in np.linspace(0, -math.pi, 8)[1:-1]]
-    return outer + cap(hw - MOUTH_END / 2)[::-1][::-1] + inner + cap(-hw + MOUTH_END / 2)
+    """The crescent in front px: (x out from the middle, y up from the ground)."""
+    hw, my, hh = TUMMY_OVAL
+    cy = FRONT_GROUND - my                    # the tummy's middle, px up
+    b = cy - (FRONT_GROUND - MOUTH_TOP)       # arc half height (negative: the top is above)
+    b = -b
+    a = MOUTH_HALF_W
+    end = math.asin(MOUTH_ENDS / a)
+    n = 48
+    ts = np.linspace(-end, end, n)
+    outer, inner = [], []
+    for t in ts:
+        p = np.array([a * math.sin(t), cy + b * math.cos(t)])
+        nrm = np.array([math.sin(t) / a, math.cos(t) / b])
+        nrm /= np.linalg.norm(nrm)
+        th = MOUTH_END + (MOUTH_THICK - MOUTH_END) * math.cos(math.pi / 2 * t / end)
+        outer.append(p)
+        inner.append(p - nrm * th)
+    def cap(o, i):                            # round end from the outer edge to the inner
+        c, r = (o + i) / 2, np.linalg.norm(o - i) / 2
+        d = (o - c) / r
+        q = np.array([-d[1], d[0]])
+        return [c + (d * math.cos(u) + q * math.sin(u)) * r for u in np.linspace(0, math.pi, 8)[1:-1]]
+    right = cap(outer[-1], inner[-1])
+    if np.dot(right[3] - (outer[-1] + inner[-1]) / 2, outer[-1] - outer[-2]) < 0:
+        right = cap(inner[-1], outer[-1])[::-1]
+    left = cap(inner[0], outer[0])
+    if np.dot(left[3] - (outer[0] + inner[0]) / 2, outer[0] - outer[1]) < 0:
+        left = cap(outer[0], inner[0])[::-1]
+    return [tuple(p) for p in outer + right + inner[::-1] + left]
 
 
 def mouth():
     from shapely.geometry import Polygon
-    pts = mouth_outline()
-    poly = Polygon(pts).buffer(0)
+    poly = Polygon(mouth_outline()).buffer(0)
     pts = list(poly.exterior.coords)[:-1]
-    base = FRONT_GROUND - (MOUTH_TOP + MOUTH_H)   # px up from the ground of the ends
     m = kit.flat_shape([(u * PX, v * PX) for u, v in pts], 0.012)
     v, f = trimesh.remesh.subdivide_to_size(m.vertices, m.faces, max_edge=0.06)
-    out = np.array([on_surface(-x, base * PX + y, 0.012 + z) for x, y, z in v])
+    out = np.array([on_surface(-x, y, 0.012 + z) for x, y, z in v])
     m = trimesh.Trimesh(out, f)
     m.fix_normals()
     return m
@@ -252,11 +276,16 @@ def front_legs():
     legs, webs, lines = [], [], []
     shape = web(*FRONT_WEB)
     for s in (1, -1):
-        pts = smooth(arm_points(s), 2)
-        legs.append(kit.sweep(pts, [LEG_R * PX] * len(pts), [LEG_R * PX] * len(pts), sections=12))
-        legs.append(ball(pts[-1], LEG_R * PX))          # round wrist
-        legs.append(ball(pts[0], LEG_R * PX))           # round shoulder
-        heel = pts[-1] + (0, 0, LEG_R * PX * 0.5)
+        arm = arm_points(s)
+        wrist = arm[-1]
+        # Down from the wrist into the top of the foot, widening as it goes.
+        arm.append(np.array([wrist[0], WEB_THICK, wrist[2] - 0.08]))
+        pts = smooth(arm, 2)
+        r = LEG_R * PX
+        widths = [r * (1 + (ARM_FLARE - 1) * max(0, (k - (len(pts) - 7)) / 6)) for k in range(len(pts))]
+        legs.append(kit.sweep(pts, widths, widths, sections=12))
+        legs.append(ball(pts[0], r))           # round shoulder
+        heel = pts[-1] + (0, 0, r * 0.9)
         webs.append(place_web(shape, heel, s))
         lines.append(place_web(shape, heel, s, ring=KEYLINE_W))
     return legs, webs, lines
@@ -270,7 +299,10 @@ def back_legs():
     for s in (1, -1):
         thighs.append(kit.ellipsoid(side(tz, ty, s * tx * PX), tuple(r * PX for r in tr), rings=16, segments=24))
         feet.append(kit.ellipsoid(side(fz, fy, s * fx * PX), tuple(r * PX for r in fr), rings=12, segments=24))
-        heel = side(fz - fr[2] * 0.85, SIDE_GROUND, s * fx * PX)
+        # Wylie v3: the toes come out from under the front of the foot, with
+        # an instep sloping down from the foot onto them.
+        heel = side(fz - fr[2] * 0.6, SIDE_GROUND, s * fx * PX)
+        feet.append(kit.ellipsoid(heel + (0, 0.1, -0.3), (BACK_WEB[1] * 2.0, 0.14, 0.42), rings=10, segments=20))
         webs.append(place_web(shape, heel, s))
         lines.append(place_web(shape, heel, s, ring=KEYLINE_W))
     return thighs, feet, webs, lines
@@ -373,7 +405,9 @@ def build():
                 add(t, "foot", (0, 0, 0), (1, 1, 1), -down)
                 # The thigh follows the foot down, staying on its top end.
                 add(t, "thigh", (0, 0, 0), (1, 1, 1), contact * min(1, down / 25))
-                d = moved + (forward or 0) * (0.5 - 0.5 * math.cos(math.pi * f))
+                # Forward only while in the air (Wylie v3: no sliding on the ground).
+                air = min(1, max(0, (f - AIR[0]) / (AIR[1] - AIR[0])))
+                d = moved + (forward or 0) * air
                 add(t, "travel", (0, 0, -d), (1, 1, 1), 0)
             moved += forward or 0
         for n in names:
@@ -421,7 +455,7 @@ def build():
     colours["PreviewGround"] = (169, 201, 143, 255)
     extras = {"previewOnly": ["PreviewGround"], "moving": moving, "loopSeconds": round(loop_seconds, 3),
               "eventSeconds": {"flee": round(flee_seconds, 3)}, "hiddenAtRest": tongue_names,
-              "hop": {"count": HOPS, "seconds": HOP_SECONDS, "high": HOP_HIGH, "forward": HOP_FORWARD,
+              "air": list(AIR), "hop": {"count": HOPS, "seconds": HOP_SECONDS, "high": HOP_HIGH, "forward": HOP_FORWARD,
                       "sitSeconds": SIT_SECONDS},
               "leap": {"count": LEAPS, "seconds": LEAP_SECONDS, "high": LEAP_HIGH, "forward": LEAP_FORWARD},
               "motionFrames": 84, "eventFrames": {"flee": 40},
