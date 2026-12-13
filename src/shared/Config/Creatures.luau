@@ -78,6 +78,14 @@ Creatures.grassSpawn = table.freeze({
 Creatures.grounded = table.freeze({
 	snail = true,
 	snake = true,
+	toad = true,
+})
+-- Creatures that move in hops (Wylie, build 26D: the toad): forward only
+-- while in the air, with a sit after every few hops; frightened, they
+-- leap straight away from the plant. Timings and distances are in
+-- Config/ToadMoves (from the previews); the client draws the hops.
+Creatures.hopper = table.freeze({
+	toad = true,
 })
 -- Creatures won't walk up anything steeper than this many studs per step,
 -- so they go round hills instead of through them.

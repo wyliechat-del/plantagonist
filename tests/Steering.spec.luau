@@ -61,4 +61,24 @@ return function(t)
 			t.expect(math.abs(x - 0.6) < 1e-9 and math.abs(z - 0.8) < 1e-9, "back where it started")
 		end
 	)
+
+	t.test(
+		"hopSpeed: moves only in the air, a hop's distance per hop, still after the last",
+		function()
+			local seconds, forward = 0.5, 3
+			local speed = Steering.hopSpeed(0.25, seconds, 3, forward, 0.2, 0.8)
+			t.expect(
+				math.abs(speed * 0.6 * seconds - forward) < 1e-9,
+				"one hop's distance in the air"
+			)
+			t.expectEqual(Steering.hopSpeed(0.05, seconds, 3, forward, 0.2, 0.8), 0)
+			t.expectEqual(Steering.hopSpeed(0.45, seconds, 3, forward, 0.2, 0.8), 0)
+			t.expect(
+				Steering.hopSpeed(1.25, seconds, 3, forward, 0.2, 0.8) > 0,
+				"third hop in the air"
+			)
+			t.expectEqual(Steering.hopSpeed(1.6, seconds, 3, forward, 0.2, 0.8), 0)
+			t.expectEqual(Steering.hopSpeed(-0.1, seconds, 3, forward, 0.2, 0.8), 0)
+		end
+	)
 end

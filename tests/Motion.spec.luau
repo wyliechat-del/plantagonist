@@ -5,6 +5,8 @@ local Motion = require("../src/shared/Rules/Motion")
 local NutModel = require("../src/shared/Config/NutModel")
 local SnakeModel = require("../src/shared/Config/SnakeModel")
 local SnakeMoves = require("../src/shared/Config/SnakeMoves")
+local ToadModel = require("../src/shared/Config/ToadModel")
+local ToadMoves = require("../src/shared/Config/ToadMoves")
 
 return function(t)
 	t.test("bounce: hops, lands, squishes and comes back", function()
@@ -251,5 +253,34 @@ return function(t)
 		t.expectEqual(Motion.stillBlend(blend / 2, seconds, blend), 0.5)
 		t.expectEqual(Motion.stillBlend(seconds / 2, seconds, blend), 0)
 		t.expectEqual(Motion.stillBlend(seconds, seconds, blend), 1)
+	end)
+
+	t.test("toad moves: known parts, keys in order, each loop ends where it starts", function()
+		for _, move in ToadMoves.moves do
+			for _, name in move.parts do
+				t.expect(ToadModel.colours[name] ~= nil, `{name} has a colour`)
+			end
+			t.expect(#move.keys >= 2, "each move has keys")
+			t.expectEqual(move.keys[1][1], 0)
+			t.expectEqual(move.keys[#move.keys][1], 1)
+			for i = 2, #move.keys do
+				t.expect(move.keys[i][1] > move.keys[i - 1][1], "keys in order, no two at one time")
+			end
+			local a, sa, ta, oa = Motion.keys(move.keys, 0)
+			local b, sb, tb, ob = Motion.keys(move.keys, 1)
+			t.expect(
+				math.abs(a[2] - b[2]) + math.abs(sa[3] - sb[3]) + math.abs(ta - tb) < 1e-6,
+				"same pose"
+			)
+			t.expectEqual(oa, ob)
+		end
+		t.expect(
+			ToadMoves.loopSeconds > ToadMoves.hops * ToadMoves.hopSeconds,
+			"time to sit after the hops"
+		)
+		t.expect(
+			math.abs(ToadMoves.fleeSeconds - ToadMoves.leaps * ToadMoves.leapSeconds) < 1e-6,
+			"the flee is its leaps"
+		)
 	end)
 end

@@ -132,4 +132,27 @@ function Steering.circleDirection(
 	return dx * c - dz * s, dx * s + dz * c
 end
 
+-- Forward speed (studs per second) of a creature that moves in hops (the
+-- toad), `elapsed` seconds into a run of `count` hops of `seconds` each:
+-- `forward` studs a hop, covered only while it is in the air (between
+-- shares `airFrom` and `airTo` of each hop), and 0 on the ground and
+-- after the last hop.
+function Steering.hopSpeed(
+	elapsed: number,
+	seconds: number,
+	count: number,
+	forward: number,
+	airFrom: number,
+	airTo: number
+): number
+	if elapsed < 0 or elapsed >= seconds * count then
+		return 0
+	end
+	local share = (elapsed % seconds) / seconds
+	if share < airFrom or share >= airTo then
+		return 0
+	end
+	return forward / ((airTo - airFrom) * seconds)
+end
+
 return table.freeze(Steering)

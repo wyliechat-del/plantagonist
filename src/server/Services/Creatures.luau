@@ -23,6 +23,8 @@ local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local SnailModel = require(ReplicatedStorage.Shared.Config.SnailModel)
 local SnakeModel = require(ReplicatedStorage.Shared.Config.SnakeModel)
+local ToadModel = require(ReplicatedStorage.Shared.Config.ToadModel)
+local ToadMoves = require(ReplicatedStorage.Shared.Config.ToadMoves)
 local SpiderModel = require(ReplicatedStorage.Shared.Config.SpiderModel)
 local WaspModel = require(ReplicatedStorage.Shared.Config.WaspModel)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
@@ -59,6 +61,9 @@ export type Creature = {
 	fleeFrom: BasePart?,
 	-- Set on a sleeping bat: where it hangs.
 	roost: any?,
+	-- Set on a creature that hops (Creatures.hopper): where in its hop
+	-- loop it is (seconds added to the server clock), as the client draws it.
+	hopPhase: number?,
 }
 
 type Cow = {
@@ -613,6 +618,82 @@ local function dressSnake(root: BasePart): number?
 	return SnakeModel.height * scale - half
 end
 
+local toadWarned = false
+
+-- Dresses a toad's root part (the block that is caught and eaten) with a
+-- copy of the Toad model from ServerStorage, its feet at the bottom of the
+-- block and its body's middle over the block. Each part keeps its place
+-- from the root (`RestOffset`) and its size (`RestSize`); the tongue and
+-- the pout start hidden. The client draws the hops, the tongue and the
+-- flee leaps. Returns the model's top above the root's middle, or nil
+-- (with one warning) without the model.
+local function dressToad(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(ToadModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not toadWarned then
+			toadWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {ToadModel.model}; toads stay plain blocks. Import models/creatures/{ToadModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "ToadModel"
+	for _, item in model:GetDescendants() do
+		if ToadModel.previewOnly[item.Name] then
+			item:Destroy()
+		end
+	end
+	local scale = ToadModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(ToadModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = ToadModel.importTurn,
+		frontPart = ToadModel.frontPart,
+		bodyCentre = ToadMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local half = root.Size.Y / 2
+	local c = ToadMoves.bodyCentre
+	local lift = CFrame.new(0, c[2] * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = ToadModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			item.Transparency = if ToadModel.hiddenAtRest[item.Name] then 1 else 0
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space (studs, ground at y 0) sits in the root's space,
+	-- and which way the import left its axes.
+	root:SetAttribute(
+		"ToadOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("ToadSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("ToadScale", scale)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, ToadModel.tag)
+	return ToadMoves.modelTop * scale - half
+end
+
 local function spawnCreature(id: string, territory: string, native: boolean)
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
@@ -669,6 +750,8 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressWasp(part), WaspModel.labelGap
 		elseif id == "snake" then
 			top, gap = dressSnake(part), SnakeModel.labelGap
+		elseif id == "toad" then
+			top, gap = dressToad(part), ToadModel.labelGap
 		end
 		Util.label(part, label, if top then top + gap else size / 2 + 1)
 	end
@@ -691,6 +774,11 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 		dodgeX = 0,
 		dodgeZ = 0,
 	}
+	if CreaturesConfig.hopper[id] then
+		-- The client reads the same phase, so its hops match the moves here.
+		creature.hopPhase = Util.random() * ToadMoves.loopSeconds
+		part:SetAttribute("HopPhase", creature.hopPhase)
+	end
 	table.insert(creatures, creature)
 	byPart[part] = creature
 end
@@ -816,7 +904,11 @@ end
 -- A creature that flies up (fleeRise) stops running but finishes its flee,
 -- and so does one that coils up (frightCoil).
 local function endDodge(creature: Creature, now: number)
-	if CreaturesConfig.fleeRise[creature.id] or CreaturesConfig.frightCoil[creature.id] then
+	if
+		CreaturesConfig.fleeRise[creature.id]
+		or CreaturesConfig.frightCoil[creature.id]
+		or CreaturesConfig.hopper[creature.id]
+	then
 		creature.dodgeX, creature.dodgeZ = 0, 0
 		return
 	end
@@ -862,8 +954,18 @@ local function moveTick(dt: number)
 				local hide = CreaturesConfig.frightHide[creature.id]
 				local rise = CreaturesConfig.fleeRise[creature.id]
 				local coil = CreaturesConfig.frightCoil[creature.id]
-				local seconds = if circle
-					then CreaturesConfig.frightHopSeconds + circle.seconds
+				local hopper = CreaturesConfig.hopper[creature.id]
+				if hopper then
+					-- Leaps straight away from the plant (Wylie).
+					local ax, az = oldX - nearest.x, oldZ - nearest.z
+					local length = math.sqrt(ax * ax + az * az)
+					if length > 0.001 then
+						creature.dodgeX, creature.dodgeZ = ax / length, az / length
+					end
+				end
+				local seconds = if hopper
+					then ToadMoves.fleeSeconds
+					elseif circle then CreaturesConfig.frightHopSeconds + circle.seconds
 					elseif hide then CreaturesConfig.frightHopSeconds + hide.seconds
 					elseif rise then rise.seconds
 					elseif coil then coil.seconds
@@ -879,7 +981,16 @@ local function moveTick(dt: number)
 		end
 		local nx, nz
 		if now < creature.dodgeUntil then
-			local step = CreaturesConfig.dodgeSpeed * dt
+			local step = if CreaturesConfig.hopper[creature.id]
+				then Steering.hopSpeed(
+					now - creature.dodgeStart,
+					ToadMoves.leapSeconds,
+					ToadMoves.leaps,
+					ToadMoves.leapForward,
+					ToadMoves.airFrom,
+					ToadMoves.airTo
+				) * dt
+				else CreaturesConfig.dodgeSpeed * dt
 			local dx, dz = creature.dodgeX, creature.dodgeZ
 			local circle = CreaturesConfig.fleeCircle[creature.id]
 			if circle then
@@ -904,6 +1015,20 @@ local function moveTick(dt: number)
 				then CreaturesConfig.flies.speed
 				else CreaturesConfig.wanderSpeed
 					* (CreaturesConfig.wanderSpeedShare[creature.id] or 1)
+			local hopPhase = creature.hopPhase
+			if hopPhase then
+				-- Hops: forward only in the air, then a sit (the same clock
+				-- as the client's drawing).
+				local loop = (workspace:GetServerTimeNow() + hopPhase) % ToadMoves.loopSeconds
+				speed = Steering.hopSpeed(
+					loop,
+					ToadMoves.hopSeconds,
+					ToadMoves.hops,
+					ToadMoves.hopForward,
+					ToadMoves.airFrom,
+					ToadMoves.airTo
+				)
+			end
 			local arrived
 			nx, nz, arrived = Steering.moveTowards(
 				creature.x,
@@ -957,7 +1082,7 @@ local function moveTick(dt: number)
 					rise.upShare,
 					rise.downShare
 				)
-				elseif coil then 0
+				elseif coil or CreaturesConfig.hopper[creature.id] then 0
 				else Steering.hop(
 					now - creature.dodgeStart,
 					CreaturesConfig.frightHopSeconds,
