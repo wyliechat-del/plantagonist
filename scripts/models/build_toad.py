@@ -449,11 +449,18 @@ def build():
          "stillDuring": ["flee"]},
     ]
     # Preview only: a strip of ground the toad hops along.
-    ground = kit.trimesh.creation.box(extents=(4.5, 0.04, 30))
-    ground.apply_translation((0, -0.02, -9))
+    ground = kit.trimesh.creation.box(extents=(6, 0.04, 60))
+    ground.apply_translation((0, -0.02, -20))
     parts["PreviewGround"] = ground
     colours["PreviewGround"] = (169, 201, 143, 255)
-    extras = {"previewOnly": ["PreviewGround"], "moving": moving, "loopSeconds": round(loop_seconds, 3),
+    marks = []   # stripes across the ground, so the clips show it moving
+    for z in np.arange(-48, 8, 2.0):
+        m = kit.trimesh.creation.box(extents=(6, 0.01, 0.25))
+        m.apply_translation((0, 0.005, z))
+        marks.append(m)
+    parts["PreviewMarks"] = kit.trimesh.util.concatenate(marks)
+    colours["PreviewMarks"] = (140, 176, 115, 255)
+    extras = {"previewOnly": ["PreviewGround", "PreviewMarks"], "moving": moving, "loopSeconds": round(loop_seconds, 3),
               "eventSeconds": {"flee": round(flee_seconds, 3)}, "hiddenAtRest": tongue_names,
               "air": list(AIR), "hop": {"count": HOPS, "seconds": HOP_SECONDS, "high": HOP_HIGH, "forward": HOP_FORWARD,
                       "sitSeconds": SIT_SECONDS},

@@ -353,23 +353,43 @@
    "centre": [
     0.0,
     -0.02,
-    -9.0
+    -20.0
    ],
    "size": [
-    4.5,
+    6.0,
     0.04,
-    30.0
+    60.0
+   ]
+  },
+  "PreviewMarks": {
+   "triangles": 336,
+   "colour": [
+    140,
+    176,
+    115
+   ],
+   "transparency": 0.0,
+   "centre": [
+    0.0,
+    0.005,
+    -21.0
+   ],
+   "size": [
+    6.0,
+    0.01,
+    54.25
    ]
   }
  },
- "triangles": 67040,
+ "triangles": 67376,
  "size": [
-  5.013,
+  6.0,
   3.806,
-  30.0
+  60.0
  ],
  "previewOnly": [
-  "PreviewGround"
+  "PreviewGround",
+  "PreviewMarks"
  ],
  "moving": [
   {
