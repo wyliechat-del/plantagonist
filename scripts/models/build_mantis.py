@@ -4,7 +4,10 @@ eyes made of lots of oblong shapes). A long abdomen that lies low and
 tapers to a point, red wing covers on top, a slim upright chest, a
 triangle head with big compound eyes (white, covered in small black
 oblong facets, one bigger oblong pupil) and two antennae, folded spiked
-front arms and four thin walking legs. Black keyline.
+front legs and four thin walking legs. Black keyline.
+v2 (Wylie): the fat red front legs walk too (tripod gait), bulbous
+fly-style eyes with big pupils, head 20% bigger with the nut's smile, and
+the front legs fold into the praying pose clear of the head.
 
 Usage (from the repo root):
   python3 scripts/models/build_mantis.py models/creatures/Mantis.glb
@@ -57,22 +60,37 @@ WINGS = ((0, 1.17, 0.95), (0.27, 0.1, 1.2), -6)   # centre, radii, tilt (degrees
 # Chest: from its back (over the hips) up and forward to the neck: (x, z, y, radius).
 CHEST = [(0.0, -0.3, 1.0, 0.17), (0.0, -0.65, 1.3, 0.14), (0.0, -0.95, 1.75, 0.13), (0.0, -1.08, 2.05, 0.12)]
 # Head: a triangle seen from the front (eyes at the top corners), point down.
-HEAD_CENTRE = (0, 2.22, -1.2)
-HEAD_TRI = [(-0.36, 0.22), (0.36, 0.22), (0, -0.33)]   # (x, y) from HEAD_CENTRE
+HEAD_GROW = 1.2                 # v2: Wylie, a little bigger
+HEAD_CENTRE = (0, 2.3, -1.2)
+HEAD_TRI = [(-0.36 * HEAD_GROW, 0.22 * HEAD_GROW), (0.36 * HEAD_GROW, 0.22 * HEAD_GROW), (0, -0.33 * HEAD_GROW)]
 HEAD_ROUND = 0.1
-HEAD_THICK = 0.36
-EYE = (0.36, 2.44, -1.2)        # right eye (x mirrored for the left)
-EYE_R = (0.22, 0.27, 0.22)
-FACET = (0.03, 0.075, 0.014)   # half sizes of a facet (across, long, deep)
-PUPIL = (0.07, 0.12, 0.02)
-ANTENNA = [(0.08, 2.52, -1.28), (0.2, 3.0, -1.45), (0.35, 3.4, -1.3)]
-MOUTH = [(-0.07, 1.93, -1.39), (0, 1.9, -1.4), (0.07, 1.93, -1.39)]
+HEAD_THICK = 0.36 * 1.1
+# Eyes (v2): big bulbous balls like the fly's, black keyline, big pupil.
+EYE = (0.47, 2.6, -1.2)         # right eye (x mirrored for the left)
+EYE_R = (0.3, 0.32, 0.3)
+PUPIL_R = 0.16                  # Wylie: bigger than the fly's (fly 0.1 on a 0.27 eye)
+PUPIL_LOOK = (0.45, 0.08, -1.0)   # out, up, forward
+ANTENNA = [(0.08, 2.66, -1.3), (0.2, 3.14, -1.47), (0.35, 3.54, -1.32)]
+# Smile: the nut's crooked smile with the tick at its right end (front
+# view), nut drawing px scaled onto the head (+x shows on the left).
+NUT_MOUTH = [(80, 175), (45, 163), (5, 170), (-30, 192), (-50, 213)]
+NUT_TICK = [(-35, 250), (-42, 228), (-50, 213), (-68, 210), (-85, 211)]
+MOUTH_AT = (0.0, -0.2)          # (x, y) from HEAD_CENTRE for nut px (0, 190)
+MOUTH_SCALE = 0.0024            # studs per nut px
+MOUTH_R = 0.022
 
-# Front arm (right; left mirrored): shoulder, coxa end, femur end (knee),
-# tibia end. Folded in front of the chest while it walks.
-ARM = [(0.13, 1.62, -0.98), (0.2, 1.2, -1.28), (0.2, 1.72, -1.6), (0.18, 1.35, -1.52)]
-ARM_R = (0.075, 0.09, 0.06)
+# Front legs (v2, Wylie: they walk too, bigger and fatter than the others).
+# Right side; left mirrored. Shoulder, coxa end, knee; the fore leg runs
+# from the knee to the foot on the ground.
+ARM = [(0.13, 1.62, -0.98), (0.24, 1.2, -1.3), (0.5, 1.05, -1.62)]
+ARM_R = (0.09, 0.11)            # coxa, femur
+FOOT = (0.72, 0.08, -1.9)
+FORE_R = 0.08
 SPIKES = 5
+# Praying pose (seen after the rear): the femur points forward and a
+# little up from the shoulder, the fore leg folds back down along it.
+PRAY_FEMUR = (-0.04, 0.5, -1.0)
+PRAY_FORE = (0.0, -1.0, 0.55)
 # Walking legs: hip (x, y, z), the way the foot points (degrees from
 # straight out, positive forward), reach out to the foot, knee height.
 LEGS = {"2": ((0.12, 0.98, -0.2), 35, 1.5, 0.55), "3": ((0.14, 0.95, 0.15), -40, 1.8, 0.6)}
@@ -88,8 +106,6 @@ HEAD_TURN = 8                # degrees the head looks left and right
 # Flee
 PRAY_SECONDS = 3.0           # Wylie OK'd (as long as the snake's coil)
 REAR = 38                    # degrees the chest rears up from the abdomen (it rests on the hind legs)
-ARM_RAISE = 55               # degrees the arms lift up in front
-ARM_IN = 9                   # degrees each arm turns in, so they meet in the middle
 
 
 def mirror(p):
@@ -147,51 +163,104 @@ def align(mesh, normal):
 
 def eye(side):
     c = np.array(EYE) * (side, 1, 1)
-    a, b, d = EYE_R
-    white = kit.ellipsoid(c, EYE_R, rings=10, segments=14)
-    facets = []
-    # Facets over the front and outer side of the eye, rows of oblongs.
-    for lat in np.linspace(-55, 60, 6):
-        n = 5 if abs(lat) < 40 else 4
-        for lon in np.linspace(-25, 105, n) + (12 if int(lat) % 2 else 0):
-            la, lo = math.radians(lat), math.radians(lon)
-            # Direction from the eye's middle: lon 0 is straight forward (-z), 90 out sideways.
-            d0 = np.array([side * math.sin(lo) * math.cos(la), math.sin(la), -math.cos(lo) * math.cos(la)])
-            p = c + d0 * (a, b, d)
-            nrm = d0 / np.array([a, b, d]) ** 2 * np.array([a, b, d])
-            nrm /= np.linalg.norm(nrm)
-            f = kit.ellipsoid((0, 0, 0), FACET, rings=3, segments=6)
-            facets.append(align(f, nrm).apply_translation(p) or f)
-    # One bigger oblong pupil, looking forward and a little in.
-    d0 = np.array([-side * 0.25, 0.1, -1.0])
-    d0 /= np.linalg.norm(d0)
-    p = c + d0 * (a, b, d) * 1.0
-    pupil = kit.ellipsoid((0, 0, 0), PUPIL, rings=5, segments=10)
-    pupil.apply_transform(trimesh.geometry.align_vectors((0, 0, 1), d0))
-    pupil.apply_translation(p)
-    return white, facets + [pupil]
+    ball = kit.ellipsoid(c, EYE_R, rings=10, segments=14)
+    # The pupil sits on the front of the eye, turned a little outward so it
+    # shows from the side as well (as on the fly).
+    look = np.array(PUPIL_LOOK) * (side, 1, 1)
+    look /= np.linalg.norm(look)
+    pupil = kit.ellipsoid((0, 0, 0), (PUPIL_R, PUPIL_R, 0.035), rings=5, segments=12)
+    pupil.apply_transform(kit.frame((0.0, 1.0, 0.0), -look))
+    pupil.apply_translation(c + look * np.array(EYE_R) * 0.97)
+    return ball, pupil
+
+
+def ray_hit(mesh, origin, direction):
+    """Distance along a ray to the mesh's nearest face (no rtree needed)."""
+    tri = mesh.triangles
+    e1, e2 = tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]
+    d = np.asarray(direction, float)
+    p = np.cross(d, e2)
+    det = np.einsum("ij,ij->i", e1, p)
+    ok = np.abs(det) > 1e-12
+    inv = np.where(ok, 1 / np.where(ok, det, 1), 0)
+    s = np.asarray(origin, float) - tri[:, 0]
+    u = np.einsum("ij,ij->i", s, p) * inv
+    q = np.cross(s, e1)
+    v = (q @ d) * inv
+    t = np.einsum("ij,ij->i", e2, q) * inv
+    hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0)
+    return float(t[hit].min())
+
+
+def smile(hd):
+    """The nut's smile and tick, laid onto the front of the head."""
+    def on_front(px, h):
+        x = HEAD_CENTRE[0] + MOUTH_AT[0] + px * MOUTH_SCALE
+        y = HEAD_CENTRE[1] + MOUTH_AT[1] + (h - 190) * MOUTH_SCALE
+        o = np.array([x, y, HEAD_CENTRE[2] - 2])
+        return o + (0, 0, ray_hit(hd, o, (0, 0, 1)) - MOUTH_R * 0.5)
+    lines = [kit.tube([on_front(*p) for p in pts], MOUTH_R, sections=6) for pts in (NUT_MOUTH, NUT_TICK)]
+    return kit.trimesh.util.concatenate(lines)
 
 
 def arm(side):
+    """A front leg: coxa and fat femur (ArmR/L, with spikes), and the fore
+    leg from the knee to the foot (ForeR/L)."""
     pts = [np.array(p) * (side, 1, 1) for p in ARM]
+    foot = np.array(FOOT) * (side, 1, 1)
     parts = []
     for (a, b), r in zip(zip(pts, pts[1:]), ARM_R):
         parts.append(kit.sweep([a, (a + b) / 2, b], [r] * 3, [r] * 3, sections=8))
-    for p in pts[1:]:
-        parts.append(kit.ellipsoid(p, (ARM_R[1] * 0.95,) * 3, rings=5, segments=8))
+    parts.append(kit.ellipsoid(pts[1], (ARM_R[1] * 0.95,) * 3, rings=5, segments=8))
+    parts.append(kit.ellipsoid(pts[2], (ARM_R[1] * 1.0,) * 3, rings=5, segments=8))
     # Spikes along the inside of the femur (towards the middle and down).
     a, b = pts[1], pts[2]
     spikes = []
     for k in range(SPIKES):
         t = 0.2 + 0.6 * k / (SPIKES - 1)
         base = a + (b - a) * t
-        tip = base + np.array([-side * 0.12, -0.04, 0.06])
-        spikes.append(trimesh.creation.cone(radius=0.028, height=0.13, sections=5,
+        tip = base + np.array([-side * 0.06, -0.12, 0.04])
+        spikes.append(trimesh.creation.cone(radius=0.028, height=0.15, sections=5,
                                             transform=trimesh.geometry.align_vectors((0, 0, 1), tip - base)))
         spikes[-1].apply_translation(base)
-    body = kit.trimesh.util.concatenate(parts)
-    line = kit.trimesh.util.concatenate([kit.outline_shell(m, KEYLINE_W) for m in parts])
-    return kit.trimesh.util.concatenate([body] + spikes), line, pts[0]
+    fore = [kit.sweep([pts[2], (pts[2] + foot) / 2, foot], [FORE_R, FORE_R * 0.85, FORE_R * 0.7],
+                      [FORE_R, FORE_R * 0.85, FORE_R * 0.7], sections=8),
+            kit.ellipsoid(foot, (FORE_R * 0.8,) * 3, rings=5, segments=8)]
+    cat = kit.trimesh.util.concatenate
+    line = cat([kit.outline_shell(m, KEYLINE_W) for m in parts])
+    fore_line = cat([kit.outline_shell(m, KEYLINE_W) for m in fore])
+    return cat(parts + spikes), line, cat(fore), fore_line, pts[0], pts[2], foot
+
+
+def turn_between(u, v):
+    """Unit axis and degrees that turn direction u onto direction v."""
+    u, v = np.asarray(u, float) / np.linalg.norm(u), np.asarray(v, float) / np.linalg.norm(v)
+    ax = np.cross(u, v)
+    ax /= np.linalg.norm(ax)
+    return ax, math.degrees(math.acos(max(-1.0, min(1.0, float(u @ v)))))
+
+
+def rot(axis, deg):
+    return trimesh.transformations.rotation_matrix(math.radians(deg), axis)[:3, :3]
+
+
+def pray_turns(side, shoulder, knee, foot, waist):
+    """The two turns (shoulder, knee) that fold a front leg into the
+    praying pose, worked out before the rear (the rear is the outer turn)."""
+    rear = rot((1, 0, 0), REAR)
+    s_up = rear @ (shoulder - waist) + waist
+    femur = np.linalg.norm(knee - shoulder)
+    fore = np.linalg.norm(foot - knee)
+    d = np.array(PRAY_FEMUR) * (side, 1, 1)
+    k_up = s_up + femur * d / np.linalg.norm(d)
+    f_up = k_up + fore * np.array(PRAY_FORE) / np.linalg.norm(PRAY_FORE)
+    back = rear.T
+    k_rest = back @ (k_up - waist) + waist
+    f_rest = back @ (f_up - waist) + waist
+    ax1, a1 = turn_between(knee - shoulder, k_rest - shoulder)
+    r1 = rot(ax1, a1)
+    ax2, a2 = turn_between(foot - knee, r1.T @ (f_rest - k_rest))
+    return (ax1, a1), (ax2, a2)
 
 
 def leg(side, hip, angle, reach, knee_up):
@@ -234,29 +303,31 @@ def walk_keys(sign, phase, hip):
 def build():
     cat = kit.trimesh.util.concatenate
     ab, wg, ch, hd = abdomen(), wings(), chest(), head()
-    whites, facets = [], []
+    balls, pupils = [], []
     for side in (1, -1):
-        w, f = eye(side)
-        whites.append(w)
-        facets += f
+        b, p = eye(side)
+        balls.append(b)
+        pupils.append(p)
     antennae = [kit.tube(smooth([np.array(p) * (s, 1, 1) for p in ANTENNA], 2), 0.022, sections=5, joints=False)
                 for s in (1, -1)]
-    mouth = kit.tube(MOUTH, 0.02, sections=5)
     parts = {
         "Abdomen": ab, "Wings": wg, "Chest": ch, "Head": hd,
-        "Eyes": cat(whites), "Facets": cat(facets), "Antennae": cat(antennae),
+        "Eyes": cat(balls), "Pupils": cat(pupils), "Antennae": cat(antennae),
         "Outline": cat([kit.outline_shell(m, KEYLINE_W) for m in (ab, wg)]),
-        "ChestLine": cat([kit.outline_shell(ch, KEYLINE_W), mouth]),
-        "HeadLine": cat([kit.outline_shell(m, KEYLINE_W) for m in [hd] + whites]),
+        "ChestLine": kit.outline_shell(ch, KEYLINE_W),
+        "HeadLine": cat([kit.outline_shell(m, KEYLINE_W) for m in [hd]] +
+                        [kit.outline_shell(m, KEYLINE_W * 1.3) for m in balls] + [smile(hd)]),
     }
-    colours = {"Abdomen": GREY, "Wings": RED, "Chest": RED, "Head": RED, "Eyes": WHITE, "Facets": BLACK,
+    colours = {"Abdomen": GREY, "Wings": RED, "Chest": RED, "Head": RED, "Eyes": WHITE, "Pupils": BLACK,
                "Antennae": BLACK, "Outline": BLACK, "ChestLine": BLACK, "HeadLine": BLACK}
-    shoulders = {}
+    front_legs = {}
     for side, n in ((1, "R"), (-1, "L")):
-        a, line, shoulder = arm(side)
+        a, line, fore, fore_line, shoulder, knee, foot = arm(side)
         parts[f"Arm{n}"], parts[f"ArmLine{n}"] = a, line
-        colours[f"Arm{n}"], colours[f"ArmLine{n}"] = RED, BLACK
-        shoulders[n] = shoulder
+        parts[f"Fore{n}"], parts[f"ForeLine{n}"] = fore, fore_line
+        colours[f"Arm{n}"], colours[f"Fore{n}"] = RED, RED
+        colours[f"ArmLine{n}"], colours[f"ForeLine{n}"] = BLACK, BLACK
+        front_legs[n] = (side, shoulder, knee, foot)
     r3 = lambda v: [round(float(x), 3) for x in v]
     legs = []
     moving = []
@@ -265,19 +336,22 @@ def build():
             m, line, h = leg(side, hip, angle, reach, knee)
             parts[f"Leg{n}{i}"], parts[f"LegLine{n}{i}"] = m, line
             colours[f"Leg{n}{i}"], colours[f"LegLine{n}{i}"] = GREY, BLACK
-            # Diagonal pairs: right middle with left hind, then the others.
-            first = (i == "2") == (side == 1)
+            # Tripods: right front, left middle, right hind, then the others.
+            first = (i == "2") == (side == -1)
             legs.append(([f"Leg{n}{i}", f"LegLine{n}{i}"], h, side, 0 if first else 0.5))
+    for n, (side, shoulder, _, _) in front_legs.items():
+        legs.insert(0, ([f"Arm{n}", f"ArmLine{n}", f"Fore{n}", f"ForeLine{n}"], shoulder, side,
+                        0 if side == 1 else 0.5))
     mantis = list(parts)
-    head_parts = ["Head", "HeadLine", "Eyes", "Facets", "Antennae"]
-    arms = {n: [f"Arm{n}", f"ArmLine{n}"] for n in "RL"}
+    head_parts = ["Head", "HeadLine", "Eyes", "Pupils", "Antennae"]
+    arms = {n: [f"Arm{n}", f"ArmLine{n}", f"Fore{n}", f"ForeLine{n}"] for n in "RL"}
     q = lambda v: round(v, 4)
     # Flee: outer movers first (as the preview nests them).
     t_stop, t_up, t_hold, t_down = 0.08, 0.28, 0.78, 0.95
     rear_hinge = (0, 0.6, 1.0)   # over the hind feet (the walk's sway turns about here)
-    # The chest, head, arms and middle legs rear up about the chest's back
-    # joint; the abdomen and hind legs stay down, so it rests on them.
-    front = [n for n in mantis if n not in ("Abdomen", "Wings", "Outline") and not n.endswith("3")]
+    # The chest, head and front legs rear up about the chest's back joint;
+    # the abdomen, middle and hind legs stay down, so it rests on them.
+    front = [n for n in mantis if n not in ("Abdomen", "Wings", "Outline") and not n[-1] in "23"]
     waist = (0, CHEST[0][2], CHEST[0][1])
     neck = (0, CHEST[-1][2], CHEST[-1][1])
     moving.append({"parts": front, "hinge": r3(waist), "axis": [1, 0, 0], "onEvent": "flee",
@@ -291,18 +365,16 @@ def build():
     look = [[q(i / 8), [0, 0, 0], [1, 1, 1], round(HEAD_TURN * math.sin(2 * math.pi * (i / 8 + 0.25)), 3)]
             for i in range(9)]
     moving.append({"parts": head_parts, "hinge": r3(neck), "keys": look, "stillDuring": ["flee"]})
-    for n, side in (("R", 1), ("L", -1)):
-        s = shoulders[n]
-        moving.append({"parts": arms[n], "hinge": r3(s), "axis": [1, 0, 0], "onEvent": "flee",
-                       "keys": [[0, [0, 0, 0], [1, 1, 1], 0], [t_stop, [0, 0, 0], [1, 1, 1], 0],
-                                [q(t_up + 0.05), [0, 0, 0], [1, 1, 1], ARM_RAISE],
-                                [t_hold, [0, 0, 0], [1, 1, 1], ARM_RAISE],
-                                [t_down, [0, 0, 0], [1, 1, 1], 0], [1, [0, 0, 0], [1, 1, 1], 0]]})
-        moving.append({"parts": arms[n], "hinge": r3(s), "axis": [0, 1, 0], "onEvent": "flee",
-                       "keys": [[0, [0, 0, 0], [1, 1, 1], 0], [t_stop, [0, 0, 0], [1, 1, 1], 0],
-                                [q(t_up + 0.05), [0, 0, 0], [1, 1, 1], side * ARM_IN],
-                                [t_hold, [0, 0, 0], [1, 1, 1], side * ARM_IN],
-                                [t_down, [0, 0, 0], [1, 1, 1], 0], [1, [0, 0, 0], [1, 1, 1], 0]]})
+    # Front legs fold into the praying pose: the whole leg turns up at the
+    # shoulder, then the fore leg folds back down at the knee.
+    for n, (side, s, k, f) in front_legs.items():
+        (ax1, a1), (ax2, a2) = pray_turns(side, s, k, f, np.array(waist))
+        for parts_, hinge, ax, ang, t_in in ((arms[n], s, ax1, a1, t_up), (arms[n][2:], k, ax2, a2, q(t_up + 0.08))):
+            moving.append({"parts": parts_, "hinge": r3(hinge), "axis": r3(ax), "onEvent": "flee",
+                           "keys": [[0, [0, 0, 0], [1, 1, 1], 0], [t_stop, [0, 0, 0], [1, 1, 1], 0],
+                                    [t_in, [0, 0, 0], [1, 1, 1], round(ang, 2)],
+                                    [t_hold, [0, 0, 0], [1, 1, 1], round(ang, 2)],
+                                    [t_down, [0, 0, 0], [1, 1, 1], 0], [1, [0, 0, 0], [1, 1, 1], 0]]})
     for names, h, side, phase in legs:
         moving.append({"parts": names, "hinge": r3(h), "keys": walk_keys(side, phase, h), "linear": True,
                        "stillDuring": ["flee"]})
