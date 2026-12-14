@@ -91,6 +91,13 @@ Creatures.grounded = table.freeze({
 Creatures.hopper = table.freeze({
 	toad = true,
 })
+-- Creatures with a clockwork walk (Wylie, build 26F: the mantis): one leg
+-- at a time, the body moving forward only during each step (much slower
+-- than `wanderSpeed`, so the feet don't slide). The steps come from the
+-- preview, Config/MantisMoves; the client draws the legs.
+Creatures.clockwork = table.freeze({
+	mantis = true,
+})
 -- Creatures won't walk up anything steeper than this many studs per step,
 -- so they go round hills instead of through them.
 Creatures.maxClimb = 1.5

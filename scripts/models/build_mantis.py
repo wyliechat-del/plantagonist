@@ -106,13 +106,17 @@ LEG_R = 0.045
 
 # Walk
 # One loop: each of the 6 legs steps once, one at a time (Wylie), seconds:
-LEG_STEP = 0.9               # a grey leg's step
-FRONT_STEP = 2.2             # a front leg's step, back and step again (slower, Wylie)
-SHIFT = 0.45                 # after each step all planted feet push back together
-LOOP_SECONDS = 4 * (LEG_STEP + SHIFT) + 2 * (FRONT_STEP + SHIFT)
+# Clockwork (Wylie): each step moves the body forward, then a pause.
+STEP = 0.6                   # seconds for a real step (the body moves)
+PAUSE = 0.3                  # seconds still after each step (and after a fake step)
+FAKE_STEP = 0.5              # a front leg's fake step forward (body still)
+FAKE_BACK = 0.5              # and coming back
+FAKE_REACH = 1.0             # how far forward the fake step goes (of the -1..+1 swing)
+HALF_STRIDE = 0.5            # studs each foot swings either side of its rest place
+STRIDE = 2 * HALF_STRIDE     # a foot's swing back to front; the body goes 1/5 of it a step
+WALK_SAMPLES = 320           # keys per leg over the loop (straight lines between)
 # Order the legs step in (v3b): right hind, middle, front, then the left.
 STEP_ORDER = ["R3", "R2", "R1", "L3", "L2", "L1"]
-SWING = 18                   # degrees each leg swings either side of its rest angle
 LIFT = 0.28                   # studs a leg lifts on its real step
 SWAY = 2.5                   # degrees the body sways side to side
 HEAD_TURN = 8                # degrees the head looks left and right
@@ -299,65 +303,85 @@ def leg(side, hip, angle, reach, knee_up):
     return cat([m, f]), cat([line, kit.outline_shell(f, KEYLINE_W)]), hip
 
 
-def walk_slots():
-    """Loop share windows: for each leg its step, then a shift in which all
-    the planted feet push back together (final, Wylie: the other legs stay
-    still while a leg steps; front legs slower)."""
-    total = sum((FRONT_STEP if k.endswith("1") else LEG_STEP) + SHIFT for k in STEP_ORDER)
-    t, steps, shifts = 0.0, {}, []
-    for k in STEP_ORDER:
-        d = FRONT_STEP if k.endswith("1") else LEG_STEP
-        steps[k] = (t / total, (t + d) / total)
-        shifts.append(((t + d) / total, (t + d + SHIFT) / total))
-        t += d + SHIFT
-    return steps, shifts, total
-
-
 def ease(f):
     f = min(1.0, max(0.0, f))
     return f * f * (3 - 2 * f)
 
 
-def walk_keys(sign, leg):
-    """One leg over the loop. Its foot steps from back (-1) to front (+1)
-    in its own window while every other leg is still; after each step all
-    planted feet push back a sixth of the way together. Turn about up moves
-    a right foot forward with a positive angle; `sign` flips it for the
-    left. A front leg steps, comes back, then steps again."""
-    steps, shifts, _ = walk_slots()
-    a, b = steps[leg]
-    if leg.endswith("1"):
-        marks = [(0.0, -1, 0), (0.15, 0, LIFT), (0.3, 1, 0), (0.36, 1, 0), (0.46, 0.3, LIFT * 0.5),
-                 (0.56, -0.6, 0), (0.62, -0.6, 0), (0.76, 0.2, LIFT), (0.92, 1, 0), (1.0, 1, 0)]
-    else:
-        marks = [(0.0, -1, 0), (0.5, 0, LIFT), (1.0, 1, 0)]
-    mine = STEP_ORDER.index(leg)
-    later = shifts[mine:] + shifts[:mine]   # shifts from its own step on
-    back = 2 / len(STEP_ORDER)
+def walk_plan():
+    """The clockwork walk (Wylie): one leg at a time in STEP_ORDER. On each
+    real step the leg swings from back (-1) to front (+1) while the body
+    moves forward and the planted feet push back just as far, so they
+    stay put on the ground; then a pause. A front leg first makes a fake
+    step and comes back with the body still. Returns the events as
+    (kind, leg, start, end) in seconds, and the loop's length."""
+    t, events = 0.0, []
+    for k in STEP_ORDER:
+        if k.endswith("1"):
+            events.append(("fake", k, t, t + FAKE_STEP))
+            events.append(("back", k, t + FAKE_STEP, t + FAKE_STEP + FAKE_BACK))
+            t += FAKE_STEP + FAKE_BACK + PAUSE
+        events.append(("step", k, t, t + STEP))
+        t += STEP + PAUSE
+    return events, t
 
-    def pose(u):
-        if a <= u <= b:
-            v = (u - a) / (b - a)
-            for (t0, s0, l0), (t1, s1, l1) in zip(marks, marks[1:]):
-                if v <= t1:
-                    f = ease((v - t0) / (t1 - t0))
-                    return s0 + (s1 - s0) * f, l0 + (l1 - l0) * f
-        # Count the shifts done since this leg's step (wrapping round).
-        since = (u - b) % 1
-        done = 0.0
-        for c, d in later:
-            c0, d0 = (c - b) % 1, (d - b) % 1 or 1.0
-            if since >= d0:
-                done += 1
-            elif since > c0:
-                done += ease((since - c0) / (d0 - c0))
-        return 1 - back * done, 0
-    keys = []
-    n = 288
-    for i in range(n + 1):
-        s, l = pose(i / n)
-        keys.append([round(i / n, 4), [0, round(l, 4), 0], [1, 1, 1], round(sign * s * SWING, 3)])
-    return keys
+
+def walk_poses(samples):
+    """Each leg's place (-1 back .. +1 front) and lift, and the body's
+    forward travel (studs), at `samples` evenly spaced times over a loop."""
+    events, total = walk_plan()
+    shift = 2 / (len(STEP_ORDER) - 1)   # planted feet go back this much a step
+    out = {k: [] for k in STEP_ORDER}
+    travel = []
+    # Run the loop twice from rough places; the second run is the cycle.
+    place = {k: 0.0 for k in STEP_ORDER}
+    for run in range(2):
+        times = [total * i / samples for i in range(samples + 1)]
+        ev = 0
+        for i, t in enumerate(times):
+            pose = dict(place)
+            lift = {k: 0.0 for k in STEP_ORDER}
+            moved = 0.0
+            for kind, leg, a, b in events:
+                f = (min(t, b) - a) / (b - a)
+                if f <= 0:
+                    continue
+                e = ease(f)
+                inside = t < b
+                if kind == "fake":
+                    pose[leg] += FAKE_REACH * e if inside else FAKE_REACH
+                    if inside:
+                        lift[leg] = LIFT * 0.7 * math.sin(math.pi * f)
+                elif kind == "back":
+                    pose[leg] -= FAKE_REACH * e if inside else FAKE_REACH
+                    if inside:
+                        lift[leg] = LIFT * 0.3 * math.sin(math.pi * f)
+                else:
+                    for k in STEP_ORDER:
+                        if k != leg:
+                            pose[k] -= shift * e
+                    pose[leg] += 2 * e
+                    if inside:
+                        lift[leg] = LIFT * math.sin(math.pi * f)
+                    moved += STRIDE / (len(STEP_ORDER) - 1) * e
+            if run == 1:
+                for k in STEP_ORDER:
+                    out[k].append((i / samples, pose[k], lift[k]))
+                travel.append((i / samples, moved))
+        # Each leg's place at the start of the next run: after its own step
+        # it is at +1, then each later step pushes it back.
+        for n, k in enumerate(STEP_ORDER):
+            place[k] = 1 - shift * (len(STEP_ORDER) - 1 - n)
+    return out, travel, total
+
+
+def walk_keys(sign, leg, reach, poses):
+    """Keys for one leg: it turns about up at its hip by an angle that moves
+    its foot HALF_STRIDE studs either side (longer legs turn less), so every
+    foot keeps step with the body. A positive turn moves a right foot
+    forward; `sign` flips it for the left."""
+    swing = math.degrees(HALF_STRIDE / reach)
+    return [[round(u, 4), [0, round(l, 4), 0], [1, 1, 1], round(sign * p * swing, 3)] for u, p, l in poses[leg]]
 
 
 def build():
@@ -396,10 +420,11 @@ def build():
             m, line, h = leg(side, hip, angle, reach, knee)
             parts[f"Leg{n}{i}"], parts[f"LegLine{n}{i}"] = m, line
             colours[f"Leg{n}{i}"], colours[f"LegLine{n}{i}"] = GREY, BLACK
-            legs.append(([f"Leg{n}{i}", f"LegLine{n}{i}"], h, side, f"{n}{i}"))
-    for n, (side, shoulder, _, _) in front_legs.items():
+            legs.append(([f"Leg{n}{i}", f"LegLine{n}{i}"], h, side, f"{n}{i}", reach))
+    for n, (side, shoulder, _, foot) in front_legs.items():
+        reach = math.hypot(foot[0] - shoulder[0], foot[2] - shoulder[2])
         legs.insert(0, ([f"Arm{n}", f"ArmLine{n}", f"Fore{n}", f"ForeLine{n}"], shoulder, side,
-                        f"{n}1"))
+                        f"{n}1", reach))
     mantis = list(parts)
     head_parts = ["Head", "HeadLine", "Eyes", "Pupils", "AntennaR", "AntennaL"]
     arms = {n: [f"Arm{n}", f"ArmLine{n}", f"Fore{n}", f"ForeLine{n}"] for n in "RL"}
@@ -441,16 +466,32 @@ def build():
                                     [t_in, [0, 0, 0], [1, 1, 1], round(ang, 2)],
                                     [t_hold, [0, 0, 0], [1, 1, 1], round(ang, 2)],
                                     [t_down, [0, 0, 0], [1, 1, 1], 0], [1, [0, 0, 0], [1, 1, 1], 0]]})
-    for names, h, side, leg_id in legs:
-        moving.append({"parts": names, "hinge": r3(h), "keys": walk_keys(side, leg_id), "linear": True,
-                       "stillDuring": ["flee"]})
+    poses, travel, loop_seconds = walk_poses(WALK_SAMPLES)
+    for names, h, side, leg_id, reach in legs:
+        moving.append({"parts": names, "hinge": r3(h), "keys": walk_keys(side, leg_id, reach, poses),
+                       "linear": True, "stillDuring": ["flee"]})
+    # Preview only: the body going forward (the game moves the mantis
+    # itself, during the steps only; see "steps").
+    moving.insert(0, {"parts": mantis, "hinge": [0, 0, 0], "travel": True, "linear": True, "stillDuring": ["flee"],
+                      "keys": [[round(u, 4), [0, 0, round(-d, 4)], [1, 1, 1], 0] for u, d in travel]})
+    events, _ = walk_plan()
+    steps = [[round(a / loop_seconds, 4), round(b / loop_seconds, 4)] for kind, _, a, b in events if kind == "step"]
     # Preview only: ground.
     ground = trimesh.creation.box(extents=(6, 0.04, 7))
     ground.apply_translation((0, -0.02, 0.3))
     parts["PreviewGround"] = ground
     colours["PreviewGround"] = (169, 201, 143, 255)
-    extras = {"previewOnly": ["PreviewGround"], "moving": moving, "loopSeconds": LOOP_SECONDS,
-              "eventSeconds": {"flee": PRAY_SECONDS}, "motionFrames": 250, "eventFrames": {"flee": 60},
+    marks = []   # stripes across the ground, 0.2 studs apart (one step each)
+    for z in np.arange(-3.2, 3.8, 0.2):
+        m = trimesh.creation.box(extents=(6, 0.01, 0.03))
+        m.apply_translation((0, 0.005, z))
+        marks.append(m)
+    parts["PreviewMarks"] = kit.trimesh.util.concatenate(marks)
+    colours["PreviewMarks"] = (140, 176, 115, 255)
+    extras = {"previewOnly": ["PreviewGround", "PreviewMarks"], "moving": moving,
+              "loopSeconds": round(loop_seconds, 3),
+              "steps": steps, "stepForward": round(STRIDE / (len(STEP_ORDER) - 1), 4),
+              "eventSeconds": {"flee": PRAY_SECONDS}, "motionFrames": 200, "eventFrames": {"flee": 60},
               "motionView": {"azimuth": -55, "elevation": 18},
               "eventViews": {"flee": {"azimuth": -70, "elevation": 10, "zoom": 1.1}},
               "previewViews": {"front": {"azimuth": 0, "elevation": 8}}}

@@ -66,6 +66,7 @@ export type Creature = {
 	-- Set on a creature that hops (Creatures.hopper): where in its hop
 	-- loop it is (seconds added to the server clock), as the client draws it.
 	hopPhase: number?,
+	walkPhase: number?,
 }
 
 type Cow = {
@@ -765,8 +766,6 @@ local function dressMantis(root: BasePart): number?
 	)
 	root:SetAttribute("MantisSigns", Vector3.new(signX, 1, signZ))
 	root:SetAttribute("MantisScale", scale)
-	-- Each mantis starts its walk at a different point of the loop.
-	root:SetAttribute("MantisPhase", Util.random() * MantisMoves.loopSeconds)
 	root.Transparency = 1
 	model.Parent = root
 	CollectionService:AddTag(root, MantisModel.tag)
@@ -859,6 +858,12 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 		-- The client reads the same phase, so its hops match the moves here.
 		creature.hopPhase = Util.random() * ToadMoves.loopSeconds
 		part:SetAttribute("HopPhase", creature.hopPhase)
+	end
+	if CreaturesConfig.clockwork[id] then
+		-- The client walks its legs on the same phase, so the body moves
+		-- here only while a leg steps.
+		creature.walkPhase = Util.random() * MantisMoves.loopSeconds
+		part:SetAttribute("MantisPhase", creature.walkPhase)
 	end
 	table.insert(creatures, creature)
 	byPart[part] = creature
@@ -1108,6 +1113,17 @@ local function moveTick(dt: number)
 					ToadMoves.hopForward,
 					ToadMoves.airFrom,
 					ToadMoves.airTo
+				)
+			end
+			local walkPhase = creature.walkPhase
+			if walkPhase then
+				-- Clockwork walk: forward only while a leg steps.
+				speed = Steering.stepSpeed(
+					workspace:GetServerTimeNow() + walkPhase,
+					dt,
+					MantisMoves.loopSeconds,
+					MantisMoves.steps,
+					MantisMoves.stepForward
 				)
 			end
 			local arrived

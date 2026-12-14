@@ -81,4 +81,27 @@ return function(t)
 			t.expectEqual(Steering.hopSpeed(-0.1, seconds, 3, forward, 0.2, 0.8), 0)
 		end
 	)
+
+	t.test(
+		"stepWalked/stepSpeed: forward only during steps, a step's distance each, loops round",
+		function()
+			local steps = { { 0, 0.25 }, { 0.5, 0.75 } }
+			t.expectEqual(Steering.stepWalked(0, steps, 0.2), 0)
+			t.expect(
+				math.abs(Steering.stepWalked(0.125, steps, 0.2) - 0.1) < 1e-9,
+				"halfway through a step"
+			)
+			t.expect(math.abs(Steering.stepWalked(0.4, steps, 0.2) - 0.2) < 1e-9, "one step done")
+			t.expect(math.abs(Steering.stepWalked(1, steps, 0.2) - 0.4) < 1e-9, "two steps done")
+			-- Still in the pause after a step (loop of 8 s: 0.25..0.5 is 2..4 s).
+			t.expectEqual(Steering.stepSpeed(3, 0.1, 8, steps, 0.2), 0)
+			t.expect(Steering.stepSpeed(1, 0.1, 8, steps, 0.2) > 0, "moving mid step")
+			-- Summed over a whole loop in small ticks it goes two steps.
+			local gone, dt = 0, 1 / 60
+			for i = 1, 8 * 60 do
+				gone += Steering.stepSpeed(i * dt + 7, dt, 8, steps, 0.2) * dt
+			end
+			t.expect(math.abs(gone - 0.4) < 1e-6, "a loop is two steps")
+		end
+	)
 end

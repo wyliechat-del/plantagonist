@@ -1,6 +1,6 @@
 --[[
 	The praying mantis model (imported by Wylie into ServerStorage as
-	`model`, from models/creatures/Mantis.glb, build 26E). Model space is
+	`model`, from models/creatures/Mantis.glb, build 26E; clockwork walk 26F). Model space is
 	studs before scaling, +y up, front (the face) -z, the ground at y 0.
 	The moves and the model's size are in Config/MantisMoves (generated
 	from Mantis.json by scripts/models/mantis_config.py).
@@ -28,7 +28,7 @@ MantisModel.rightPart =
 -- Studio's import turns models round (degrees about up); as for the fly.
 MantisModel.importTurn = 180
 -- Parts only for the preview pictures; removed in the game.
-MantisModel.previewOnly = table.freeze({ PreviewGround = true })
+MantisModel.previewOnly = table.freeze({ PreviewGround = true, PreviewMarks = true })
 local red = table.freeze({ 210, 58, 46 }) -- d23a2e (Wylie)
 local grey = table.freeze({ 140, 130, 121 }) -- 8c8279 (Wylie)
 local black = table.freeze({ 0, 0, 0 })

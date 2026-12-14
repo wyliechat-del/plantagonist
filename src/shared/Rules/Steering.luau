@@ -155,4 +155,44 @@ function Steering.hopSpeed(
 	return forward / ((airTo - airFrom) * seconds)
 end
 
+-- How far a creature with a clockwork walk (the mantis) has gone since the
+-- start of its loop, at `share` (0 to 1) of it: `forward` studs for each
+-- step in `steps` ({ from, to } shares), eased in and out over the step
+-- as its feet are, and none between steps.
+function Steering.stepWalked(share: number, steps: { { number } }, forward: number): number
+	local walked = 0
+	for _, step in steps do
+		local from, to = step[1], step[2]
+		if share >= to then
+			walked += forward
+		elseif share > from then
+			local f = (share - from) / (to - from)
+			walked += forward * f * f * (3 - 2 * f)
+		end
+	end
+	return walked
+end
+
+-- Forward speed (studs per second) over the last `dt` seconds of a clockwork
+-- walk whose loop is `loopSeconds` long, now `loop` seconds into it.
+function Steering.stepSpeed(
+	loop: number,
+	dt: number,
+	loopSeconds: number,
+	steps: { { number } },
+	forward: number
+): number
+	if dt <= 0 then
+		return 0
+	end
+	local shareNow = (loop % loopSeconds) / loopSeconds
+	local shareBefore = ((loop - dt) % loopSeconds) / loopSeconds
+	local gone = Steering.stepWalked(shareNow, steps, forward)
+		- Steering.stepWalked(shareBefore, steps, forward)
+	if shareNow < shareBefore then
+		gone += forward * #steps -- the loop started again in between
+	end
+	return math.max(0, gone / dt)
+end
+
 return table.freeze(Steering)

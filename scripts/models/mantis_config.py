@@ -8,7 +8,9 @@ Run it again whenever Mantis.json changes.
 
 Each move becomes { parts, hinge, axis, keys, event?, still?, linear? }
 with keys { share, { ox, oy, oz }, { sx, sy, sz }, turn } (see
-Rules/Motion.keys).
+Rules/Motion.keys). The preview's "travel" move (the mantis going
+forward) is left out: the server moves the mantis itself, during the
+steps listed in `steps`.
 """
 import json
 from pathlib import Path
@@ -16,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "models/creatures/Mantis.json"
 TARGET = ROOT / "src/shared/Config/MantisMoves.luau"
-PREVIEW = {"PreviewGround"}
+PREVIEW = {"PreviewGround", "PreviewMarks"}
 
 
 def num(v):
@@ -72,11 +74,20 @@ def main():
         "-- The walk loop (each leg steps once, one at a time) and the praying flee.",
         f"MantisMoves.loopSeconds = {num(info['loopSeconds'])}",
         f"MantisMoves.fleeSeconds = {num(info['eventSeconds']['flee'])}",
+        "-- The clockwork walk: the body moves forward only during the real",
+        "-- steps (shares of the loop, from and to), `stepForward` studs each,",
+        "-- eased in and out like the feet, so the planted feet stay put.",
+        "MantisMoves.steps = table.freeze({",
+        *[f"\ttable.freeze({vec(w)})," for w in info["steps"]],
+        "})",
+        f"MantisMoves.stepForward = {num(info['stepForward'])}",
         "",
         "-- stylua: ignore start",
         "MantisMoves.moves = table.freeze({",
     ]
     for m in info["moving"]:
+        if m.get("travel"):
+            continue   # the preview's forward movement; the server moves it
         fields = [
             "parts = table.freeze({ " + ", ".join(f'"{p}"' for p in m["parts"]) + " })",
             f"hinge = table.freeze({vec(m['hinge'])})",
