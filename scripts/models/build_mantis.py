@@ -105,8 +105,11 @@ LEGS = {"2": ((0.12, 0.98, -0.2), 35, 1.5, 0.55), "3": ((0.14, 0.95, 0.15), -40,
 LEG_R = 0.045
 
 # Walk
-LOOP_SECONDS = 7.2           # one loop: each of the 6 legs steps once, one at a time (Wylie)
-STEP_SHARE = 1 / 6
+# One loop: each of the 6 legs steps once, one at a time (Wylie), seconds:
+LEG_STEP = 0.9               # a grey leg's step
+FRONT_STEP = 2.2             # a front leg's step, back and step again (slower, Wylie)
+SHIFT = 0.45                 # after each step all planted feet push back together
+LOOP_SECONDS = 4 * (LEG_STEP + SHIFT) + 2 * (FRONT_STEP + SHIFT)
 # Order the legs step in (v3b): right hind, middle, front, then the left.
 STEP_ORDER = ["R3", "R2", "R1", "L3", "L2", "L1"]
 SWING = 18                   # degrees each leg swings either side of its rest angle
@@ -296,28 +299,61 @@ def leg(side, hip, angle, reach, knee_up):
     return cat([m, f]), cat([line, kit.outline_shell(f, KEYLINE_W)]), hip
 
 
-def walk_keys(sign, phase, hip, front=False):
-    """One leg over the loop. The legs step one at a time (v3b, Wylie: it
-    is slow), each in its own STEP_SHARE of the loop starting at `phase`;
-    the planted feet push back slowly the rest of the time. Turn about up
-    moves a right foot forward with a positive angle; `sign` flips it for
-    the left. A front leg steps, comes back, then steps again."""
+def walk_slots():
+    """Loop share windows: for each leg its step, then a shift in which all
+    the planted feet push back together (final, Wylie: the other legs stay
+    still while a leg steps; front legs slower)."""
+    total = sum((FRONT_STEP if k.endswith("1") else LEG_STEP) + SHIFT for k in STEP_ORDER)
+    t, steps, shifts = 0.0, {}, []
+    for k in STEP_ORDER:
+        d = FRONT_STEP if k.endswith("1") else LEG_STEP
+        steps[k] = (t / total, (t + d) / total)
+        shifts.append(((t + d) / total, (t + d + SHIFT) / total))
+        t += d + SHIFT
+    return steps, shifts, total
+
+
+def ease(f):
+    f = min(1.0, max(0.0, f))
+    return f * f * (3 - 2 * f)
+
+
+def walk_keys(sign, leg):
+    """One leg over the loop. Its foot steps from back (-1) to front (+1)
+    in its own window while every other leg is still; after each step all
+    planted feet push back a sixth of the way together. Turn about up moves
+    a right foot forward with a positive angle; `sign` flips it for the
+    left. A front leg steps, comes back, then steps again."""
+    steps, shifts, _ = walk_slots()
+    a, b = steps[leg]
+    if leg.endswith("1"):
+        marks = [(0.0, -1, 0), (0.15, 0, LIFT), (0.3, 1, 0), (0.36, 1, 0), (0.46, 0.3, LIFT * 0.5),
+                 (0.56, -0.6, 0), (0.62, -0.6, 0), (0.76, 0.2, LIFT), (0.92, 1, 0), (1.0, 1, 0)]
+    else:
+        marks = [(0.0, -1, 0), (0.5, 0, LIFT), (1.0, 1, 0)]
+    mine = STEP_ORDER.index(leg)
+    later = shifts[mine:] + shifts[:mine]   # shifts from its own step on
+    back = 2 / len(STEP_ORDER)
+
     def pose(u):
-        u = ((u - phase) % 1) / STEP_SHARE   # 0..1 is this leg's step
-        if front:
-            marks = [(0.0, -1, 0), (0.15, 0, LIFT), (0.3, 1, 0), (0.36, 1, 0), (0.46, 0.3, LIFT * 0.5),
-                     (0.56, -0.6, 0), (0.62, -0.6, 0), (0.76, 0.2, LIFT), (0.92, 1, 0), (1.0, 1, 0)]
-        else:
-            marks = [(0.0, -1, 0), (0.1, -1, 0), (0.5, 0, LIFT), (0.9, 1, 0), (1.0, 1, 0)]
-        marks.append((1 / STEP_SHARE, -1, 0))
-        for (t0, s0, l0), (t1, s1, l1) in zip(marks, marks[1:]):
-            if u <= t1:
-                f = (u - t0) / (t1 - t0) if t1 > t0 else 1
-                f = f * f * (3 - 2 * f)
-                return s0 + (s1 - s0) * f, l0 + (l1 - l0) * f
-        return -1, 0
+        if a <= u <= b:
+            v = (u - a) / (b - a)
+            for (t0, s0, l0), (t1, s1, l1) in zip(marks, marks[1:]):
+                if v <= t1:
+                    f = ease((v - t0) / (t1 - t0))
+                    return s0 + (s1 - s0) * f, l0 + (l1 - l0) * f
+        # Count the shifts done since this leg's step (wrapping round).
+        since = (u - b) % 1
+        done = 0.0
+        for c, d in later:
+            c0, d0 = (c - b) % 1, (d - b) % 1 or 1.0
+            if since >= d0:
+                done += 1
+            elif since > c0:
+                done += ease((since - c0) / (d0 - c0))
+        return 1 - back * done, 0
     keys = []
-    n = 144
+    n = 288
     for i in range(n + 1):
         s, l = pose(i / n)
         keys.append([round(i / n, 4), [0, round(l, 4), 0], [1, 1, 1], round(sign * s * SWING, 3)])
@@ -360,10 +396,10 @@ def build():
             m, line, h = leg(side, hip, angle, reach, knee)
             parts[f"Leg{n}{i}"], parts[f"LegLine{n}{i}"] = m, line
             colours[f"Leg{n}{i}"], colours[f"LegLine{n}{i}"] = GREY, BLACK
-            legs.append(([f"Leg{n}{i}", f"LegLine{n}{i}"], h, side, STEP_ORDER.index(f"{n}{i}") * STEP_SHARE, False))
+            legs.append(([f"Leg{n}{i}", f"LegLine{n}{i}"], h, side, f"{n}{i}"))
     for n, (side, shoulder, _, _) in front_legs.items():
         legs.insert(0, ([f"Arm{n}", f"ArmLine{n}", f"Fore{n}", f"ForeLine{n}"], shoulder, side,
-                        STEP_ORDER.index(f"{n}1") * STEP_SHARE, True))
+                        f"{n}1"))
     mantis = list(parts)
     head_parts = ["Head", "HeadLine", "Eyes", "Pupils", "AntennaR", "AntennaL"]
     arms = {n: [f"Arm{n}", f"ArmLine{n}", f"Fore{n}", f"ForeLine{n}"] for n in "RL"}
@@ -405,8 +441,8 @@ def build():
                                     [t_in, [0, 0, 0], [1, 1, 1], round(ang, 2)],
                                     [t_hold, [0, 0, 0], [1, 1, 1], round(ang, 2)],
                                     [t_down, [0, 0, 0], [1, 1, 1], 0], [1, [0, 0, 0], [1, 1, 1], 0]]})
-    for names, h, side, phase, is_front in legs:
-        moving.append({"parts": names, "hinge": r3(h), "keys": walk_keys(side, phase, h, is_front), "linear": True,
+    for names, h, side, leg_id in legs:
+        moving.append({"parts": names, "hinge": r3(h), "keys": walk_keys(side, leg_id), "linear": True,
                        "stillDuring": ["flee"]})
     # Preview only: ground.
     ground = trimesh.creation.box(extents=(6, 0.04, 7))
@@ -414,7 +450,7 @@ def build():
     parts["PreviewGround"] = ground
     colours["PreviewGround"] = (169, 201, 143, 255)
     extras = {"previewOnly": ["PreviewGround"], "moving": moving, "loopSeconds": LOOP_SECONDS,
-              "eventSeconds": {"flee": PRAY_SECONDS}, "motionFrames": 180, "eventFrames": {"flee": 60},
+              "eventSeconds": {"flee": PRAY_SECONDS}, "motionFrames": 250, "eventFrames": {"flee": 60},
               "motionView": {"azimuth": -55, "elevation": 18},
               "eventViews": {"flee": {"azimuth": -70, "elevation": 10, "zoom": 1.1}},
               "previewViews": {"front": {"azimuth": 0, "elevation": 8}}}
