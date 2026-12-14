@@ -105,7 +105,10 @@ LEGS = {"2": ((0.12, 0.98, -0.2), 35, 1.5, 0.55), "3": ((0.14, 0.95, 0.15), -40,
 LEG_R = 0.045
 
 # Walk
-LOOP_SECONDS = 3.6           # one loop: each pair steps once (slow, Wylie)
+LOOP_SECONDS = 7.2           # one loop: each of the 6 legs steps once, one at a time (Wylie)
+STEP_SHARE = 1 / 6
+# Order the legs step in (v3b): right hind, middle, front, then the left.
+STEP_ORDER = ["R3", "R2", "R1", "L3", "L2", "L1"]
 SWING = 18                   # degrees each leg swings either side of its rest angle
 LIFT = 0.28                   # studs a leg lifts on its real step
 SWAY = 2.5                   # degrees the body sways side to side
@@ -294,18 +297,19 @@ def leg(side, hip, angle, reach, knee_up):
 
 
 def walk_keys(sign, phase, hip, front=False):
-    """One leg over the loop: its tripod steps in the first half (phase 0)
-    or the second (phase 0.5). Turn about up moves a right foot forward
-    with a positive angle; `sign` flips it for the left. A front leg steps,
-    comes back, then steps again (v3, Wylie); the others step once, landing
-    with it."""
+    """One leg over the loop. The legs step one at a time (v3b, Wylie: it
+    is slow), each in its own STEP_SHARE of the loop starting at `phase`;
+    the planted feet push back slowly the rest of the time. Turn about up
+    moves a right foot forward with a positive angle; `sign` flips it for
+    the left. A front leg steps, comes back, then steps again."""
     def pose(u):
-        u = (u - phase) % 1
+        u = ((u - phase) % 1) / STEP_SHARE   # 0..1 is this leg's step
         if front:
-            marks = [(0.0, -1, 0), (0.07, 0, LIFT), (0.14, 1, 0), (0.17, 1, 0), (0.22, 0.3, LIFT * 0.5),
-                     (0.27, -0.6, 0), (0.3, -0.6, 0), (0.37, 0.2, LIFT), (0.45, 1, 0), (0.5, 1, 0), (1.0, -1, 0)]
+            marks = [(0.0, -1, 0), (0.15, 0, LIFT), (0.3, 1, 0), (0.36, 1, 0), (0.46, 0.3, LIFT * 0.5),
+                     (0.56, -0.6, 0), (0.62, -0.6, 0), (0.76, 0.2, LIFT), (0.92, 1, 0), (1.0, 1, 0)]
         else:
-            marks = [(0.0, -1, 0), (0.28, -1, 0), (0.37, 0, LIFT), (0.45, 1, 0), (0.5, 1, 0), (1.0, -1, 0)]
+            marks = [(0.0, -1, 0), (0.1, -1, 0), (0.5, 0, LIFT), (0.9, 1, 0), (1.0, 1, 0)]
+        marks.append((1 / STEP_SHARE, -1, 0))
         for (t0, s0, l0), (t1, s1, l1) in zip(marks, marks[1:]):
             if u <= t1:
                 f = (u - t0) / (t1 - t0) if t1 > t0 else 1
@@ -313,7 +317,7 @@ def walk_keys(sign, phase, hip, front=False):
                 return s0 + (s1 - s0) * f, l0 + (l1 - l0) * f
         return -1, 0
     keys = []
-    n = 48
+    n = 144
     for i in range(n + 1):
         s, l = pose(i / n)
         keys.append([round(i / n, 4), [0, round(l, 4), 0], [1, 1, 1], round(sign * s * SWING, 3)])
@@ -356,12 +360,10 @@ def build():
             m, line, h = leg(side, hip, angle, reach, knee)
             parts[f"Leg{n}{i}"], parts[f"LegLine{n}{i}"] = m, line
             colours[f"Leg{n}{i}"], colours[f"LegLine{n}{i}"] = GREY, BLACK
-            # Tripods: right front, left middle, right hind, then the others.
-            first = (i == "2") == (side == -1)
-            legs.append(([f"Leg{n}{i}", f"LegLine{n}{i}"], h, side, 0 if first else 0.5, False))
+            legs.append(([f"Leg{n}{i}", f"LegLine{n}{i}"], h, side, STEP_ORDER.index(f"{n}{i}") * STEP_SHARE, False))
     for n, (side, shoulder, _, _) in front_legs.items():
         legs.insert(0, ([f"Arm{n}", f"ArmLine{n}", f"Fore{n}", f"ForeLine{n}"], shoulder, side,
-                        0 if side == 1 else 0.5, True))
+                        STEP_ORDER.index(f"{n}1") * STEP_SHARE, True))
     mantis = list(parts)
     head_parts = ["Head", "HeadLine", "Eyes", "Pupils", "AntennaR", "AntennaL"]
     arms = {n: [f"Arm{n}", f"ArmLine{n}", f"Fore{n}", f"ForeLine{n}"] for n in "RL"}
@@ -412,7 +414,7 @@ def build():
     parts["PreviewGround"] = ground
     colours["PreviewGround"] = (169, 201, 143, 255)
     extras = {"previewOnly": ["PreviewGround"], "moving": moving, "loopSeconds": LOOP_SECONDS,
-              "eventSeconds": {"flee": PRAY_SECONDS}, "motionFrames": 72, "eventFrames": {"flee": 60},
+              "eventSeconds": {"flee": PRAY_SECONDS}, "motionFrames": 180, "eventFrames": {"flee": 60},
               "motionView": {"azimuth": -55, "elevation": 18},
               "eventViews": {"flee": {"azimuth": -70, "elevation": 10, "zoom": 1.1}},
               "previewViews": {"front": {"azimuth": 0, "elevation": 8}}}
