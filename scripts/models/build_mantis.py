@@ -56,7 +56,8 @@ KEYLINE_W = 0.03
 # Body (studs). Abdomen spine, chest to tip: (z, y, half width, half height).
 ABDOMEN = [(-0.25, 0.95, 0.2, 0.2), (0.3, 0.98, 0.3, 0.27), (0.9, 0.95, 0.33, 0.29), (1.5, 0.86, 0.28, 0.24),
            (2.0, 0.74, 0.18, 0.16), (2.4, 0.62, 0.05, 0.05)]
-WINGS = ((0, 1.17, 0.95), (0.27, 0.1, 1.2), -6)   # centre, radii, tilt (degrees, tip down)
+# v3: wing covers twice as big (1.33 wider, 1.58 longer), front edge kept.
+WINGS = ((0, 1.2, 1.65), (0.36, 0.1, 1.9), -4)   # centre, radii, tilt (degrees, tip down)
 # Chest: from its back (over the hips) up and forward to the neck: (x, z, y, radius).
 CHEST = [(0.0, -0.3, 1.0, 0.17), (0.0, -0.65, 1.3, 0.14), (0.0, -0.95, 1.75, 0.13), (0.0, -1.08, 2.05, 0.12)]
 # Head: a triangle seen from the front (eyes at the top corners), point down.
@@ -70,7 +71,8 @@ EYE = (0.47, 2.6, -1.2)         # right eye (x mirrored for the left)
 EYE_R = (0.3, 0.32, 0.3)
 PUPIL_R = 0.16                  # Wylie: bigger than the fly's (fly 0.1 on a 0.27 eye)
 PUPIL_LOOK = (0.45, 0.08, -1.0)   # out, up, forward
-ANTENNA = [(0.08, 2.66, -1.3), (0.2, 3.14, -1.47), (0.35, 3.54, -1.32)]
+ANTENNA = [(0.08, 2.66, -1.3), (0.2, 3.4, -1.55), (0.36, 4.1, -1.5), (0.55, 4.6, -1.3)]   # v3: longer
+ANTENNA_WAVE = (12, 8)       # degrees the antennae wave side to side and forward/back
 # Smile: the nut's crooked smile with the tick at its right end (front
 # view), nut drawing px scaled onto the head (+x shows on the left).
 NUT_MOUTH = [(80, 175), (45, 163), (5, 170), (-30, 192), (-50, 213)]
@@ -86,6 +88,12 @@ ARM = [(0.13, 1.62, -0.98), (0.24, 1.2, -1.3), (0.5, 1.05, -1.62)]
 ARM_R = (0.09, 0.11)            # coxa, femur
 FOOT = (0.72, 0.08, -1.9)
 FORE_R = 0.08
+# v3: the fore leg is a wide flat paddle (Wylie's paint over), narrow at
+# the knee, widest near the bottom, rounded end on the ground.
+PADDLE = [(0.0, 0.09, 0.075), (0.2, 0.17, 0.07), (0.45, 0.23, 0.065), (0.7, 0.26, 0.065), (0.88, 0.25, 0.065),
+          (0.97, 0.2, 0.06), (1.0, 0.11, 0.05)]   # (share knee to foot, half width, half thickness)
+# v3: little flat feet on the four grey legs: length, width, thickness.
+LEG_FOOT = (0.44, 0.17, 0.045)
 SPIKES = 5
 # Praying pose (seen after the rear): the femur points forward and a
 # little up from the shoulder, the fore leg folds back down along it.
@@ -100,7 +108,6 @@ LEG_R = 0.045
 LOOP_SECONDS = 3.6           # one loop: each pair steps once (slow, Wylie)
 SWING = 18                   # degrees each leg swings either side of its rest angle
 LIFT = 0.28                   # studs a leg lifts on its real step
-FEINT = (0.45, 0.07)         # the feint: share of the way forward, lift
 SWAY = 2.5                   # degrees the body sways side to side
 HEAD_TURN = 8                # degrees the head looks left and right
 # Flee
@@ -223,9 +230,9 @@ def arm(side):
         spikes.append(trimesh.creation.cone(radius=0.028, height=0.15, sections=5,
                                             transform=trimesh.geometry.align_vectors((0, 0, 1), tip - base)))
         spikes[-1].apply_translation(base)
-    fore = [kit.sweep([pts[2], (pts[2] + foot) / 2, foot], [FORE_R, FORE_R * 0.85, FORE_R * 0.7],
-                      [FORE_R, FORE_R * 0.85, FORE_R * 0.7], sections=8),
-            kit.ellipsoid(foot, (FORE_R * 0.8,) * 3, rings=5, segments=8)]
+    end = foot + (0, PADDLE[-1][2] - foot[1], 0)
+    fore = [kit.sweep([pts[2] + (end - pts[2]) * u for u, _, _ in PADDLE], [w for _, w, _ in PADDLE],
+                      [h for _, _, h in PADDLE], sections=12, up=(0, 0, 1))]
     cat = kit.trimesh.util.concatenate
     line = cat([kit.outline_shell(m, KEYLINE_W) for m in parts])
     fore_line = cat([kit.outline_shell(m, KEYLINE_W) for m in fore])
@@ -274,18 +281,31 @@ def leg(side, hip, angle, reach, knee_up):
     m = kit.tube(pts, LEG_R, sections=6)
     line = kit.tube(pts, LEG_R + KEYLINE_W, sections=6)
     line.invert()
-    return kit.trimesh.util.concatenate([m]), line, hip
+    # A little flat foot on the ground, pointing on out from the leg.
+    from shapely.geometry import LineString
+    ln, wd, th = LEG_FOOT
+    shape = LineString([(0, 0), (ln - wd, 0)]).buffer(wd / 2, resolution=4)
+    f = kit.flat_shape(list(shape.exterior.coords)[:-1], th)
+    f.apply_transform(trimesh.transformations.rotation_matrix(math.radians(90), (1, 0, 0)))   # lie flat
+    f.apply_transform(trimesh.transformations.rotation_matrix(math.atan2(-d[2], d[0]), (0, 1, 0)))
+    f.apply_translation((foot[0] - d[0] * 0.04, th / 2, foot[2] - d[2] * 0.04))
+    cat = kit.trimesh.util.concatenate
+    return cat([m, f]), cat([line, kit.outline_shell(f, KEYLINE_W)]), hip
 
 
-def walk_keys(sign, phase, hip):
-    """One leg over the loop: its pair steps in the first half (phase 0)
+def walk_keys(sign, phase, hip, front=False):
+    """One leg over the loop: its tripod steps in the first half (phase 0)
     or the second (phase 0.5). Turn about up moves a right foot forward
-    with a positive angle; `sign` flips it for the left."""
+    with a positive angle; `sign` flips it for the left. A front leg steps,
+    comes back, then steps again (v3, Wylie); the others step once, landing
+    with it."""
     def pose(u):
         u = (u - phase) % 1
-        # Step half: 0..0.5. Feint, pull back, pause, step, plant.
-        marks = [(0.0, -1, 0), (0.08, -1 + FEINT[0] * 2, FEINT[1]), (0.17, -1, 0), (0.25, -1, 0),
-                 (0.36, 0, LIFT), (0.46, 1, 0), (0.5, 1, 0), (1.0, -1, 0)]
+        if front:
+            marks = [(0.0, -1, 0), (0.07, 0, LIFT), (0.14, 1, 0), (0.17, 1, 0), (0.22, 0.3, LIFT * 0.5),
+                     (0.27, -0.6, 0), (0.3, -0.6, 0), (0.37, 0.2, LIFT), (0.45, 1, 0), (0.5, 1, 0), (1.0, -1, 0)]
+        else:
+            marks = [(0.0, -1, 0), (0.28, -1, 0), (0.37, 0, LIFT), (0.45, 1, 0), (0.5, 1, 0), (1.0, -1, 0)]
         for (t0, s0, l0), (t1, s1, l1) in zip(marks, marks[1:]):
             if u <= t1:
                 f = (u - t0) / (t1 - t0) if t1 > t0 else 1
@@ -308,18 +328,18 @@ def build():
         b, p = eye(side)
         balls.append(b)
         pupils.append(p)
-    antennae = [kit.tube(smooth([np.array(p) * (s, 1, 1) for p in ANTENNA], 2), 0.022, sections=5, joints=False)
+    antennae = [kit.tube(smooth([np.array(p) * (s, 1, 1) for p in ANTENNA], 2), 0.024, sections=5, joints=False)
                 for s in (1, -1)]
     parts = {
         "Abdomen": ab, "Wings": wg, "Chest": ch, "Head": hd,
-        "Eyes": cat(balls), "Pupils": cat(pupils), "Antennae": cat(antennae),
+        "Eyes": cat(balls), "Pupils": cat(pupils), "AntennaR": antennae[0], "AntennaL": antennae[1],
         "Outline": cat([kit.outline_shell(m, KEYLINE_W) for m in (ab, wg)]),
         "ChestLine": kit.outline_shell(ch, KEYLINE_W),
         "HeadLine": cat([kit.outline_shell(m, KEYLINE_W) for m in [hd]] +
                         [kit.outline_shell(m, KEYLINE_W * 1.3) for m in balls] + [smile(hd)]),
     }
     colours = {"Abdomen": GREY, "Wings": RED, "Chest": RED, "Head": RED, "Eyes": WHITE, "Pupils": BLACK,
-               "Antennae": BLACK, "Outline": BLACK, "ChestLine": BLACK, "HeadLine": BLACK}
+               "AntennaR": BLACK, "AntennaL": BLACK, "Outline": BLACK, "ChestLine": BLACK, "HeadLine": BLACK}
     front_legs = {}
     for side, n in ((1, "R"), (-1, "L")):
         a, line, fore, fore_line, shoulder, knee, foot = arm(side)
@@ -338,12 +358,12 @@ def build():
             colours[f"Leg{n}{i}"], colours[f"LegLine{n}{i}"] = GREY, BLACK
             # Tripods: right front, left middle, right hind, then the others.
             first = (i == "2") == (side == -1)
-            legs.append(([f"Leg{n}{i}", f"LegLine{n}{i}"], h, side, 0 if first else 0.5))
+            legs.append(([f"Leg{n}{i}", f"LegLine{n}{i}"], h, side, 0 if first else 0.5, False))
     for n, (side, shoulder, _, _) in front_legs.items():
         legs.insert(0, ([f"Arm{n}", f"ArmLine{n}", f"Fore{n}", f"ForeLine{n}"], shoulder, side,
-                        0 if side == 1 else 0.5))
+                        0 if side == 1 else 0.5, True))
     mantis = list(parts)
-    head_parts = ["Head", "HeadLine", "Eyes", "Pupils", "Antennae"]
+    head_parts = ["Head", "HeadLine", "Eyes", "Pupils", "AntennaR", "AntennaL"]
     arms = {n: [f"Arm{n}", f"ArmLine{n}", f"Fore{n}", f"ForeLine{n}"] for n in "RL"}
     q = lambda v: round(v, 4)
     # Flee: outer movers first (as the preview nests them).
@@ -365,6 +385,14 @@ def build():
     look = [[q(i / 8), [0, 0, 0], [1, 1, 1], round(HEAD_TURN * math.sin(2 * math.pi * (i / 8 + 0.25)), 3)]
             for i in range(9)]
     moving.append({"parts": head_parts, "hinge": r3(neck), "keys": look, "stillDuring": ["flee"]})
+    # Antennae wave slowly all the time (in the flee too): side to side
+    # once a loop, forward and back twice, the left a little behind.
+    for n, side, lag in (("R", 1, 0.0), ("L", -1, 0.3)):
+        base = np.array(ANTENNA[0]) * (side, 1, 1)
+        for ax, amp, times in (((0, 0, 1), ANTENNA_WAVE[0] * side, 1), ((1, 0, 0), ANTENNA_WAVE[1], 2)):
+            keys = [[q(i / 16), [0, 0, 0], [1, 1, 1], round(amp * math.sin(2 * math.pi * (times * i / 16 + lag)), 3)]
+                    for i in range(17)]
+            moving.append({"parts": [f"Antenna{n}"], "hinge": r3(base), "axis": list(ax), "keys": keys})
     # Front legs fold into the praying pose: the whole leg turns up at the
     # shoulder, then the fore leg folds back down at the knee.
     for n, (side, s, k, f) in front_legs.items():
@@ -375,8 +403,8 @@ def build():
                                     [t_in, [0, 0, 0], [1, 1, 1], round(ang, 2)],
                                     [t_hold, [0, 0, 0], [1, 1, 1], round(ang, 2)],
                                     [t_down, [0, 0, 0], [1, 1, 1], 0], [1, [0, 0, 0], [1, 1, 1], 0]]})
-    for names, h, side, phase in legs:
-        moving.append({"parts": names, "hinge": r3(h), "keys": walk_keys(side, phase, h), "linear": True,
+    for names, h, side, phase, is_front in legs:
+        moving.append({"parts": names, "hinge": r3(h), "keys": walk_keys(side, phase, h, is_front), "linear": True,
                        "stillDuring": ["flee"]})
     # Preview only: ground.
     ground = trimesh.creation.box(extents=(6, 0.04, 7))
