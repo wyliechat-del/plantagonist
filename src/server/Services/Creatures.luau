@@ -25,6 +25,8 @@ local SnailModel = require(ReplicatedStorage.Shared.Config.SnailModel)
 local SnakeModel = require(ReplicatedStorage.Shared.Config.SnakeModel)
 local ToadModel = require(ReplicatedStorage.Shared.Config.ToadModel)
 local ToadMoves = require(ReplicatedStorage.Shared.Config.ToadMoves)
+local MantisModel = require(ReplicatedStorage.Shared.Config.MantisModel)
+local MantisMoves = require(ReplicatedStorage.Shared.Config.MantisMoves)
 local SpiderModel = require(ReplicatedStorage.Shared.Config.SpiderModel)
 local WaspModel = require(ReplicatedStorage.Shared.Config.WaspModel)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
@@ -694,6 +696,83 @@ local function dressToad(root: BasePart): number?
 	return ToadMoves.modelTop * scale - half
 end
 
+local mantisWarned = false
+
+-- Dresses a mantis's root part (the block that is caught and eaten) with a
+-- copy of the Mantis model from ServerStorage, its feet at the bottom of
+-- the block and its chest over the block. Each part keeps its place from
+-- the root (`RestOffset`) and its size (`RestSize`). The client draws the
+-- walk, the waving antennae and the praying flee. Returns the model's top
+-- above the root's middle, or nil (with one warning) without the model.
+local function dressMantis(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(MantisModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not mantisWarned then
+			mantisWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {MantisModel.model}; mantises stay plain blocks. Import models/creatures/{MantisModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "MantisModel"
+	for _, item in model:GetDescendants() do
+		if MantisModel.previewOnly[item.Name] then
+			item:Destroy()
+		end
+	end
+	local scale = MantisModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(MantisModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = MantisModel.importTurn,
+		frontPart = MantisModel.frontPart,
+		rightPart = MantisModel.rightPart,
+		bodyCentre = MantisMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local half = root.Size.Y / 2
+	local c = MantisMoves.bodyCentre
+	local lift = CFrame.new(0, c[2] * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = MantisModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space (studs, ground at y 0) sits in the root's space,
+	-- and which way the import left its axes.
+	root:SetAttribute(
+		"MantisOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("MantisSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("MantisScale", scale)
+	-- Each mantis starts its walk at a different point of the loop.
+	root:SetAttribute("MantisPhase", Util.random() * MantisMoves.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, MantisModel.tag)
+	return MantisMoves.modelTop * scale - half
+end
+
 local function spawnCreature(id: string, territory: string, native: boolean)
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
@@ -752,6 +831,8 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressSnake(part), SnakeModel.labelGap
 		elseif id == "toad" then
 			top, gap = dressToad(part), ToadModel.labelGap
+		elseif id == "mantis" then
+			top, gap = dressMantis(part), MantisModel.labelGap
 		end
 		Util.label(part, label, if top then top + gap else size / 2 + 1)
 	end

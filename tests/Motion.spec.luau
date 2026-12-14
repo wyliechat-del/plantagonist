@@ -7,6 +7,9 @@ local SnakeModel = require("../src/shared/Config/SnakeModel")
 local SnakeMoves = require("../src/shared/Config/SnakeMoves")
 local ToadModel = require("../src/shared/Config/ToadModel")
 local ToadMoves = require("../src/shared/Config/ToadMoves")
+local CreaturesConfig = require("../src/shared/Config/Creatures")
+local MantisModel = require("../src/shared/Config/MantisModel")
+local MantisMoves = require("../src/shared/Config/MantisMoves")
 
 return function(t)
 	t.test("bounce: hops, lands, squishes and comes back", function()
@@ -283,4 +286,52 @@ return function(t)
 			"the flee is its leaps"
 		)
 	end)
+
+	t.test("keys: linear keys blend straight, others ease", function()
+		local keys = { { 0, { 0, 0, 0 }, { 1, 1, 1 }, 0 }, { 1, { 0, 0, 0 }, { 1, 1, 1 }, 10 } }
+		local _, _, eased = Motion.keys(keys, 0.25)
+		local _, _, straight = Motion.keys(keys, 0.25, true)
+		t.expect(math.abs(straight - 2.5) < 1e-9, "a quarter of the way")
+		t.expect(eased < straight, "eased starts slower")
+		-- Between dense keys it lands on the right pair.
+		local dense = {}
+		for i = 0, 10 do
+			table.insert(dense, { i / 10, { 0, 0, 0 }, { 1, 1, 1 }, i })
+		end
+		local _, _, turn = Motion.keys(dense, 0.55, true)
+		t.expect(math.abs(turn - 5.5) < 1e-9, "between keys 6 and 7")
+		local _, _, last = Motion.keys(dense, 1, true)
+		t.expectEqual(last, 10)
+	end)
+
+	t.test(
+		"mantis moves: known parts, unit axes, loops end where they start, prays at rest",
+		function()
+			local flee = 0
+			for _, move in MantisMoves.moves do
+				for _, name in move.parts do
+					t.expect(MantisModel.colours[name] ~= nil, `{name} has a colour`)
+				end
+				local a = move.axis
+				t.expect(math.abs(a[1] * a[1] + a[2] * a[2] + a[3] * a[3] - 1) < 1e-3, "unit axis")
+				t.expectEqual(move.keys[1][1], 0)
+				t.expectEqual(move.keys[#move.keys][1], 1)
+				for i = 2, #move.keys do
+					t.expect(
+						move.keys[i][1] > move.keys[i - 1][1],
+						"keys in order, no two at one time"
+					)
+				end
+				local _, _, ta = Motion.keys(move.keys, 0, move.linear)
+				local _, _, tb = Motion.keys(move.keys, 1, move.linear)
+				t.expect(math.abs(ta - tb) < 1e-6, "same turn at both ends")
+				if move.event == "flee" then
+					flee += 1
+					t.expect(math.abs(ta) < 1e-6, "the flee starts and ends at rest")
+				end
+			end
+			t.expect(flee >= 5, "rear and both front legs fold")
+			t.expectEqual(CreaturesConfig.frightCoil.mantis.seconds, MantisMoves.fleeSeconds)
+		end
+	)
 end

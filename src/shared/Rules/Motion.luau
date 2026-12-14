@@ -32,18 +32,32 @@ end
 
 -- Keyframes (as in the previews' `keys` mover) at `share` (0 to 1) of an
 -- event: each key is { share, offset { x, y, z }, scale { x, y, z }, turn
--- (degrees about up), opacity? }, eased in and out between keys. Returns
--- the offset, the scale (as { x, y, z }), the turn and the opacity (1 when
--- the keys don't say).
-function Motion.keys(keys: { any }, share: number): ({ number }, { number }, number, number)
-	local i = 1
-	while i < #keys - 1 and share > keys[i + 1][1] do
-		i += 1
+-- (degrees about up), opacity? }, eased in and out between keys (or
+-- blended straight with `linear`, for dense keys like the mantis's legs).
+-- Returns the offset, the scale (as { x, y, z }), the turn and the opacity
+-- (1 when the keys don't say).
+function Motion.keys(
+	keys: { any },
+	share: number,
+	linear: boolean?
+): ({ number }, { number }, number, number)
+	-- The last key at or before `share` (below the last key), by halves.
+	local lo, hi = 1, math.max(1, #keys - 1)
+	while lo < hi do
+		local mid = (lo + hi + 1) // 2
+		if share > keys[mid][1] then
+			lo = mid
+		else
+			hi = mid - 1
+		end
 	end
+	local i = lo
 	local a, b = keys[i], keys[i + 1] or keys[i]
 	local span = b[1] - a[1]
 	local f = if span > 0 then math.clamp((share - a[1]) / span, 0, 1) else 1
-	f = f * f * (3 - 2 * f)
+	if not linear then
+		f = f * f * (3 - 2 * f)
+	end
 	local function mix(x: number, y: number): number
 		return x + (y - x) * f
 	end

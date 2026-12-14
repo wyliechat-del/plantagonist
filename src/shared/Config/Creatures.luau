@@ -63,8 +63,11 @@ Creatures.fleeRise = table.freeze({
 -- flee, Config/SnakeMoves). They stay put for `seconds` (the preview's
 -- flee clip, SnakeModel.fleeSeconds) and, with `faceThreat`, turn to face
 -- the plant that scared them. They can still be eaten while coiled.
+-- The mantis (build 26E) stops the same way and prays where it stands
+-- for MantisMoves.fleeSeconds.
 Creatures.frightCoil = table.freeze({
 	snake = table.freeze({ seconds = 3, faceThreat = true }),
+	mantis = table.freeze({ seconds = 3 }),
 })
 -- Creatures that spawn in the hiding grass (Map.HidingGrass) of their own
 -- quarter where they can (Wylie, build 25G: snakes in the River
@@ -79,6 +82,7 @@ Creatures.grounded = table.freeze({
 	snail = true,
 	snake = true,
 	toad = true,
+	mantis = true,
 })
 -- Creatures that move in hops (Wylie, build 26D: the toad): forward only
 -- while in the air, with a sit after every few hops; frightened, they

@@ -25,6 +25,7 @@ for _, name in
 		"Wasps",
 		"Snakes",
 		"Toads",
+		"Mantises",
 		"CowPoo",
 	}
 do

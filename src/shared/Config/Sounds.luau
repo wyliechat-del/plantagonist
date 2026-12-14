@@ -112,7 +112,6 @@ Sounds.creatureLoops = table.freeze({
 	toad = "toad",
 	snake = "snakeHiss",
 	snail = "snail",
-	mantis = "mantis",
 	eel = "swimmer",
 	blowfish = "swimmer",
 	bat = "bat",
@@ -127,6 +126,9 @@ Sounds.creatureFright = table.freeze({
 	snail = table.freeze({ sound = "snailHide", replaces = true, stopAtEnd = true }),
 	bat = table.freeze({ sound = "batSqueal", replaces = true }),
 	snake = table.freeze({ replaces = true }),
+	-- The mantis walks in silence and plays its angelic sound only while
+	-- it prays (Wylie, build 26E).
+	mantis = table.freeze({ sound = "mantis", stopAtEnd = true }),
 	chameleon = table.freeze({ sound = "chameleonTongue" }),
 	skunk = table.freeze({ sound = "skunkSpray" }),
 	stickInsect = table.freeze({ sound = "stickInsectFlee" }),
