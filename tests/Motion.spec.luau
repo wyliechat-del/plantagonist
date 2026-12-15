@@ -10,6 +10,7 @@ local ToadMoves = require("../src/shared/Config/ToadMoves")
 local CreaturesConfig = require("../src/shared/Config/Creatures")
 local MantisModel = require("../src/shared/Config/MantisModel")
 local MantisMoves = require("../src/shared/Config/MantisMoves")
+local EelMoves = require("../src/shared/Config/EelMoves")
 
 return function(t)
 	t.test("bounce: hops, lands, squishes and comes back", function()
@@ -334,4 +335,36 @@ return function(t)
 			t.expectEqual(CreaturesConfig.frightCoil.mantis.seconds, MantisMoves.fleeSeconds)
 		end
 	)
+
+	t.test("eel moves: coloured parts, flee starts and ends at rest, swim loops", function()
+		local flee = 0
+		for _, move in EelMoves.moves do
+			for _, name in move.parts do
+				t.expect(EelMoves.colours[name] ~= nil, `{name} has a colour`)
+			end
+			t.expect(#move.keys >= 2, "each move has keys")
+			for i = 2, #move.keys do
+				t.expect(move.keys[i][1] >= move.keys[i - 1][1], "keys in order")
+			end
+			local a, _, qa = Motion.pose(move.keys, 0, move.linear)
+			local b, _, qb = Motion.pose(move.keys, 1, move.linear)
+			if move.event == "flee" then
+				flee += 1
+				for _, pose in { { a, qa }, { b, qb } } do
+					local o, q = pose[1], pose[2]
+					t.expect(math.abs(o[1]) + math.abs(o[2]) + math.abs(o[3]) < 1e-3, "no offset")
+					t.expect(math.abs(q[4]) > 0.9999, "no turn")
+				end
+			else
+				-- A loop ends where it starts.
+				for i = 1, 3 do
+					t.expect(math.abs(a[i] - b[i]) < 1e-3, "offset loops")
+				end
+				local dot = qa[1] * qb[1] + qa[2] * qb[2] + qa[3] * qb[3] + qa[4] * qb[4]
+				t.expect(math.abs(dot) > 0.9999, "turn loops")
+			end
+		end
+		t.expect(flee > 0, "has flee moves")
+		t.expect(EelMoves.leapSeconds < EelMoves.fleeSeconds, "the leap is part of the flee")
+	end)
 end

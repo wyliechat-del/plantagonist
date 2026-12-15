@@ -1284,4 +1284,32 @@ return function(t)
 		end
 		t.expectEqual(MapRules.nextCaveEye(3, lit, nil, random), nil)
 	end)
+
+	t.test("nearestAllowedSpot: an eel on the bank finds the river close by", function()
+		local EelModel = require("../src/shared/Config/EelModel")
+		local cx, cz = Map.River.centreLine[3][1], Map.River.centreLine[3][2]
+		local x, z = cx + Map.River.width / 2 + 6, cz
+		t.expectEqual(MapRules.areaAt(Map, x, z, HillsShape), "Land")
+		local wx, wz = MapRules.nearestAllowedSpot(
+			Map,
+			"Wet",
+			x,
+			z,
+			EelModel.searchStep,
+			EelModel.searchRadius,
+			EelModel.searchDirections,
+			HillsShape
+		)
+		t.expect(wx ~= nil and wz ~= nil, "found water")
+		local area = MapRules.areaAt(Map, wx :: number, wz :: number, HillsShape)
+		t.expect(area == "Water" or area == "Marsh", "in the water or the swamp")
+		local distance = math.sqrt(((wx :: number) - x) ^ 2 + ((wz :: number) - z) ^ 2)
+		t.expect(distance <= 6 + EelModel.searchStep * 2, "close by")
+		-- Already in the water: stays put.
+		local sx, sz = MapRules.nearestAllowedSpot(Map, "Wet", cx, cz, 2, 40, 16, HillsShape)
+		t.expectEqual(sx, cx)
+		t.expectEqual(sz, cz)
+		-- Nothing near: nil.
+		t.expectEqual(MapRules.nearestAllowedSpot(Map, "Wet", 300, 300, 2, 10, 8, HillsShape), nil)
+	end)
 end

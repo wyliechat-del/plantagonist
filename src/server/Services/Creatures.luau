@@ -17,6 +17,8 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local BeeModel = require(ReplicatedStorage.Shared.Config.BeeModel)
 local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
+local EelModel = require(ReplicatedStorage.Shared.Config.EelModel)
+local EelMoves = require(ReplicatedStorage.Shared.Config.EelMoves)
 local FlyModel = require(ReplicatedStorage.Shared.Config.FlyModel)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
@@ -67,6 +69,11 @@ export type Creature = {
 	-- loop it is (seconds added to the server clock), as the client draws it.
 	hopPhase: number?,
 	walkPhase: number?,
+	-- Eels (build 26G): out of the water after a flee and wriggling back,
+	-- and the height its body's bottom sits at now (eased between the
+	-- water's surface and the ground).
+	stranded: boolean?,
+	baseY: number?,
 }
 
 type Cow = {
@@ -621,6 +628,85 @@ local function dressSnake(root: BasePart): number?
 	return SnakeModel.height * scale - half
 end
 
+local eelWarned = false
+
+-- Dresses an eel's root part (the block that is caught and eaten) with a
+-- copy of the Eel model from ServerStorage, its body's bottom at the
+-- bottom of the block and the model point EelModel.blockCentre over the
+-- block. Each part keeps its place from the root (`RestOffset`) and its
+-- size (`RestSize`). The client draws the swim, the jaw, the fins and the
+-- flee leap. Returns the model's top above the root's middle, or nil
+-- (with one warning) without the model.
+local function dressEel(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(EelModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not eelWarned then
+			eelWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {EelModel.model}; eels stay plain blocks. Import models/creatures/{EelModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "EelModel"
+	for _, item in model:GetDescendants() do
+		if EelModel.previewOnly[item.Name] then
+			item:Destroy()
+		end
+	end
+	local scale = EelModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(EelModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = EelModel.importTurn,
+		frontPart = EelModel.frontPart,
+		bodyCentre = EelMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local signs = Vector3.new(signX, 1, signZ)
+	local c, b = EelMoves.bodyCentre, EelModel.blockCentre
+	local half = root.Size.Y / 2
+	-- Moves the head's middle so that the model point blockCentre lands at
+	-- the bottom middle of the block.
+	local liftPosition = Vector3.new(0, -half, 0)
+		- Vector3.new(b[1] - c[1], b[2] - c[2], b[3] - c[3]) * signs * scale
+	local lift = CFrame.new(liftPosition)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = EelMoves.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			item.Transparency = 0
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space sits in the root's space, and which way the import
+	-- left its axes.
+	root:SetAttribute("EelOrigin", liftPosition - Vector3.new(c[1], c[2], c[3]) * signs * scale)
+	root:SetAttribute("EelSigns", signs)
+	root:SetAttribute("EelScale", scale)
+	root:SetAttribute("EelPhase", Util.random() * EelMoves.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, EelModel.tag)
+	return EelMoves.modelTop * scale - half
+end
+
 local toadWarned = false
 
 -- Dresses a toad's root part (the block that is caught and eaten) with a
@@ -832,6 +918,8 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressToad(part), ToadModel.labelGap
 		elseif id == "mantis" then
 			top, gap = dressMantis(part), MantisModel.labelGap
+		elseif id == "eel" then
+			top, gap = dressEel(part), EelModel.labelGap
 		end
 		Util.label(part, label, if top then top + gap else size / 2 + 1)
 	end
@@ -939,6 +1027,23 @@ local function spawnTick()
 end
 
 local function newTarget(creature: Creature)
+	if creature.stranded then
+		-- Out of the water: back to the nearest water or swamp.
+		local wx, wz = MapRules.nearestAllowedSpot(
+			Map,
+			creature.area,
+			creature.x,
+			creature.z,
+			EelModel.searchStep,
+			EelModel.searchRadius,
+			EelModel.searchDirections,
+			HillsShape
+		)
+		if wx and wz then
+			creature.targetX, creature.targetZ = wx, wz
+			return
+		end
+	end
 	local tx, tz =
 		Steering.wanderTarget(creature.x, creature.z, CreaturesConfig.wanderRadius, Util.random)
 	-- Prefer a spot in the creature's own area (river, marsh, tunnel...).
@@ -994,6 +1099,7 @@ local function endDodge(creature: Creature, now: number)
 		CreaturesConfig.fleeRise[creature.id]
 		or CreaturesConfig.frightCoil[creature.id]
 		or CreaturesConfig.hopper[creature.id]
+		or CreaturesConfig.leapSwim[creature.id]
 	then
 		creature.dodgeX, creature.dodgeZ = 0, 0
 		return
@@ -1020,6 +1126,20 @@ local function moveTick(dt: number)
 		local isFly = creature.id == "fly"
 		local oldX, oldZ = creature.x, creature.z
 		local oldGround = groundFor(creature.area, oldX, oldZ)
+		local leapSwim = CreaturesConfig.leapSwim[creature.id]
+		if leapSwim and now >= creature.dodgeUntil then
+			-- A flee can carry an eel out of the water (Wylie, build 26G):
+			-- on land it wriggles back to the nearest water or swamp.
+			local onLand = not MapRules.creatureAllowed(
+				creature.area,
+				MapRules.areaAt(Map, oldX, oldZ, HillsShape)
+			)
+			if onLand ~= (creature.stranded == true) then
+				creature.stranded = onLand
+				creature.part:SetAttribute("Stranded", onLand)
+				newTarget(creature)
+			end
+		end
 		if not isFly and now >= creature.dodgeUntil and now >= creature.dodgeReadyAt then
 			-- Dodge only at the last moment, then carry on.
 			local nearest, nearestDistance = nil, CreaturesConfig.dodgeDistance
@@ -1041,8 +1161,9 @@ local function moveTick(dt: number)
 				local rise = CreaturesConfig.fleeRise[creature.id]
 				local coil = CreaturesConfig.frightCoil[creature.id]
 				local hopper = CreaturesConfig.hopper[creature.id]
-				if hopper then
-					-- Leaps straight away from the plant (Wylie).
+				if hopper or leapSwim then
+					-- Leaps straight away from the plant (Wylie: the toad,
+					-- and the eel's arch).
 					local ax, az = oldX - nearest.x, oldZ - nearest.z
 					local length = math.sqrt(ax * ax + az * az)
 					if length > 0.001 then
@@ -1051,6 +1172,7 @@ local function moveTick(dt: number)
 				end
 				local seconds = if hopper
 					then ToadMoves.fleeSeconds
+					elseif leapSwim then EelMoves.fleeSeconds
 					elseif circle then CreaturesConfig.frightHopSeconds + circle.seconds
 					elseif hide then CreaturesConfig.frightHopSeconds + hide.seconds
 					elseif rise then rise.seconds
@@ -1076,6 +1198,12 @@ local function moveTick(dt: number)
 					ToadMoves.airFrom,
 					ToadMoves.airTo
 				) * dt
+				elseif CreaturesConfig.leapSwim[creature.id] then Steering.leapSwimSpeed(
+					now - creature.dodgeStart,
+					EelMoves.leapSeconds,
+					EelMoves.leapSpeed,
+					EelMoves.swimSpeed
+				) * dt
 				else CreaturesConfig.dodgeSpeed * dt
 			local dx, dz = creature.dodgeX, creature.dodgeZ
 			local circle = CreaturesConfig.fleeCircle[creature.id]
@@ -1099,6 +1227,7 @@ local function moveTick(dt: number)
 		else
 			local speed = if isFly
 				then CreaturesConfig.flies.speed
+				elseif creature.stranded then EelModel.wriggleSpeed
 				else CreaturesConfig.wanderSpeed
 					* (CreaturesConfig.wanderSpeedShare[creature.id] or 1)
 			local hopPhase = creature.hopPhase
@@ -1140,6 +1269,9 @@ local function moveTick(dt: number)
 		end
 		if
 			not isFly
+			-- A fleeing eel may leave the water, and a stranded one crosses
+			-- land on its way back.
+			and not (leapSwim and (now < creature.dodgeUntil or creature.stranded))
 			and not MapRules.creatureAllowed(
 				creature.area,
 				MapRules.areaAt(Map, nx, nz, HillsShape)
@@ -1179,12 +1311,22 @@ local function moveTick(dt: number)
 					rise.upShare,
 					rise.downShare
 				)
-				elseif coil or CreaturesConfig.hopper[creature.id] then 0
+				elseif coil or CreaturesConfig.hopper[creature.id] or leapSwim then 0
 				else Steering.hop(
 					now - creature.dodgeStart,
 					CreaturesConfig.frightHopSeconds,
 					CreaturesConfig.frightHopHeight
 				))
+		if leapSwim then
+			-- Swims at the surface (its back out of the water), lies on the
+			-- ground on land, and eases between the two.
+			local surface = MapBuilder.groundOrWaterY(nx, nz) - EelModel.waterline * EelModel.scale
+			local target = math.max(ground, surface)
+			local base = creature.baseY or target
+			local most = EelModel.settleSpeed * dt
+			creature.baseY = base + math.clamp(target - base, -most, most)
+			ground = creature.baseY :: number
+		end
 		local position = Vector3.new(creature.x, ground + height, creature.z)
 		local facing = Vector3.new(creature.x - oldX, 0, creature.z - oldZ)
 		local from = creature.fleeFrom

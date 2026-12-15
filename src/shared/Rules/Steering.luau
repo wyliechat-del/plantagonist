@@ -155,6 +155,18 @@ function Steering.hopSpeed(
 	return forward / ((airTo - airFrom) * seconds)
 end
 
+-- Forward speed (studs per second) of a fleeing eel, `elapsed` seconds
+-- into its flee: `leapSpeed` during the leap (its first `leapSeconds`),
+-- then `swimSpeed`.
+function Steering.leapSwimSpeed(
+	elapsed: number,
+	leapSeconds: number,
+	leapSpeed: number,
+	swimSpeed: number
+): number
+	return if elapsed < leapSeconds then leapSpeed else swimSpeed
+end
+
 -- How far a creature with a clockwork walk (the mantis) has gone since the
 -- start of its loop, at `share` (0 to 1) of it: `forward` studs for each
 -- step in `steps` ({ from, to } shares), eased in and out over the step

@@ -83,6 +83,7 @@ Creatures.grounded = table.freeze({
 	snake = true,
 	toad = true,
 	mantis = true,
+	eel = true,
 })
 -- Creatures that move in hops (Wylie, build 26D: the toad): forward only
 -- while in the air, with a sit after every few hops; frightened, they
@@ -90,6 +91,13 @@ Creatures.grounded = table.freeze({
 -- Config/ToadMoves (from the previews); the client draws the hops.
 Creatures.hopper = table.freeze({
 	toad = true,
+})
+-- Creatures that flee with a leap and a fast swim (Wylie, build 26G: the
+-- eel): straight away from the plant, at the speeds in Config/EelMoves
+-- (the client draws the arch). The flee may leave the water; afterwards
+-- the eel wriggles back (Config/EelModel).
+Creatures.leapSwim = table.freeze({
+	eel = true,
 })
 -- Creatures with a clockwork walk (Wylie, build 26F: the mantis): one leg
 -- at a time, the body moving forward only during each step (much slower

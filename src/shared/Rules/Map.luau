@@ -683,6 +683,38 @@ function MapRules.creatureAllowed(home: string, area: string): boolean
 	return MapRules.spawnAllowed(home, area)
 end
 
+-- The nearest spot to `x`, `z` where a creature that belongs in `home`
+-- may be (see `creatureAllowed`): looked for in rings `step` studs apart,
+-- out to `radius`, at `directions` spots a ring. Returns `x`, `z` when it
+-- is allowed there already, and nil when nothing is found (build 26G: an
+-- eel that a flee carried out of the water wriggles back to it).
+function MapRules.nearestAllowedSpot(
+	map: any,
+	home: string,
+	x: number,
+	z: number,
+	step: number,
+	radius: number,
+	directions: number,
+	hills: any?
+): (number?, number?)
+	if MapRules.creatureAllowed(home, MapRules.areaAt(map, x, z, hills)) then
+		return x, z
+	end
+	local distance = step
+	while distance <= radius do
+		for index = 0, directions - 1 do
+			local angle = index / directions * math.pi * 2
+			local sx, sz = x + math.cos(angle) * distance, z + math.sin(angle) * distance
+			if MapRules.creatureAllowed(home, MapRules.areaAt(map, sx, sz, hills)) then
+				return sx, sz
+			end
+		end
+		distance += step
+	end
+	return nil, nil
+end
+
 -- Where the grass clumps stand in a hiding grass `circle` ({ x, z,
 -- radius }): a staggered grid `clumpSpacing` apart, each spot moved up to
 -- `clumpSpread` by `random` (0 to 1), none closer than `clumpEdgeMargin` to

@@ -104,4 +104,11 @@ return function(t)
 			t.expect(math.abs(gone - 0.4) < 1e-6, "a loop is two steps")
 		end
 	)
+
+	t.test("leapSwimSpeed: the leap's speed, then the faster swim", function()
+		t.expectEqual(Steering.leapSwimSpeed(0, 1, 6, 9), 6)
+		t.expectEqual(Steering.leapSwimSpeed(0.99, 1, 6, 9), 6)
+		t.expectEqual(Steering.leapSwimSpeed(1, 1, 6, 9), 9)
+		t.expectEqual(Steering.leapSwimSpeed(2.5, 1, 6, 9), 9)
+	end)
 end
