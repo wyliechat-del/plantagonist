@@ -1321,7 +1321,10 @@ local function moveTick(dt: number)
 			-- Swims at the surface (its back out of the water), lies on the
 			-- ground on land, and eases between the two.
 			local surface = MapBuilder.groundOrWaterY(nx, nz) - EelModel.waterline * EelModel.scale
-			local target = math.max(ground, surface)
+			local onGrass = MapBuilder.groundMaterial(nx, nz)
+				== (Enum.Material :: any)[EelModel.grassMaterial]
+			local land = ground + (if onGrass then EelModel.grassLift else 0)
+			local target = math.max(land, surface)
 			local base = creature.baseY or target
 			local most = EelModel.settleSpeed * dt
 			creature.baseY = base + math.clamp(target - base, -most, most)

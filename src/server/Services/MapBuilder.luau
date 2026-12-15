@@ -5391,6 +5391,17 @@ function MapBuilder.groundY(x: number, z: number): number
 	return if result then result.Position.Y else GROUND
 end
 
+-- The material of the ground `groundY` finds at (x, z) (a terrain
+-- material, or the part's), or nil before the map is built or off it.
+function MapBuilder.groundMaterial(x: number, z: number): Enum.Material?
+	if folder == nil then
+		return nil
+	end
+	local result =
+		workspace:Raycast(Vector3.new(x, GROUND + 200, z), Vector3.new(0, -400, 0), rayParams)
+	return if result then result.Material else nil
+end
+
 -- Like `groundY`, but stops on water too (the river's surface).
 local waterParams: RaycastParams? = nil
 function MapBuilder.groundOrWaterY(x: number, z: number): number

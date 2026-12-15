@@ -39,6 +39,12 @@ EelModel.labelGap = 1
 -- bottom) that sits at the water's surface: the body's middle, so the
 -- back, the fin and the eyes stay out of the water.
 EelModel.waterline = 0.48
+-- On land, on terrain grass with blades (this material), it lies on top
+-- of the blades, `grassLift` studs up (Wylie, build 26H: not sunk into
+-- the grass; 1 is a guess at the blades' height). On the plain strip by
+-- the water and in the swamp mud it lies on the ground.
+EelModel.grassMaterial = "LeafyGrass"
+EelModel.grassLift = 1
 -- How fast (studs a second) the eel sinks to the ground or rises to the
 -- surface when it goes between land and water, so it doesn't jump.
 EelModel.settleSpeed = 3
