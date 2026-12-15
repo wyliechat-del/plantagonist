@@ -58,7 +58,8 @@ PIECES = 22
 PIECE = BODY_LENGTH / PIECES
 R_NECK, R_MAX, R_TAIL = 0.48, 0.55, 0.07   # body radius at the neck, widest, tail tip
 R_MAX_AT = 0.15                  # share of the body where it is widest
-FIN_H = 0.22                    # back fin height at the front, tapering to the tail
+FIN_H = 0.22 * 1.5              # back fin height at the front, tapering to the tail (v2: 150%)
+FIN_FRONT = -0.4                # v2: a triangle rises from the head here to the fin's start
 FIN_THICK = 0.05
 
 # Head: (z, half width, half height, centre height) from snout to neck.
@@ -71,7 +72,7 @@ TEETH = 6                       # teeth along each side of each jaw
 EYE = (0.27, 0.9, -0.7)       # right eye (x mirrored)
 EYE_R = 0.27
 PUPIL_R = 0.15                 # Wylie: bigger than the fly's (fly 0.1 on 0.27)
-PUPIL_LOOK = (0.25, -0.15, -1.0)
+PUPIL_LOOK = (0.25, 0.2, -1.0)   # v2: looking a little up
 SIDE_FIN = [(0.0, 0.0), (0.19, -0.29), (0.67, -0.42), (0.99, -0.29), (1.06, 0.03), (0.8, 0.19), (0.32, 0.16)]
 SIDE_FIN_AT = (0.42, 0.34, 0.45)   # right fin root (x mirrored)
 FIN_PADDLE = 18                 # degrees the side fins paddle
@@ -136,6 +137,21 @@ def back_fin(s0, s1):
     outline = [(-h - 0.1, r0 * 0.7), (h + 0.1, r1 * 0.7), (h + 0.1, r1 + f1), (-h - 0.1, r0 + f0)]
     m = kit.flat_shape(outline, FIN_THICK)       # in x (here z) and y, thickness along z
     m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (0, 1, 0)))  # thickness along x
+    v = m.vertices.copy()
+    v[:, 2] = -v[:, 2]
+    m.vertices = v
+    m.fix_normals()
+    return m
+
+
+def fin_front():
+    """v2 (Wylie): a triangle from the back of the head up to the front of
+    the back fin, so the fin doesn't start with a straight edge."""
+    top_head = float(np.interp(FIN_FRONT, [p[0] for p in HEAD], [p[3] + p[2] for p in HEAD]))
+    top_fin = 2 * R_NECK + FIN_H + 0.04
+    outline = [(FIN_FRONT, top_head - 0.08), (0.12, R_NECK * 1.7), (0.12, top_fin)]
+    m = kit.flat_shape(outline, FIN_THICK)
+    m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (0, 1, 0)))
     v = m.vertices.copy()
     v[:, 2] = -v[:, 2]
     m.vertices = v
@@ -339,7 +355,10 @@ def build():
         f = side_fin(side)
         parts[f"Fin{n}"], parts[f"FinLine{n}"] = f, kit.outline_shell(f, KEYLINE_W * 0.8)
         colours[f"Fin{n}"], colours[f"FinLine{n}"] = YELLOW, BLACK
-    head_parts = ["Head", "HeadLine", "Jaw", "JawLine", "Mouth", "Teeth", "JawTeeth", "Eyes", "Pupils", "EyeLine",
+    ff = fin_front()
+    parts["FinFront"], parts["FinFrontLine"] = ff, kit.outline_shell(ff, KEYLINE_W * 0.6)
+    colours["FinFront"], colours["FinFrontLine"] = YELLOW, BLACK
+    head_parts = ["FinFront", "FinFrontLine", "Head", "HeadLine", "Jaw", "JawLine", "Mouth", "Teeth", "JawTeeth", "Eyes", "Pupils", "EyeLine",
                   "FinR", "FinLineR", "FinL", "FinLineL"]
     groups = [(head_parts, 0.0, (0, R_NECK, 0))]
     for k in range(PIECES):
