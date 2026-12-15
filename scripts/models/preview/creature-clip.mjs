@@ -37,6 +37,7 @@ function travelAt(keys, t) {
 const still = { keys: [[0, [0, 0, 0], [1, 1, 1], 0], [1, [0, 0, 0], [1, 1, 1], 0]] };
 const normal = info.moving.find((m) => m.travel && !m.onEvent) || still;
 const flee = info.moving.find((m) => m.travel && m.onEvent === "flee") || still;
+// AZ / EL (env) set the camera's azimuth and elevation (default -65, 12).
 // LOOPS=n (env) plays the normal loop n times before the flee (the bull ant's walk is short).
 const loops = Number(process.env.LOOPS || 1);
 const parts = [...Array(loops)].map(() => [null, normal, info.loopSeconds]).concat([
@@ -52,8 +53,8 @@ for (const [event, mv, seconds] of parts) {
     const time = hold ? 0.9999 : real / seconds;
     const z = travelAt(mv.keys, time);
     const f = join(outDir, "f", `${String(frames.length).padStart(3, "0")}.png`);
-    await page.evaluate((o) => window.draw(o), { azimuth: -65, elevation: 12, zoom: Number(process.argv[7] || 1.3), aim: [0, Number(process.argv[5] || 2.0), z + Number(process.argv[6] || 0.3)], time, event, seconds: real });
-    await page.screenshot({ path: f });
+    await page.evaluate((o) => window.draw(o), { azimuth: Number(process.env.AZ || -65), elevation: Number(process.env.EL || 12), zoom: Number(process.argv[7] || 1.3), aim: [0, Number(process.argv[5] || 2.0), z + Number(process.argv[6] || 0.3)], time, event, seconds: real });
+    await page.screenshot({ path: f, clip: { x: 0, y: 0, width: 500, height: 500 } });   // the canvas is 500 square
     frames.push(f);
   }
 }
