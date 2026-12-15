@@ -56,7 +56,7 @@ PROFILE = [(-1.75, 0.02), (-1.73, 0.2), (-1.66, 0.36), (-1.52, 0.5), (-1.28, 0.6
 THIN = 0.72                   # half width as a share of half height (a thin fish)
 BELLY_CUT = -0.22             # belly below this height from the middle
 # Eyes: big and bulging out of the head sides, pupils looking outward.
-EYE = (0.36, 0.22, -0.95)     # right eye centre from (0, BODY_Y, 0)
+EYE = (0.34, 0.22, -1.15)     # right eye centre from (0, BODY_Y, 0); v2 0.2 forward (Wylie)
 EYE_R = 0.3
 PUPIL_R = 0.15
 PUPIL_LOOK = (1.0, 0.1, -0.3)
@@ -86,6 +86,7 @@ SPIKE_HIDE = 0.78             # spike scale inside the ball while it swells (tip
 EYE_ON_BALL = (0.55, 0.33, -0.77)  # direction from the ball middle
 FIN_ON_BALL = (0.98, -0.05, 0.2)
 POUT_ON_BALL = (0.0, -0.18, -1.0)
+PUPIL_AHEAD = 73              # v2 (Wylie): on the ball the pupils turn this far about up to look ahead
 POUT_R, POUT_LIP = 0.3, 0.13  # pout ring radius and lip thickness
 
 # Motion
@@ -320,14 +321,7 @@ def build():
     spike_names = ["Spikes", "SpikeLine"]
     pout_names = ["Pout", "PoutHole"]
     moving = []
-    # Always: the tail sweeps, side fins paddle (inner pivots, listed first).
     tail_root = c + (0, 0, TAIL_ROOT)
-    moving.append({"parts": ["Tail", "TailLine"], "hinge": r3(tail_root), "axis": y_axis,
-                   "from": -TAIL_SWEEP, "to": TAIL_SWEEP, "cycles": TAIL_CYCLES})
-    for s, tag in ((1, "R"), (-1, "L")):
-        root = c + np.array(SIDE_ROOT) * (s, 1, 1)
-        moving.append({"parts": [f"Fin{tag}", f"FinLine{tag}"], "hinge": r3(root), "axis": y_axis,
-                       "from": s * FIN_PADDLE[0], "to": s * FIN_PADDLE[1], "cycles": FIN_CYCLES})
     # Flee: swap, swell, ride out.
     moving.append({"parts": body_names, "hinge": r3(c), "onEvent": "flee", "keys": body_keys})
     moving.append({"parts": ball_names, "hinge": r3(bc), "onEvent": "flee", "keys": ball_keys, "hiddenAtRest": True})
@@ -340,6 +334,9 @@ def build():
         target = bc + unit(np.array(EYE_ON_BALL) * (s, 1, 1)) * (BALL_R + EYE_R * 0.1)
         moving.append({"parts": [f"Eye{tag}", f"Pupil{tag}", f"EyeLine{tag}"], "hinge": r3(ec), "onEvent": "flee",
                        "keys": ride(target - ec)})
+        # Listed after the ride, so an inner pivot: the pupil turns from looking out to looking ahead.
+        moving.append({"parts": [f"Pupil{tag}"], "hinge": r3(ec), "axis": y_axis, "onEvent": "flee",
+                       "keys": ride(zero, turn=s * PUPIL_AHEAD)})
         root = c + np.array(SIDE_ROOT) * (s, 1, 1)
         target = bc + unit(np.array(FIN_ON_BALL) * (s, 1, 1)) * (BALL_R - 0.1)
         moving.append({"parts": [f"Fin{tag}", f"FinLine{tag}"], "hinge": r3(root), "onEvent": "flee",
@@ -353,6 +350,15 @@ def build():
         # Turned back so it stands out from the ball's skin there.
         moving.append({"parts": [n, n + "Line"], "hinge": r3(root), "axis": x_axis, "onEvent": "flee",
                        "keys": ride(target - root, turn=up * 50)})
+    # Always: the tail sweeps, side fins paddle. Listed after the flee
+    # movers: a later mover is an inner pivot, so the flaps turn about the
+    # fin roots wherever the flee has carried them.
+    moving.append({"parts": ["Tail", "TailLine"], "hinge": r3(tail_root), "axis": y_axis,
+                   "from": -TAIL_SWEEP, "to": TAIL_SWEEP, "cycles": TAIL_CYCLES})
+    for s, tag in ((1, "R"), (-1, "L")):
+        root = c + np.array(SIDE_ROOT) * (s, 1, 1)
+        moving.append({"parts": [f"Fin{tag}", f"FinLine{tag}"], "hinge": r3(root), "axis": y_axis,
+                       "from": s * FIN_PADDLE[0], "to": s * FIN_PADDLE[1], "cycles": FIN_CYCLES})
 
     extras = {"moving": moving, "loopSeconds": SWIM_SECONDS, "eventSeconds": {"flee": FLEE_SECONDS},
               "hiddenAtRest": ball_names + spike_names + pout_names, "alwaysRealTime": True,
@@ -364,8 +370,53 @@ def build():
     return parts, colours, extras
 
 
+# Preview scene only (v2): river water, river bed and a grass bank, written
+# to a second GLB for blowfish-preview.mjs; the game GLB never has them.
+WATER_Y = BODY_Y + 0.72 + 0.25   # the fish's back sits just under the surface
+BED_Y = -0.8
+BANK_EDGE = 4.0                  # x where the bank starts
+BANK_UP = 0.4                    # bank top above the water
+
+
+def scene_parts():
+    box = trimesh.creation.box
+    water = box(extents=(80, 0.02, 120))
+    water.apply_translation((BANK_EDGE - 40, WATER_Y, -30))
+    bed = box(extents=(80, 0.1, 120))
+    bed.apply_translation((BANK_EDGE - 40, BED_Y - 0.05, -30))
+    marks = []
+    for z in np.arange(-88, 28, 2.0):
+        m = box(extents=(80, 0.02, 0.3))
+        m.apply_translation((BANK_EDGE - 40, BED_Y + 0.01, z))
+        marks.append(m)
+    for x in np.arange(-76, BANK_EDGE, 2.0):
+        m = box(extents=(0.3, 0.02, 120))
+        m.apply_translation((x, BED_Y + 0.01, -30))
+        marks.append(m)
+    bank = box(extents=(30, WATER_Y + BANK_UP - BED_Y, 120))
+    bank.apply_translation((BANK_EDGE + 15, (WATER_Y + BANK_UP + BED_Y) / 2, -30))
+    blades = []
+    rng = np.random.default_rng(3)
+    for _ in range(500):   # tufts so the bank reads as grass
+        x, z = rng.uniform(BANK_EDGE + 0.2, BANK_EDGE + 12), rng.uniform(-30, 20)
+        c = trimesh.creation.cone(radius=0.06, height=0.25, sections=4)
+        c.apply_translation((x, WATER_Y + BANK_UP, z))
+        blades.append(c)
+    parts = {"PreviewWater": water, "PreviewBed": bed, "PreviewBedMarks": trimesh.util.concatenate(marks),
+             "PreviewBank": bank, "PreviewGrass": trimesh.util.concatenate(blades)}
+    colours = {"PreviewWater": (74, 163, 216, 70), "PreviewBed": (120, 150, 130, 255),
+               "PreviewBedMarks": (100, 130, 112, 255), "PreviewBank": (124, 179, 66, 255),
+               "PreviewGrass": (96, 150, 48, 255)}
+    return parts, colours
+
+
 if __name__ == "__main__":
     parts, colours, extras = build()
+    if len(sys.argv) > 2:
+        sp, sc = scene_parts()
+        kit.export(sys.argv[2], {**parts, **sp}, {**colours, **sc},
+                   {**extras, "previewOnly": list(sp), "scene": {"waterY": WATER_Y, "bankEdge": BANK_EDGE,
+                    "bankTop": WATER_Y + BANK_UP, "bodyY": BODY_Y, "halfHeight": 0.72}})
     info = kit.export(sys.argv[1], parts, colours, extras)
     print("size", info["size"], "triangles", info["triangles"])
     for name, part in info["parts"].items():
