@@ -7,14 +7,18 @@ balls for the waist; a big round black tail.
 Usage (from the repo root):
   python3 scripts/models/build_bull_ant.py models/creatures/BullAnt.glb
 
-Front is -Z, y 0 is the ground, about 4.8 studs from the mandible tips to
-the tail (a Small creature).
+Front is -Z, y 0 is the ground, about 5.6 studs from the mandible tips to
+the tail (a Small creature). v2 (Wylie): rounded cube head with the eyes
+out at its front corners, two-piece antennae, body pieces touching end to
+end, mandibles kept a third of the length, small flat feet.
 
 Motion (keys: [time 0..1, offset, scale, turn about the mover's axis]):
   Walk (always): alternating tripod gait, R1 L2 R3 together then L1 R2 L3,
   all in rhythm (Wylie: not one at a time like the mantis). A planted foot
   goes back at the body's speed (WALK_SPEED) so it stays put on the ground.
-  Antennae: short forward jabs, right then left (own clock, ANTENNA_SECONDS).
+  Antennae (v2): the base piece turns forward at the head and the straight
+  stalk rides on its elbow, punching forward; right then left (own clock,
+  ANTENNA_SECONDS).
   "onEvent": "flee" (FLEE_SECONDS): the ant stands still, raises the tail,
   drops the head and snaps the mandibles shut SNAPS times ("snaps": the
   times of each snap, for the game's snap sound).
@@ -25,7 +29,8 @@ Parts:
   Eyes, Pupils             white eyes, black pupils
   HeadLine, BodyLine       black keylines (head and eyes; thorax and waist)
   MandibleR/L (+Line)      the mandibles with teeth, 935232
-  AntennaR/L (+Line)       935232
+  AntennaR/L (+Line)       935232, base piece (head to elbow)
+  StalkR/L (+Line)         935232, the straight forward piece
   LegR1-3, LegL1-3 (+Line) 935232, front to back
 """
 import math
@@ -42,32 +47,61 @@ WHITE = (255, 255, 255, 255)
 BLACK = (0, 0, 0, 255)
 KEYLINE_W = 0.03
 
-# Body (studs): (centre, radii).
-HEAD = ((0, 1.1, -0.52), (0.42, 0.37, 0.44))
-THORAX = ((0, 1.0, 0.28), (0.26, 0.25, 0.52))
-WAIST = [((0, 0.97, 0.92), 0.15), ((0, 1.02, 1.2), 0.17)]
-TAIL = ((0, 1.12, 1.88), (0.5, 0.46, 0.6))
-# Eyes: big goggle eyes on the sides of the head (fly style).
-EYE = (0.36, 1.3, -0.68)
-EYE_R = (0.2, 0.21, 0.2)
-PUPIL_R = 0.12
-PUPIL_LOOK = (0.55, 0.05, -1.0)   # out, up, forward
-# Mandibles (right; left mirrored): spine from the base to the tip, half
-# width and half height at each point. Tips meet at the front.
-MANDIBLE = [(0.17, 0.95, -0.82), (0.27, 0.9, -1.3), (0.24, 0.84, -1.8), (0.07, 0.78, -2.32)]
-MANDIBLE_W = [0.14, 0.13, 0.11, 0.04]
-MANDIBLE_H = [0.09, 0.08, 0.07, 0.035]
-TEETH = 7                          # along the inside edge, from the middle to near the tip
-# Antennae (right): elbowed, up from the head then forward.
-ANTENNA = [(0.14, 1.38, -0.86), (0.3, 1.78, -1.0), (0.42, 1.72, -1.5), (0.5, 1.5, -1.95)]
+# Body (studs). v2 (Wylie): the pieces touch end to end, so the ant is
+# longer; the head is a rounded cube (HEAD_ROUND: 2 is an egg, smaller is
+# squarer). Each piece is placed from the one in front of it.
+HEAD_HALF = (0.45, 0.36, 0.42)
+HEAD_Y = 1.1
+HEAD_ROUND = 0.45
+THORAX_R = (0.26, 0.25, 0.52)
+THORAX_Y = 1.0
+WAIST_R = [(0.97, 0.15), (1.02, 0.17)]   # (height, radius) of the two balls
+TAIL_R = (0.5, 0.46, 0.6)
+TAIL_Y = 1.12
+THORAX_Z = 0.35                    # thorax centre; the rest follows from it
+HEAD_Z = THORAX_Z - THORAX_R[2] - HEAD_HALF[2]
+HEAD_FRONT = HEAD_Z - HEAD_HALF[2]
+WAIST = []
+_z = THORAX_Z + THORAX_R[2]
+for _y, _r in WAIST_R:
+    WAIST.append(((0, _y, _z + _r), _r))
+    _z += 2 * _r
+TAIL = ((0, TAIL_Y, _z + TAIL_R[2]), TAIL_R)
+BODY_BACK = _z + 2 * TAIL_R[2]
+# Eyes (v2, Wylie's drawing): out at the front corners of the head, past
+# its sides, pupils toward the front.
+EYE = (HEAD_HALF[0] + 0.1, 1.22, HEAD_Z - 0.2)
+EYE_R = (0.24, 0.24, 0.24)
+PUPIL_R = 0.13
+PUPIL_LOOK = (0.3, -0.15, -1.0)   # out, up, forward
+# Mandibles (v2, Wylie's drawing): flat, from under the eyes straight
+# forward, teeth along the inside edge, the tip hooking in. A third of the
+# ant's length (Wylie: keep them big). Right one as (x, forward) points.
+MANDIBLE_LEN = (BODY_BACK - HEAD_FRONT) / 2
+MANDIBLE_BASE = (0.4, 0.94, HEAD_FRONT + 0.08)   # outer back corner (right)
+MANDIBLE_DROP = 0.14               # studs lower at the tip than the base
+MANDIBLE_THICK = 0.13
+MANDIBLE_OUT = 0.41                # outer edge x
+MANDIBLE_IN = 0.27                 # inner edge x (tooth roots)
+TOOTH = 0.07                       # how far each tooth points in
+TEETH = 8
+HOOK = 0.18                        # x of the hooked tip
+# Antennae (v2, drawing): two pieces each. Base: from the top of the head
+# between the eyes, out, forward and up to the elbow. Stalk: straight
+# forward from the elbow.
+ANTENNA_BASE = (0.12, HEAD_Y + HEAD_HALF[1] - 0.04, HEAD_Z - 0.2)
+ANTENNA_ELBOW = (0.62, HEAD_Y + 0.55, HEAD_Z - 0.68)
+ANTENNA_STALK = 1.05               # length of the straight piece
+ANTENNA_TIP_DROP = 0.15
 ANTENNA_R = 0.03
-ANTENNA_SECONDS = 0.7              # one jab of each antenna (one walk loop)
-JAB = 0.22                         # studs the antenna thrusts forward
+ANTENNA_SECONDS = 0.7              # one punch of each antenna (one walk loop)
+PUNCH = 28                         # degrees the base piece turns forward; the stalk rides with it
 # Legs: hip (x, y, z) on the thorax, foot angle (degrees from straight out,
 # positive forward), reach out to the foot, knee height above the hip.
-LEGS = {"1": ((0.17, 0.88, 0.0), 45, 1.55, 0.38), "2": ((0.2, 0.88, 0.28), -5, 1.5, 0.38),
-        "3": ((0.17, 0.88, 0.56), -45, 1.85, 0.42)}
+LEGS = {"1": ((0.17, 0.88, THORAX_Z - 0.28), 45, 1.55, 0.38), "2": ((0.2, 0.88, THORAX_Z), -5, 1.5, 0.38),
+        "3": ((0.17, 0.88, THORAX_Z + 0.28), -45, 1.85, 0.42)}
 LEG_R = 0.055
+LEG_FOOT = (0.26, 0.12, 0.04)      # v2: small flat foot, length, width, thickness
 # Walk
 WALK_SPEED = 2.5                   # studs a second (the spider moves at 2)
 LOOP_SECONDS = 0.7                 # one full tripod cycle
@@ -79,7 +113,7 @@ FLEE_SECONDS = 3.0
 SNAPS = [0.3, 0.55, 0.8]           # share of the flee when the mandibles shut
 OPEN = 38                          # degrees each mandible opens
 TAIL_UP = 40
-HEAD_DOWN = 18
+HEAD_DOWN = 14
 
 
 def eye(side):
@@ -93,34 +127,48 @@ def eye(side):
     return ball, pupil
 
 
-def mandible(side):
-    pts = [np.array(p) * (side, 1, 1) for p in MANDIBLE]
-    # Smooth the spine into more points.
-    fine = []
-    for a, b in zip(pts, pts[1:]):
-        for t in np.linspace(0, 1, 4, endpoint=False):
-            fine.append(a + (b - a) * t)
-    fine.append(pts[-1])
-    u = np.linspace(0, 1, len(fine))
-    w = np.interp(u, np.linspace(0, 1, len(pts)), MANDIBLE_W)
-    h = np.interp(u, np.linspace(0, 1, len(pts)), MANDIBLE_H)
-    blade = kit.sweep(fine, list(w), list(h), sections=8)
-    teeth = []
+def rounded_cube(centre, half, power, rings=12, segments=20):
+    """A cube with round edges (a superellipsoid): a sphere's points pushed
+    out towards the corners; power 1 is the sphere, smaller is squarer."""
+    m = trimesh.creation.uv_sphere(radius=1.0, count=[rings, segments])
+    v = m.vertices
+    m.vertices = np.sign(v) * np.abs(v) ** power * np.array(half) + np.array(centre)
+    m.fix_normals()
+    return m
+
+
+def mandible_outline():
+    """The right mandible seen from above as (x, forward) points, round
+    the outer edge to the hooked tip and back up the toothed inside."""
+    n = MANDIBLE_LEN
+    pts = [(MANDIBLE_IN + 0.02, 0.0), (MANDIBLE_OUT, 0.0), (MANDIBLE_OUT, n * 0.72)]
+    # The outer edge bends round to the tip, which hooks in.
+    for k in range(1, 9):
+        a = math.pi / 2 * k / 8
+        pts.append((HOOK + (MANDIBLE_OUT - HOOK) * math.cos(a), n * 0.72 + n * 0.28 * math.sin(a)))
+    # Back up the inside of the hook to the last tooth.
+    pts += [(HOOK + 0.03, n * 0.96), (MANDIBLE_IN - 0.01, n * 0.86)]
+    # Teeth: zigzag back to the base, each pointing in and a little forward.
+    top, bottom = n * 0.84, n * 0.12
+    step = (top - bottom) / TEETH
     for k in range(TEETH):
-        f = 0.35 + 0.55 * k / (TEETH - 1)
-        i = f * (len(fine) - 1)
-        j = int(i)
-        p = fine[j] + (fine[min(j + 1, len(fine) - 1)] - fine[j]) * (i - j)
-        width = float(np.interp(f, u, w))
-        base = p + np.array([-side * width * 0.8, 0, 0])
-        cone = trimesh.creation.cone(radius=0.04, height=0.13, sections=5,
-                                     transform=trimesh.geometry.align_vectors((0, 0, 1), (-side, 0, -0.35)))
-        cone.apply_translation(base)
-        teeth.append(cone)
-    cat = kit.trimesh.util.concatenate
-    shape = cat([blade] + teeth)
-    line = cat([kit.outline_shell(blade, KEYLINE_W)] + [kit.outline_shell(t, KEYLINE_W * 0.7) for t in teeth])
-    return shape, line, pts[0]
+        f = top - k * step
+        pts += [(MANDIBLE_IN, f), (MANDIBLE_IN - TOOTH, f - step * 0.25), (MANDIBLE_IN + 0.005, f - step * 0.6)]
+    pts.append((MANDIBLE_IN, bottom))
+    return pts
+
+
+def mandible(side):
+    """Flat mandible slab, sloping down a little towards the tip."""
+    slab = kit.flat_shape(mandible_outline(), MANDIBLE_THICK)
+    v, f = trimesh.remesh.subdivide_to_size(slab.vertices, slab.faces, max_edge=0.25)
+    bx, by, bz = MANDIBLE_BASE
+    out = []
+    for x, fwd, up in v:
+        out.append((side * x, by + up - MANDIBLE_DROP * fwd / MANDIBLE_LEN, bz - fwd))
+    m = trimesh.Trimesh(np.array(out), f)
+    m.fix_normals()
+    return m, kit.outline_shell(m, KEYLINE_W), np.array([side * (bx - 0.05), by, bz])
 
 
 def line_tube(pts, r, sections=6):
@@ -130,8 +178,14 @@ def line_tube(pts, r, sections=6):
 
 
 def antenna(side):
-    pts = [np.array(p) * (side, 1, 1) for p in ANTENNA]
-    return kit.tube(pts, ANTENNA_R, sections=5), line_tube(pts, ANTENNA_R, 5), pts[0]
+    """Base piece (head to elbow) and the straight stalk forward."""
+    base = np.array(ANTENNA_BASE) * (side, 1, 1)
+    elbow = np.array(ANTENNA_ELBOW) * (side, 1, 1)
+    tip = elbow + (0, -ANTENNA_TIP_DROP, -ANTENNA_STALK)
+    b = kit.tube([base, elbow], ANTENNA_R, sections=5)
+    s_ = kit.tube([elbow, tip], ANTENNA_R, sections=5)
+    s_ = kit.trimesh.util.concatenate([s_, kit.ellipsoid(elbow, (ANTENNA_R * 1.3,) * 3, rings=4, segments=6)])
+    return b, line_tube([base, elbow], ANTENNA_R, 5), s_, line_tube([elbow, tip], ANTENNA_R, 5), base, elbow
 
 
 def leg(side, hip, angle, reach, knee_up):
@@ -142,7 +196,17 @@ def leg(side, hip, angle, reach, knee_up):
     foot = hip + d * reach
     foot[1] = LEG_R
     pts = [hip, knee, foot]
-    return kit.tube(pts, LEG_R, sections=6), line_tube(pts, LEG_R), hip
+    # v2: a small flat foot on the ground, pointing on out from the leg.
+    from shapely.geometry import LineString
+    ln, wd, th = LEG_FOOT
+    shape = LineString([(0, 0), (ln - wd, 0)]).buffer(wd / 2, resolution=3)
+    f = kit.flat_shape(list(shape.exterior.coords)[:-1], th)
+    f.apply_transform(trimesh.transformations.rotation_matrix(math.radians(90), (1, 0, 0)))
+    f.apply_transform(trimesh.transformations.rotation_matrix(math.atan2(-d[2], d[0]), (0, 1, 0)))
+    f.apply_translation((foot[0] - d[0] * 0.03, th / 2, foot[2] - d[2] * 0.03))
+    cat = kit.trimesh.util.concatenate
+    return (cat([kit.tube(pts, LEG_R, sections=6), f]),
+            cat([line_tube(pts, LEG_R), kit.outline_shell(f, KEYLINE_W)]), hip)
 
 
 def walk_keys(sign, reach, phase):
@@ -183,8 +247,8 @@ def snap_keys(open_angle):
 def build():
     cat = kit.trimesh.util.concatenate
     r3 = lambda v: [round(float(x), 3) for x in v]
-    head = kit.ellipsoid(*HEAD, rings=12, segments=18)
-    thorax = kit.ellipsoid(*THORAX, rings=12, segments=18)
+    head = rounded_cube((0, HEAD_Y, HEAD_Z), HEAD_HALF, HEAD_ROUND)
+    thorax = kit.ellipsoid((0, THORAX_Y, THORAX_Z), THORAX_R, rings=12, segments=18)
     waist = [kit.ellipsoid(c, (r, r, r), rings=8, segments=12) for c, r in WAIST]
     tail = kit.ellipsoid(*TAIL, rings=14, segments=20)
     balls, pupils = zip(*(eye(s) for s in (1, -1)))
@@ -202,10 +266,12 @@ def build():
         m, line, base = mandible(side)
         parts[f"Mandible{n}"], parts[f"MandibleLine{n}"] = m, line
         colours[f"Mandible{n}"], colours[f"MandibleLine{n}"] = BROWN, BLACK
-        a, aline, abase = antenna(side)
+        a, aline, st, sline, abase, elbow = antenna(side)
         parts[f"Antenna{n}"], parts[f"AntennaLine{n}"] = a, aline
-        colours[f"Antenna{n}"], colours[f"AntennaLine{n}"] = BROWN, BLACK
-        hinges[n] = (side, base, abase)
+        parts[f"Stalk{n}"], parts[f"StalkLine{n}"] = st, sline
+        for k in ("Antenna", "Stalk"):
+            colours[f"{k}{n}"], colours[f"{k}Line{n}"] = BROWN, BLACK
+        hinges[n] = (side, base, abase, elbow)
     legs = []
     for side, n in ((1, "R"), (-1, "L")):
         for i, (hip, angle, reach, knee) in LEGS.items():
@@ -217,7 +283,7 @@ def build():
             legs.append(([f"Leg{n}{i}", f"LegLine{n}{i}"], h, side, reach, 0 if first else 0.5))
     ant = list(parts)
     head_parts = ["Head", "Eyes", "Pupils", "HeadLine"] + [f"{p}{n}" for n in "RL"
-                                                          for p in ("Mandible", "MandibleLine", "Antenna", "AntennaLine")]
+                                                          for p in ("Mandible", "MandibleLine", "Antenna", "AntennaLine", "Stalk", "StalkLine")]
     back = ["Waist", "Tail"]
     moving = []
     # Preview only: the ant walking forward (the game moves it itself).
@@ -229,45 +295,55 @@ def build():
                    "stillDuring": ["flee"],
                    "keys": [[t, [0, y, 0], [1, 1, 1]] for t, y in ((0, 0), (0.25, BOB), (0.5, 0), (0.75, BOB), (1, 0))]})
     # Flee: tail up about the back of the thorax, head down about the neck.
-    rear_joint = (0, THORAX[0][1], THORAX[0][2] + THORAX[1][2] * 0.95)
-    neck = (0, HEAD[0][1] - 0.05, HEAD[0][2] + HEAD[1][2] * 0.75)
+    rear_joint = (0, THORAX_Y, THORAX_Z + THORAX_R[2] * 0.95)
+    neck = (0, HEAD_Y - 0.05, HEAD_Z + HEAD_HALF[2] * 0.9)
     moving.append({"parts": back, "hinge": r3(rear_joint), "axis": [1, 0, 0], "onEvent": "flee",
                    "keys": flee_keys(-TAIL_UP)})
     moving.append({"parts": head_parts, "hinge": r3(neck), "axis": [1, 0, 0], "onEvent": "flee",
                    "keys": flee_keys(-HEAD_DOWN)})
     # Mandibles snap (inner to the head drop).
-    for n, (side, base, _) in hinges.items():
+    for n, (side, base, _, _) in hinges.items():
         moving.append({"parts": [f"Mandible{n}", f"MandibleLine{n}"], "hinge": r3(base), "axis": [0, 1, 0],
                        "onEvent": "flee", "keys": snap_keys(-side * OPEN)})
-    # Antennae jab forward and back, right then left, all the time.
-    for n, (side, _, abase) in hinges.items():
-        d = np.array(ANTENNA[-1]) * (side, 1, 1) - abase
-        d = d / np.linalg.norm(d) * JAB
+    # Antennae (v2, Wylie): the base piece turns forward at the head and
+    # the straight stalk rides on its elbow, still pointing forward, so it
+    # punches forward and back. Right then left, all the time.
+    for n, (side, _, abase, elbow) in hinges.items():
         lag = 0 if side == 1 else 0.5
-        keys = []
-        for t, f in ((0, 0), (0.12, 1), (0.3, 0), (1, 0)):
-            keys.append([round((t + lag) % 1, 3), r3(d * f), [1, 1, 1], 0])
-        keys.sort(key=lambda k: k[0])
-        # Wrap so the loop starts and ends at the same place.
-        first = keys[0]
-        if first[0] > 0:
-            keys.insert(0, [0, keys[-1][1], [1, 1, 1], 0])
-        if keys[-1][0] < 1:
-            keys.append([1, keys[0][1], [1, 1, 1], 0])
-        moving.append({"parts": [f"Antenna{n}", f"AntennaLine{n}"], "hinge": r3(abase),
-                       "seconds": ANTENNA_SECONDS, "keys": keys})
+        arm = elbow - abase
+        def at(u):
+            # Share of the punch at loop time u: out fast, back slower.
+            u = (u - lag) % 1
+            if u < 0.12:
+                f = u / 0.12
+            elif u < 0.32:
+                f = 1 - (u - 0.12) / 0.2
+            else:
+                return 0.0
+            return f * f * (3 - 2 * f)
+        base_keys, stalk_keys = [], []
+        for i in range(41):
+            u = i / 40
+            ang = side * PUNCH * at(u)
+            r = trimesh.transformations.rotation_matrix(math.radians(ang), (0, 1, 0))[:3, :3]
+            base_keys.append([round(u, 4), [0, 0, 0], [1, 1, 1], round(ang, 3)])
+            stalk_keys.append([round(u, 4), r3(r @ arm - arm), [1, 1, 1], 0])
+        moving.append({"parts": [f"Antenna{n}", f"AntennaLine{n}"], "hinge": r3(abase), "linear": True,
+                       "seconds": ANTENNA_SECONDS, "keys": base_keys})
+        moving.append({"parts": [f"Stalk{n}", f"StalkLine{n}"], "hinge": r3(elbow), "linear": True,
+                       "seconds": ANTENNA_SECONDS, "keys": stalk_keys})
     for names, h, side, reach, phase in legs:
         moving.append({"parts": names, "hinge": r3(h), "keys": walk_keys(side, reach, phase),
                        "linear": True, "stillDuring": ["flee"]})
     # Preview only: ground with stripes STRIPE apart (a quarter of a loop's travel),
     # so the feet can be seen to stay put and a clip can loop the walk unseen.
-    ground = trimesh.creation.box(extents=(10, 0.04, 24))
-    ground.apply_translation((0, -0.02, -6))
+    ground = trimesh.creation.box(extents=(40, 0.04, 34))
+    ground.apply_translation((0, -0.02, -3))
     parts["PreviewGround"] = ground
     colours["PreviewGround"] = (196, 170, 120, 255)
     marks = []
-    for z in np.arange(-18, 6, WALK_SPEED * LOOP_SECONDS / 4):
-        m = trimesh.creation.box(extents=(10, 0.01, 0.05))
+    for z in np.arange(-20, 14, WALK_SPEED * LOOP_SECONDS / 4):
+        m = trimesh.creation.box(extents=(40, 0.01, 0.05))
         m.apply_translation((0, 0.005, z))
         marks.append(m)
     parts["PreviewMarks"] = cat(marks)
