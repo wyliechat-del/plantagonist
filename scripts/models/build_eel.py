@@ -149,7 +149,8 @@ def fin_front():
     the back fin, so the fin doesn't start with a straight edge."""
     top_head = float(np.interp(FIN_FRONT, [p[0] for p in HEAD], [p[3] + p[2] for p in HEAD]))
     top_fin = 2 * R_NECK + FIN_H + 0.04
-    outline = [(FIN_FRONT, top_head - 0.08), (0.12, R_NECK * 1.7), (0.12, top_fin)]
+    # v3 (Wylie): reaches the fin's full height before the fin starts.
+    outline = [(FIN_FRONT, top_head - 0.08), (0.15, R_NECK * 1.7), (0.15, top_fin), (-0.08, top_fin)]
     m = kit.flat_shape(outline, FIN_THICK)
     m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, (0, 1, 0)))
     v = m.vertices.copy()
