@@ -37,11 +37,12 @@ function travelAt(keys, t) {
 const still = { keys: [[0, [0, 0, 0], [1, 1, 1], 0], [1, [0, 0, 0], [1, 1, 1], 0]] };
 const normal = info.moving.find((m) => m.travel && !m.onEvent) || still;
 const flee = info.moving.find((m) => m.travel && m.onEvent === "flee") || still;
-const parts = [
-  [null, normal, info.loopSeconds],
+// LOOPS=n (env) plays the normal loop n times before the flee (the bull ant's walk is short).
+const loops = Number(process.env.LOOPS || 1);
+const parts = [...Array(loops)].map(() => [null, normal, info.loopSeconds]).concat([
   ["flee", flee, info.eventSeconds.flee],
   ["flee", flee, 0.6],   // hold: the last flee pose
-];
+]);
 const frames = [];
 for (const [event, mv, seconds] of parts) {
   const hold = frames.length && seconds === 0.6;
