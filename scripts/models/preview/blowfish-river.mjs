@@ -1,5 +1,5 @@
 // Blowfish v2 clips in a river scene (Wylie, 2026-12-15):
-//   swim-then-flee.gif  swims just under the surface, turning every 1.5 s,
+//   swim-then-flee.gif  1.5 s under the surface, 1.5 s on top, a new heading at each dive,
 //                       then puffs up and bounces along on top of the water, shrinks and sinks back.
 //   bank-wriggle.gif    a flee bounce lands it on the grass bank; it shrinks
 //                       onto the grass, turns round and wriggles back into the river.
@@ -17,7 +17,7 @@ const { chromium } = createRequire(here + "/render.mjs")("playwright");
 const [glbPath, outDir] = process.argv.slice(2).map((p) => resolve(p));
 const info = JSON.parse(readFileSync(glbPath.replace(/\.glb$/, ".json"), "utf8"));
 const S = info.scene, R = info.ball.radius;
-const FPS = 25, SWIM = 2.0, TURN_EVERY = 1.5, TURN_EASE = 0.35;
+const FPS = 25, SWIM = 2.0, TURN_EASE = 0.35, DIVE_SECONDS = 1.5, SURFACE_SECONDS = 1.5, DEPTH_EASE = 0.4;
 const FLEE = info.eventSeconds.flee, PUFF = info.ball.puffSeconds;
 const BOUNCES = 3, BOUNCE_HIGH = 1.2, FLEE_SPEED = 3.0;
 const WRIGGLE_SPEED = 2.0, WRIGGLE_TURN = 25, WRIGGLE_HZ = 4;
@@ -48,14 +48,25 @@ function simulate(start, steps) {
 const forward = (yaw) => [-Math.sin(rad(yaw)), -Math.cos(rad(yaw))];
 function move(p, yaw, dist) { const [fx, fz] = forward(yaw); return { x: p.x + fx * dist, z: p.z + fz * dist }; }
 
-// Swim: forward at SWIM, a new heading every TURN_EVERY s (turns given in order).
-const swim = (seconds, turns = []) => ({ seconds, pose: (from, t, p) => {
-  const k = Math.floor(t / TURN_EVERY);
+// Swim (Wylie, final): DIVE_SECONDS under the water, then SURFACE_SECONDS
+// at the top (body middle at the water, like the eel), then back under.
+// Each dive starts with a new heading (turns given in order, one per dive).
+// `at` is where in that cycle the step starts (0 = just diving).
+const swim = (seconds, turns = [], at = 0) => ({ seconds, pose: (from, t, p) => {
+  const cycle = DIVE_SECONDS + SURFACE_SECONDS;
   let yaw = from.yaw;
-  for (let j = 0; j < turns.length && j <= k; j++) yaw += turns[j] * smooth((t - j * TURN_EVERY) / TURN_EASE);
+  for (let j = 0; j < turns.length; j++) {
+    const dive = j * cycle - at + (at > 0 ? cycle : 0);
+    yaw += turns[j] * smooth((t - dive) / TURN_EASE);
+  }
+  const c = (((t + at) % cycle) + cycle) % cycle;
+  const up = c < DIVE_SECONDS ? 1 - smooth(c / DEPTH_EASE) : smooth((c - DIVE_SECONDS) / DEPTH_EASE);
+  const target = S.bodyY + (S.waterY - S.bodyY) * up;
   const dt = 1 / FPS;
   const xz = move(p, yaw, t === 0 ? 0 : SWIM * dt);
-  const y = p.y + (S.bodyY - p.y) * 0.25;
+  // Ease from wherever the last step left it (after a flee, a bank) to the swim depth.
+  const settle = smooth(t / 0.6);
+  const y = from.y + (target - from.y) * settle;
   return { ...p, ...xz, y, yaw, wiggle: 0, phase: from.phase + t / info.loopSeconds };
 } });
 // Flee: puff up to float on top, BOUNCES bounces moving away, then shrink and settle.
@@ -86,7 +97,7 @@ const wriggle = (seconds) => ({ seconds, pose: (from, t) => {
 
 const clips = {
   "swim-then-flee.gif": { start: { x: -14, y: S.bodyY, z: 0, yaw: 0 },
-    steps: [swim(4.5, [0, 40, -25]), flee(), swim(3.0, [0, 35])], azimuth: -55, zoom: 1.15 },
+    steps: [swim(6.0, [0, 40]), flee(), swim(3.0, [-35])], azimuth: -55, zoom: 1.15 },
   "bank-wriggle.gif": { start: { x: S.bankEdge - 3.8, y: S.bodyY, z: 0, yaw: -90 },
     steps: [swim(0.6), flee(), turnTo(0.8, 90), wriggle(3.8), swim(1.0)], azimuth: 20, zoom: 1.35 },
 };
