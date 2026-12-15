@@ -29,6 +29,7 @@ Parts:
   Eyes, Pupils             white eyes, black pupils
   HeadLine, BodyLine       black keylines (head and eyes; thorax)
   WaistLine                black keyline of the waist balls (lifts with them)
+  LidR/L (+Line)           red angry lids, shown only in the flee
   MandibleR/L (+Line)      the mandibles with teeth, 935232
   AntennaR/L (+Line)       935232, base piece (head to elbow)
   StalkR/L (+Line)         935232, the straight forward piece
@@ -75,6 +76,11 @@ EYE = (HEAD_HALF[0] + 0.1, 1.22, HEAD_Z - 0.2)
 EYE_R = (0.24, 0.24, 0.24)
 PUPIL_R = 0.13
 PUPIL_LOOK = (0.3, -0.15, -1.0)   # out, up, forward
+# v4 (Wylie's reference): angry eyes in the flee. A red lid drops over the
+# top of each eye, sloping down towards the middle, with a black edge.
+LID_GAP = 0.05                     # studs the lid sits outside the eye
+LID_SLOPE = 0.4                    # how much lower the lid is on the inner side
+LID_CUT = 0.12                    # lid edge height at the eye's middle, share of the eye's radius
 # Mandibles (v2, Wylie's drawing): flat, from under the eyes straight
 # forward, teeth along the inside edge, the tip hooking in. A third of the
 # ant's length (Wylie: keep them big). Right one as (x, forward) points.
@@ -127,6 +133,19 @@ def eye(side):
     pupil.apply_transform(kit.frame((0.0, 1.0, 0.0), -look))
     pupil.apply_translation(c + look * np.array(EYE_R) * 0.97)
     return ball, pupil
+
+
+def lid(side):
+    """The angry lid over one eye: the top of a ball just bigger than the
+    eye, cut by a plane that slopes down towards the middle of the head."""
+    c = np.array(EYE) * (side, 1, 1)
+    r = EYE_R[0] + LID_GAP
+    ball = kit.ellipsoid(c, (r, r, r), rings=12, segments=16)
+    n = np.array([-side * LID_SLOPE, 1.0, 0.0])
+    n /= np.linalg.norm(n)
+    m = ball.slice_plane(c + n * LID_CUT * EYE_R[0], n, cap=True)
+    m.fix_normals()
+    return m, kit.outline_shell(m, KEYLINE_W), c + (0, r, 0)
 
 
 def rounded_cube(centre, half, power, rings=12, segments=20):
@@ -276,6 +295,12 @@ def build():
         for k in ("Antenna", "Stalk"):
             colours[f"{k}{n}"], colours[f"{k}Line{n}"] = BROWN, BLACK
         hinges[n] = (side, base, abase, elbow)
+    lids = {}
+    for side, n in ((1, "R"), (-1, "L")):
+        m, line, top = lid(side)
+        parts[f"Lid{n}"], parts[f"LidLine{n}"] = m, line
+        colours[f"Lid{n}"], colours[f"LidLine{n}"] = RED, BLACK
+        lids[n] = top
     legs = []
     for side, n in ((1, "R"), (-1, "L")):
         for i, (hip, angle, reach, knee) in LEGS.items():
@@ -286,7 +311,7 @@ def build():
             first = (int(i) % 2 == 1) == (side == 1)
             legs.append(([f"Leg{n}{i}", f"LegLine{n}{i}"], h, side, reach, 0 if first else 0.5))
     ant = list(parts)
-    head_parts = ["Head", "Eyes", "Pupils", "HeadLine"] + [f"{p}{n}" for n in "RL"
+    head_parts = ["Head", "Eyes", "Pupils", "HeadLine", "LidR", "LidLineR", "LidL", "LidLineL"] + [f"{p}{n}" for n in "RL"
                                                           for p in ("Mandible", "MandibleLine", "Antenna", "AntennaLine", "Stalk", "StalkLine")]
     back = ["Waist", "WaistLine", "Tail"]
     moving = []
@@ -305,6 +330,12 @@ def build():
                    "keys": flee_keys(-TAIL_UP)})
     moving.append({"parts": head_parts, "hinge": r3(neck), "axis": [1, 0, 0], "onEvent": "flee",
                    "keys": flee_keys(-HEAD_DOWN)})
+    # Angry lids drop over the eyes for the whole flee (hidden otherwise).
+    for n, top in lids.items():
+        z, flat = [0, 0, 0], [1, 0.01, 1]
+        moving.append({"parts": [f"Lid{n}", f"LidLine{n}"], "hinge": r3(top), "onEvent": "flee",
+                       "hiddenAtRest": True,
+                       "keys": [[0, z, flat, 0], [0.06, z, [1, 1, 1], 0], [0.94, z, [1, 1, 1], 0], [1, z, flat, 0]]})
     # Mandibles snap (inner to the head drop).
     for n, (side, base, _, _) in hinges.items():
         moving.append({"parts": [f"Mandible{n}", f"MandibleLine{n}"], "hinge": r3(base), "axis": [0, 1, 0],
@@ -355,6 +386,7 @@ def build():
     extras = {"previewOnly": ["PreviewGround", "PreviewMarks"], "moving": moving,
               "loopSeconds": LOOP_SECONDS, "walkSpeed": WALK_SPEED,
               "eventSeconds": {"flee": FLEE_SECONDS}, "snaps": SNAPS,
+              "looks": {"angry": {"hide": [], "show": ["LidR", "LidLineR", "LidL", "LidLineL"]}},
               "motionFrames": 35, "eventFrames": {"flee": 75},
               "motionView": {"azimuth": -55, "elevation": 18},
               "eventViews": {"flee": {"azimuth": -70, "elevation": 10}},

@@ -399,6 +399,82 @@
     1.531
    ]
   },
+  "LidR": {
+   "triangles": 420,
+   "colour": [
+    193,
+    39,
+    45
+   ],
+   "transparency": 0.0,
+   "centre": [
+    0.533,
+    1.324,
+    -0.79
+   ],
+   "size": [
+    0.54,
+    0.366,
+    0.572
+   ]
+  },
+  "LidLineR": {
+   "triangles": 420,
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "transparency": 0.0,
+   "centre": [
+    0.532,
+    1.325,
+    -0.79
+   ],
+   "size": [
+    0.598,
+    0.423,
+    0.617
+   ]
+  },
+  "LidL": {
+   "triangles": 420,
+   "colour": [
+    193,
+    39,
+    45
+   ],
+   "transparency": 0.0,
+   "centre": [
+    -0.533,
+    1.324,
+    -0.79
+   ],
+   "size": [
+    0.54,
+    0.366,
+    0.572
+   ]
+  },
+  "LidLineL": {
+   "triangles": 420,
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "transparency": 0.0,
+   "centre": [
+    -0.532,
+    1.325,
+    -0.79
+   ],
+   "size": [
+    0.598,
+    0.423,
+    0.617
+   ]
+  },
   "LegR1": {
    "triangles": 148,
    "colour": [
@@ -666,7 +742,7 @@
    ]
   }
  },
- "triangles": 13812,
+ "triangles": 15492,
  "size": [
   40.0,
   1.748,
@@ -700,6 +776,10 @@
     "AntennaLineL",
     "StalkL",
     "StalkLineL",
+    "LidR",
+    "LidLineR",
+    "LidL",
+    "LidLineL",
     "LegR1",
     "LegLineR1",
     "LegR2",
@@ -776,7 +856,11 @@
     "AntennaL",
     "AntennaLineL",
     "StalkL",
-    "StalkLineL"
+    "StalkLineL",
+    "LidR",
+    "LidLineR",
+    "LidL",
+    "LidLineL"
    ],
    "hinge": [
     0,
@@ -936,6 +1020,10 @@
     "Eyes",
     "Pupils",
     "HeadLine",
+    "LidR",
+    "LidLineR",
+    "LidL",
+    "LidLineL",
     "MandibleR",
     "MandibleLineR",
     "AntennaR",
@@ -1013,6 +1101,148 @@
      [
       1,
       1,
+      1
+     ],
+     0
+    ]
+   ]
+  },
+  {
+   "parts": [
+    "LidR",
+    "LidLineR"
+   ],
+   "hinge": [
+    0.55,
+    1.51,
+    -0.79
+   ],
+   "onEvent": "flee",
+   "hiddenAtRest": true,
+   "keys": [
+    [
+     0,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0.01,
+      1
+     ],
+     0
+    ],
+    [
+     0.06,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0
+    ],
+    [
+     0.94,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0
+    ],
+    [
+     1,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0.01,
+      1
+     ],
+     0
+    ]
+   ]
+  },
+  {
+   "parts": [
+    "LidL",
+    "LidLineL"
+   ],
+   "hinge": [
+    -0.55,
+    1.51,
+    -0.79
+   ],
+   "onEvent": "flee",
+   "hiddenAtRest": true,
+   "keys": [
+    [
+     0,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0.01,
+      1
+     ],
+     0
+    ],
+    [
+     0.06,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0
+    ],
+    [
+     0.94,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      1
+     ],
+     0
+    ],
+    [
+     1,
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0.01,
       1
      ],
      0
@@ -6298,6 +6528,17 @@
   0.55,
   0.8
  ],
+ "looks": {
+  "angry": {
+   "hide": [],
+   "show": [
+    "LidR",
+    "LidLineR",
+    "LidL",
+    "LidLineL"
+   ]
+  }
+ },
  "motionFrames": 35,
  "eventFrames": {
   "flee": 75
