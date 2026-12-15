@@ -27,8 +27,9 @@ Motion:
   so it stays put. The body lies in a slight S that runs back along it as
   it walks (the head leads, the rest follows its path), not the snake's
   slither. The antennae wave gently (a wave out along each one).
-  "onEvent": "flee" (FLEE_SECONDS): a small hop (HOP high, HOP_SECONDS),
-  then it runs fast with a bigger S and quicker legs. The game turns it
+  "onEvent": "flee" (FLEE_SECONDS): it runs fast (RUN_SPEED) with a bigger
+  S and quicker legs, jumping over a small arch at the start like the eel:
+  the head goes up first and the body follows it over (v2, Wylie). The game turns it
   away from the plant and moves it (the normal dodge after the hop).
 """
 import math
@@ -43,14 +44,17 @@ BODY = (244, 187, 71, 255)       # f4bb47 (Wylie)
 LEGS = (91, 65, 18, 255)         # 5b4112 (Wylie): legs and antennae
 JAWS = (142, 53, 26, 255)        # 8e351a (Wylie): mandibles
 BLACK = (0, 0, 0, 255)
+SEAM = (249, 207, 133, 255)      # f9cf85 (Wylie, v2): lighter line between the plates
 KEYLINE_W = 0.025
+SEAM_W = 0.06                    # the light line is a bit thicker than the black one
+SEAM_FACING = 0.55               # outline faces pointing this much along the body are light
 
 # Body (studs). Arc s runs back along the spine from the head's middle.
 SEGMENTS = 16
 BODY_Y = 0.5                     # height of the spine
 HEAD_HALF = (0.3, 0.14, 0.24)
 HEAD_ROUND = 0.55                # rounded cube: 1 is an egg, smaller is squarer
-PITCH = 0.32                     # plate spacing
+PITCH = 0.36                     # plate spacing (v2: 0.32, pulled apart a little)
 FIRST = 0.38                     # arc of the first plate's middle
 PLATE_HALF = (0.36, 0.15, 0.185)  # widest plate; they overlap a little
 PLATE_ROUND = 0.5
@@ -99,15 +103,15 @@ LIFT = 0.16
 WALK_SAMPLES = 120
 
 # Flee
-HOP = 0.7
-HOP_SECONDS = 0.4                # Creatures.frightHopSeconds
-RUN_SECONDS = 1.9                # about Creatures.dodgeSeconds
-FLEE_SECONDS = HOP_SECONDS + RUN_SECONDS
+HOP = 0.7                        # top of the arch above the spine's rest height
+ARCH_SPAN = 2.4                  # studs of ground the arch covers (head in the air 0.4 s)
+FLEE_SECONDS = 2.3               # about Creatures.frightHopSeconds + dodgeSeconds
+RUN_FROM = 0.3                   # seconds in when the big S starts to grow
 RUN_SPEED = 6.0                  # Creatures.dodgeSpeed
 RUN_WAVE = 4.0
 RUN_SWAY = 30                    # pronounced S
 RUN_STEP = 0.2                   # seconds a leg cycle while running
-EASE_IN, EASE_OUT = 0.3, 0.3     # seconds to reach the full run S, to settle
+EASE_IN, EASE_OUT = 0.5, 0.3     # seconds to reach the full run S, to settle
 FLEE_SAMPLES = 115
 
 
@@ -117,6 +121,23 @@ def rounded_cube(centre, half, power, rings=7, segments=12):
     m.vertices = np.sign(v) * np.abs(v) ** power * np.array(half) + np.array(centre)
     m.fix_normals()
     return m
+
+
+def split_outline(m):
+    """Black outline round the sides and top, and a light (SEAM) outline on
+    the front and back ends, where one plate meets the next (Wylie, v2)."""
+    m = m.copy()
+    m.merge_vertices()
+    ends = np.abs(m.face_normals[:, 2]) > SEAM_FACING
+    out = []
+    for keep, w in ((~ends, KEYLINE_W), (ends, SEAM_W)):
+        part = m.copy()
+        part.vertices = part.vertices + part.vertex_normals * w
+        part.update_faces(keep)
+        part.remove_unreferenced_vertices()
+        part.invert()
+        out.append(part)
+    return out
 
 
 def taper_tube(pts, radii, sections=6):
@@ -209,10 +230,11 @@ def build_parts():
         pts = [rest_point(0) + np.array(p) * (side, 1, 1) for p in JAW]
         jaws.append(taper_tube(pts, JAW_R, sections=6))
     parts["Head"], colours["Head"] = head, BODY
-    parts["HeadLine"], colours["HeadLine"] = kit.outline_shell(head, KEYLINE_W), BLACK
+    parts["HeadLine"], parts["HeadSeam"] = split_outline(head)
+    colours["HeadLine"], colours["HeadSeam"] = BLACK, SEAM
     parts["Mandibles"], colours["Mandibles"] = cat(jaws), JAWS
     parts["MandibleLine"], colours["MandibleLine"] = cat([kit.outline_shell(j, KEYLINE_W) for j in jaws]), BLACK
-    groups = [(["Head", "HeadLine", "Mandibles", "MandibleLine"], ("spine", 0.0), rest_point(0))]
+    groups = [(["Head", "HeadLine", "HeadSeam", "Mandibles", "MandibleLine"], ("spine", 0.0), rest_point(0))]
     for side, n in ((1, "R"), (-1, "L")):
         for j, (pts, joint) in enumerate(antenna_pieces(side)):
             r0 = ANT_R[0] + (ANT_R[1] - ANT_R[0]) * j / ANT_PIECES
@@ -229,8 +251,9 @@ def build_parts():
         half = (plate_width(k), PLATE_HALF[1], PLATE_HALF[2])
         m = rounded_cube(rest_point(s), half, PLATE_ROUND)
         parts[f"Plate{k}"], colours[f"Plate{k}"] = m, BODY
-        parts[f"PlateLine{k}"], colours[f"PlateLine{k}"] = kit.outline_shell(m, KEYLINE_W), BLACK
-        groups.append(([f"Plate{k}", f"PlateLine{k}"], ("spine", s), rest_point(s)))
+        parts[f"PlateLine{k}"], parts[f"PlateSeam{k}"] = split_outline(m)
+        colours[f"PlateLine{k}"], colours[f"PlateSeam{k}"] = BLACK, SEAM
+        groups.append(([f"Plate{k}", f"PlateLine{k}", f"PlateSeam{k}"], ("spine", s), rest_point(s)))
         if k < SEGMENTS:
             for side, n in ((1, "R"), (-1, "L")):
                 hip, pts = leg_points(k, side)
@@ -257,7 +280,7 @@ class Spine:
     shift) / wave), laid out from the middle of the body (which stays put),
     with the mean turn taken off so the centipede points straight ahead."""
 
-    def __init__(self, sway_deg, wave, shift, lift=0.0):
+    def __init__(self, sway_deg, wave, shift, lift=None):
         self.ss = np.linspace(-0.4, LENGTH + 0.4, 400)
         a = math.radians(sway_deg) * np.cos(2 * math.pi * (self.ss - shift) / wave)
         a -= a[(self.ss >= 0) & (self.ss <= LENGTH)].mean()
@@ -266,14 +289,22 @@ class Spine:
         z = np.concatenate([[0], np.cumsum(np.cos(a[:-1]) * ds)])
         mid = np.searchsorted(self.ss, LENGTH / 2)
         self.x, self.z, self.a = x - x[mid], z - z[mid] + Z0 + LENGTH / 2, a
-        self.lift = lift
+        # lift(s): height of the spine above its rest at arc s (the jump);
+        # each piece tips to follow the slope.
+        self.h = np.zeros_like(self.ss) if lift is None else np.array([lift(v) for v in self.ss])
+        self.pitch = -np.arctan(np.gradient(self.h, ds))
 
     def frame(self, s):
         """Matrix taking the rest pose round arc s to its place now."""
         x = np.interp(s, self.ss, self.x)
         z = np.interp(s, self.ss, self.z)
         a = np.interp(s, self.ss, self.a)
-        return mat(rot_y(a), np.array([x, BODY_Y + self.lift, z])) @ mat(np.eye(3), -rest_point(s))
+        h = np.interp(s, self.ss, self.h)
+        p = np.interp(s, self.ss, self.pitch)
+        return mat(rot_y(a) @ rot_axis((1, 0, 0), p), np.array([x, BODY_Y + h, z])) @ mat(np.eye(3), -rest_point(s))
+
+    def lift_at(self, s):
+        return float(np.interp(s, self.ss, self.h))
 
 
 def leg_turn(phase, sweep, lift_h):
@@ -288,6 +319,7 @@ def leg_turn(phase, sweep, lift_h):
 
 
 def pose(spine, steps, sweep, lift_h, ant_t, ant_amp=1.0, tuck=0.0):
+    """tuck: share of a plate's jump height its legs draw up by (in the air)."""
     """Matrix for every group. steps: leg cycles done; sweep: half the
     distance a foot goes back while down."""
     out = []
@@ -318,7 +350,8 @@ def pose(spine, steps, sweep, lift_h, ant_t, ant_amp=1.0, tuck=0.0):
             fwd, lift = leg_turn(phase, sweep, lift_h)
             reach = LEG_REACH
             yaw = side * math.asin(max(-0.9, min(0.9, fwd * sweep / reach)))
-            roll = side * math.atan2(lift + tuck, reach)
+            up = lift + tuck * spine.lift_at(FIRST + PITCH * (k - 1))
+            roll = side * math.atan2(up, reach)
             out.append(spine.frame(FIRST + PITCH * (k - 1)) @ about(rot_y(yaw) @ rot_z(roll), hip))
     return out
 
@@ -362,9 +395,11 @@ def walk_frames():
 
 
 def flee_frames():
+    """v2 (Wylie): the jump goes like the eel's. An arch stands still on the
+    ground just in front of the head; the centipede runs through it, so the
+    head goes up first and each plate follows it over the same arch."""
     frames = []
     run_sweep = RUN_SPEED * RUN_STEP * STANCE / 2
-    shift = 0.0
     dt = FLEE_SECONDS / FLEE_SAMPLES
     steps = 0.0
     for i in range(FLEE_SAMPLES + 1):
@@ -373,19 +408,17 @@ def flee_frames():
         if i == 0 or i == FLEE_SAMPLES:
             frames.append((u, pose(Spine(0, RUN_WAVE, 0), 0, 0, 0, 0, 0)))
             continue
-        run = secs - HOP_SECONDS
-        if run < 0:
-            # The hop: up and down in an arc, legs drawn up a little.
-            f = secs / HOP_SECONDS
-            lift = HOP * math.sin(math.pi * f)
-            spine = Spine(0, RUN_WAVE, 0, lift)
-            frames.append((u, pose(spine, 0, 0, 0, secs / ANT_SECONDS, 1, 0.25 * math.sin(math.pi * f))))
-            continue
-        k = smooth(run / EASE_IN) * smooth((RUN_SECONDS - run) / EASE_OUT)
-        shift += RUN_SPEED * dt
+        gone = RUN_SPEED * secs              # how far it has run
+
+        def lift(s_, gone=gone):
+            g = gone - s_                    # this plate's distance past the head's start
+            return HOP * math.sin(math.pi * g / ARCH_SPAN) if 0 < g < ARCH_SPAN else 0.0
+
+        k = smooth((secs - RUN_FROM) / EASE_IN) * smooth((FLEE_SECONDS - secs) / EASE_OUT)
         steps += dt / RUN_STEP
-        spine = Spine(RUN_SWAY * k, RUN_WAVE, shift)
-        frames.append((u, pose(spine, steps, run_sweep * k, LIFT * 1.2 * k, secs / ANT_SECONDS * 1.5, 1.4)))
+        spine = Spine(RUN_SWAY * k, RUN_WAVE, gone, lift)
+        frames.append((u, pose(spine, steps, run_sweep * k, LIFT * 1.2 * k, secs / ANT_SECONDS * 1.5, 1.4,
+                               tuck=0.35)))
     return frames
 
 
@@ -406,12 +439,9 @@ def build():
                    "stillDuring": ["flee"],
                    "keys": [[0, [0, 0, 0], [1, 1, 1], 0],
                             [1, [0, 0, round(-WALK_SPEED * LOOP_SECONDS, 4)], [1, 1, 1], 0]]})
-    hop_share = HOP_SECONDS / FLEE_SECONDS
-    run_end = -(RUN_SPEED * RUN_SECONDS + 0.5 * RUN_SPEED * HOP_SECONDS)
     moving.append({"parts": all_parts, "hinge": [0, 0, 0], "travel": True, "linear": True, "onEvent": "flee",
                    "keys": [[0, [0, 0, 0], [1, 1, 1], 0],
-                            [round(hop_share, 4), [0, 0, round(-0.5 * RUN_SPEED * HOP_SECONDS, 3)], [1, 1, 1], 0],
-                            [1, [0, 0, round(run_end, 3)], [1, 1, 1], 0]]})
+                            [1, [0, 0, round(-RUN_SPEED * FLEE_SECONDS, 3)], [1, 1, 1], 0]]})
     for g, (names, kind, hinge) in enumerate(GROUPS):
         keys = simplify([to_key(u, ms[g], hinge) for u, ms in flee])
         moving.append({"parts": names, "hinge": r3(hinge), "keys": keys, "linear": True, "onEvent": "flee"})
@@ -433,7 +463,7 @@ def build():
     extras = {"previewOnly": ["PreviewGround", "PreviewMarks"], "moving": moving,
               "loopSeconds": LOOP_SECONDS, "walkSpeed": WALK_SPEED,
               "eventSeconds": {"flee": FLEE_SECONDS},
-              "flee": {"hop": HOP, "hopSeconds": HOP_SECONDS, "runSpeed": RUN_SPEED, "runSeconds": RUN_SECONDS},
+              "flee": {"hop": HOP, "archSpan": ARCH_SPAN, "runSpeed": RUN_SPEED},
               "motionFrames": round(LOOP_SECONDS / 0.04), "eventFrames": {"flee": round(FLEE_SECONDS / 0.04)},
               "motionView": {"azimuth": -55, "elevation": 35},
               "eventViews": {"flee": {"azimuth": -70, "elevation": 30}},
