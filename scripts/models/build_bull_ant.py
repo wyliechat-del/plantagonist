@@ -27,7 +27,8 @@ Parts:
   Head, Thorax, Waist      red c1272d (Waist: the two small balls)
   Tail                     black tail with its own keyline
   Eyes, Pupils             white eyes, black pupils
-  HeadLine, BodyLine       black keylines (head and eyes; thorax and waist)
+  HeadLine, BodyLine       black keylines (head and eyes; thorax)
+  WaistLine                black keyline of the waist balls (lifts with them)
   MandibleR/L (+Line)      the mandibles with teeth, 935232
   AntennaR/L (+Line)       935232, base piece (head to elbow)
   StalkR/L (+Line)         935232, the straight forward piece
@@ -78,20 +79,21 @@ PUPIL_LOOK = (0.3, -0.15, -1.0)   # out, up, forward
 # forward, teeth along the inside edge, the tip hooking in. A third of the
 # ant's length (Wylie: keep them big). Right one as (x, forward) points.
 MANDIBLE_LEN = (BODY_BACK - HEAD_FRONT) / 2
-MANDIBLE_BASE = (0.4, 0.94, HEAD_FRONT + 0.08)   # outer back corner (right)
+MANDIBLE_BASE = (0.5, 0.84, HEAD_FRONT + 0.08)   # v3: lower, further apart   # outer back corner (right)
 MANDIBLE_DROP = 0.14               # studs lower at the tip than the base
 MANDIBLE_THICK = 0.13
-MANDIBLE_OUT = 0.41                # outer edge x
-MANDIBLE_IN = 0.27                 # inner edge x (tooth roots)
+MANDIBLE_OUT = 0.51                # outer edge x
+MANDIBLE_IN = 0.37                 # inner edge x (tooth roots)
 TOOTH = 0.07                       # how far each tooth points in
 TEETH = 8
-HOOK = 0.18                        # x of the hooked tip
+HOOK = 0.28                        # x of the hooked tip
 # Antennae (v2, drawing): two pieces each. Base: from the top of the head
 # between the eyes, out, forward and up to the elbow. Stalk: straight
 # forward from the elbow.
 ANTENNA_BASE = (0.12, HEAD_Y + HEAD_HALF[1] - 0.04, HEAD_Z - 0.2)
 ANTENNA_ELBOW = (0.62, HEAD_Y + 0.55, HEAD_Z - 0.68)
-ANTENNA_STALK = 1.05               # length of the straight piece
+# v3 (Wylie): the straight piece reaches as far forward as the mandible tips.
+ANTENNA_STALK = ANTENNA_ELBOW[2] - (MANDIBLE_BASE[2] - MANDIBLE_LEN)
 ANTENNA_TIP_DROP = 0.15
 ANTENNA_R = 0.03
 ANTENNA_SECONDS = 0.7              # one punch of each antenna (one walk loop)
@@ -256,11 +258,13 @@ def build():
         "Head": head, "Eyes": cat(balls), "Pupils": cat(pupils),
         "HeadLine": cat([kit.outline_shell(head, KEYLINE_W)] + [kit.outline_shell(b, KEYLINE_W * 1.3) for b in balls]),
         "Thorax": thorax, "Waist": cat(waist),
-        "BodyLine": cat([kit.outline_shell(m, KEYLINE_W) for m in [thorax] + waist]),
+        "BodyLine": kit.outline_shell(thorax, KEYLINE_W),
+        # v3: the waist balls' keyline is its own part so it lifts with them.
+        "WaistLine": cat([kit.outline_shell(m, KEYLINE_W) for m in waist]),
         "Tail": cat([tail, kit.outline_shell(tail, KEYLINE_W)]),
     }
     colours = {"Head": RED, "Eyes": WHITE, "Pupils": BLACK, "HeadLine": BLACK, "Thorax": RED, "Waist": RED,
-               "BodyLine": BLACK, "Tail": BLACK}
+               "BodyLine": BLACK, "WaistLine": BLACK, "Tail": BLACK}
     hinges = {}
     for side, n in ((1, "R"), (-1, "L")):
         m, line, base = mandible(side)
@@ -284,7 +288,7 @@ def build():
     ant = list(parts)
     head_parts = ["Head", "Eyes", "Pupils", "HeadLine"] + [f"{p}{n}" for n in "RL"
                                                           for p in ("Mandible", "MandibleLine", "Antenna", "AntennaLine", "Stalk", "StalkLine")]
-    back = ["Waist", "Tail"]
+    back = ["Waist", "WaistLine", "Tail"]
     moving = []
     # Preview only: the ant walking forward (the game moves it itself).
     moving.append({"parts": ant, "hinge": [0, 0, 0], "travel": True, "linear": True, "stillDuring": ["flee"],
