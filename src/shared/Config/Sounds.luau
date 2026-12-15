@@ -37,6 +37,9 @@ Sounds.ids = table.freeze({
 	snail = "rbxassetid://137866583821455",
 	snailHide = "rbxassetid://8493073620",
 	mantis = "rbxassetid://121538758381608",
+	-- Each mandible snap of a frightened bull ant (build 26J, Wylie;
+	-- Controllers/BullAnts plays it).
+	bullAntSnap = "rbxassetid://131727399246401",
 	swimmer = "rbxassetid://9125702803",
 	chameleonTongue = "rbxassetid://9120086635",
 	skunkSpray = "rbxassetid://127854821731187",
@@ -129,6 +132,9 @@ Sounds.creatureFright = table.freeze({
 	-- The mantis walks in silence and plays its angelic sound only while
 	-- it prays (Wylie, build 26E).
 	mantis = table.freeze({ sound = "mantis", stopAtEnd = true }),
+	-- The bull ant stands still to snap at the plant, so its crawler loop
+	-- stops; Controllers/BullAnts plays a snap sound on each snap (build 26J).
+	bullAnt = table.freeze({ replaces = true }),
 	chameleon = table.freeze({ sound = "chameleonTongue" }),
 	skunk = table.freeze({ sound = "skunkSpray" }),
 	stickInsect = table.freeze({ sound = "stickInsectFlee" }),

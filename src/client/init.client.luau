@@ -26,6 +26,7 @@ for _, name in
 		"Snakes",
 		"Toads",
 		"Mantises",
+		"BullAnts",
 		"Eels",
 		"Blowfish",
 		"CowPoo",

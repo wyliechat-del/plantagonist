@@ -19,10 +19,13 @@ Creatures.spawnEverySeconds = 2
 -- Movement in studs per second. Catching creatures shouldn't be the
 -- challenge, so they are much slower than every plant (a Rex runs at 6).
 Creatures.wanderSpeed = 2
--- Creatures that wander slower than `wanderSpeed`: share of it, by id.
+-- Creatures that wander slower (or faster) than `wanderSpeed`: times it, by id.
 -- Bats drift slowly out of the cave they spawn in.
 Creatures.wanderSpeedShare = table.freeze({
 	bat = 0.4,
+	-- The bull ant walks a bit faster than the spider (Wylie, build 26J);
+	-- its walk was drawn for 2.5 studs a second (BullAntMoves.walkSpeed).
+	bullAnt = 1.25,
 })
 -- A creature only dodges at the last moment: when a plant comes within
 -- `dodgeDistance` studs it runs at `dodgeSpeed` for `dodgeSeconds`,
@@ -69,10 +72,12 @@ Creatures.fleeRise = table.freeze({
 -- flee clip, SnakeModel.fleeSeconds) and, with `faceThreat`, turn to face
 -- the plant that scared them. They can still be eaten while coiled.
 -- The mantis (build 26E) stops the same way and prays where it stands
--- for MantisMoves.fleeSeconds.
+-- for MantisMoves.fleeSeconds. The bull ant (build 26J) stands facing the
+-- plant and snaps its mandibles for BullAntMoves.fleeSeconds.
 Creatures.frightCoil = table.freeze({
 	snake = table.freeze({ seconds = 3, faceThreat = true }),
 	mantis = table.freeze({ seconds = 3 }),
+	bullAnt = table.freeze({ seconds = 3, faceThreat = true }),
 })
 -- Creatures that spawn in the hiding grass (Map.HidingGrass) of their own
 -- quarter where they can (Wylie, build 25G: snakes in the River
@@ -88,6 +93,7 @@ Creatures.grounded = table.freeze({
 	snake = true,
 	toad = true,
 	mantis = true,
+	bullAnt = true,
 	eel = true,
 	blowfish = true,
 })

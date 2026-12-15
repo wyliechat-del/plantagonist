@@ -31,6 +31,8 @@ local ToadModel = require(ReplicatedStorage.Shared.Config.ToadModel)
 local ToadMoves = require(ReplicatedStorage.Shared.Config.ToadMoves)
 local MantisModel = require(ReplicatedStorage.Shared.Config.MantisModel)
 local MantisMoves = require(ReplicatedStorage.Shared.Config.MantisMoves)
+local BullAntModel = require(ReplicatedStorage.Shared.Config.BullAntModel)
+local BullAntMoves = require(ReplicatedStorage.Shared.Config.BullAntMoves)
 local SpiderModel = require(ReplicatedStorage.Shared.Config.SpiderModel)
 local WaspModel = require(ReplicatedStorage.Shared.Config.WaspModel)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
@@ -946,6 +948,84 @@ local function dressMantis(root: BasePart): number?
 	return MantisMoves.modelTop * scale - half
 end
 
+local bullAntWarned = false
+
+-- Dresses a bull ant's root part (the block that is caught and eaten) with a
+-- copy of the BullAnt model from ServerStorage, its feet at the bottom of
+-- the block and its thorax over the block. Each part keeps its place from
+-- the root (`RestOffset`) and its size (`RestSize`). The client draws the
+-- walk, the antennae and the snapping flee (angry lids hidden until then). Returns the model's top
+-- above the root's middle, or nil (with one warning) without the model.
+local function dressBullAnt(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(BullAntModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not bullAntWarned then
+			bullAntWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {BullAntModel.model}; bull ants stay plain blocks. Import models/creatures/{BullAntModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "BullAntModel"
+	for _, item in model:GetDescendants() do
+		if BullAntModel.previewOnly[item.Name] then
+			item:Destroy()
+		end
+	end
+	local scale = BullAntModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(BullAntModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = BullAntModel.importTurn,
+		frontPart = BullAntModel.frontPart,
+		rightPart = BullAntModel.rightPart,
+		bodyCentre = BullAntMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local half = root.Size.Y / 2
+	local c = BullAntMoves.bodyCentre
+	local lift = CFrame.new(0, c[2] * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = BullAntModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			if BullAntMoves.hiddenAtRest[item.Name] then
+				item.Transparency = 1
+			end
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space (studs, ground at y 0) sits in the root's space,
+	-- and which way the import left its axes.
+	root:SetAttribute(
+		"BullAntOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("BullAntSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("BullAntScale", scale)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, BullAntModel.tag)
+	return BullAntMoves.modelTop * scale - half
+end
+
 local function spawnCreature(id: string, territory: string, native: boolean)
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
@@ -1006,6 +1086,10 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressToad(part), ToadModel.labelGap
 		elseif id == "mantis" then
 			top, gap = dressMantis(part), MantisModel.labelGap
+		elseif id == "bullAnt" then
+			top, gap = dressBullAnt(part), BullAntModel.labelGap
+			-- Its own walk phase, so the ants don't all step together.
+			part:SetAttribute("BullAntPhase", Util.random() * BullAntMoves.loopSeconds)
 		elseif id == "eel" then
 			top, gap = dressEel(part), EelModel.labelGap
 		elseif id == "blowfish" then
