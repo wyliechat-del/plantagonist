@@ -29,7 +29,8 @@ Motion:
   slither. The antennae wave gently (a wave out along each one).
   "onEvent": "flee" (FLEE_SECONDS): it runs fast (RUN_SPEED) with a bigger
   S and quicker legs, jumping over a small arch at the start like the eel:
-  the head goes up first and the body follows it over (v2, Wylie). The game turns it
+  the head goes up first and the body follows it over (v2, Wylie), each
+  plate a little lower, none from half way back (v3). The game turns it
   away from the plant and moves it (the normal dodge after the hop).
 """
 import math
@@ -104,6 +105,7 @@ WALK_SAMPLES = 120
 
 # Flee
 HOP = 0.7                        # top of the arch above the spine's rest height
+JUMP_SHARE = 0.5                 # v3: the jump fades to nothing this far along the body
 ARCH_SPAN = 2.4                  # studs of ground the arch covers (head in the air 0.4 s)
 FLEE_SECONDS = 2.3               # about Creatures.frightHopSeconds + dodgeSeconds
 RUN_FROM = 0.3                   # seconds in when the big S starts to grow
@@ -412,7 +414,10 @@ def flee_frames():
 
         def lift(s_, gone=gone):
             g = gone - s_                    # this plate's distance past the head's start
-            return HOP * math.sin(math.pi * g / ARCH_SPAN) if 0 < g < ARCH_SPAN else 0.0
+            # v3 (Wylie): each plate jumps a little less than the one in
+            # front, down to none from half way along the body.
+            fade = max(0.0, 1 - s_ / (LENGTH * JUMP_SHARE))
+            return HOP * fade * math.sin(math.pi * g / ARCH_SPAN) if 0 < g < ARCH_SPAN else 0.0
 
         k = smooth((secs - RUN_FROM) / EASE_IN) * smooth((FLEE_SECONDS - secs) / EASE_OUT)
         steps += dt / RUN_STEP
