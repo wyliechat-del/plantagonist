@@ -439,6 +439,14 @@ return function(t)
 				{ eel = true, blowfish = true }
 			)
 			t.expectEqual(#visitors, 2)
+			local missing = MapRules.missingIds(
+				{ "toad", "eel", "blowfish" },
+				{ toad = 4, blowfish = 1 }
+			)
+			t.expectEqual(#missing, 1)
+			t.expectEqual(missing[1], "eel")
+			t.expectEqual(MapRules.mostCommonId({ "toad", "eel" }, { toad = 4, eel = 6 }), "eel")
+			t.expectEqual(MapRules.mostCommonId({ "toad" }, {}), nil)
 			local seed = 1
 			local function random()
 				seed = (seed * 16807 + 12345) % 2147483647

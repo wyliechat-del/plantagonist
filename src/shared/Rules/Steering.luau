@@ -207,4 +207,94 @@ function Steering.stepSpeed(
 	return math.max(0, gone / dt)
 end
 
+-- Forward speed (studs per second) of a fleeing blowfish, `elapsed`
+-- seconds into its flee of `seconds`: `slowSpeed` while it puffs up (the
+-- first `puffSeconds`) and shrinks back (the last `puffSeconds`),
+-- `speed` while it bounces between.
+function Steering.puffSpeed(
+	elapsed: number,
+	seconds: number,
+	puffSeconds: number,
+	slowSpeed: number,
+	speed: number
+): number
+	if elapsed < puffSeconds or elapsed > seconds - puffSeconds then
+		return slowSpeed
+	end
+	return speed
+end
+
+-- How far up a fleeing blowfish is, `elapsed` seconds into its flee of
+-- `seconds`: `share` goes from 0 (at its swimming height) to 1 (floating
+-- with the ball just clear of the water) while it puffs up, eased, and
+-- back down while it shrinks; `bounce` (studs above floating) is
+-- `bounces` hops of `height` between.
+function Steering.puffLift(
+	elapsed: number,
+	seconds: number,
+	puffSeconds: number,
+	bounces: number,
+	height: number
+): (number, number)
+	local function ease(f: number): number
+		f = math.clamp(f, 0, 1)
+		return f * f * (3 - 2 * f)
+	end
+	if elapsed <= 0 or elapsed >= seconds then
+		return 0, 0
+	end
+	if elapsed < puffSeconds then
+		return ease(elapsed / puffSeconds), 0
+	end
+	if elapsed > seconds - puffSeconds then
+		return ease((seconds - elapsed) / puffSeconds), 0
+	end
+	local hop = (elapsed - puffSeconds) / ((seconds - 2 * puffSeconds) / bounces)
+	return 1, height * math.abs(math.sin(math.pi * hop))
+end
+
+-- Where a blowfish is in its swim cycle at `clock` seconds: `underSeconds`
+-- under the water, then `topSeconds` at the surface. Returns how far up it
+-- is (0 under, 1 at the top, eased over `easeSeconds` at each change) and
+-- which dive it is on (a whole number that goes up by one at each dive).
+function Steering.diveCycle(
+	clock: number,
+	underSeconds: number,
+	topSeconds: number,
+	easeSeconds: number
+): (number, number)
+	local cycle = underSeconds + topSeconds
+	local dive = math.floor(clock / cycle)
+	local at = clock - dive * cycle
+	local function ease(f: number): number
+		f = math.clamp(f, 0, 1)
+		return f * f * (3 - 2 * f)
+	end
+	local up = if at < underSeconds
+		then 1 - ease(at / easeSeconds)
+		else ease((at - underSeconds) / easeSeconds)
+	return up, dive
+end
+
+-- A spot `distance` ahead of (x, z) after turning the heading (dx, dz)
+-- by `degrees` (either sign; the two turn opposite ways). Returns x, z.
+function Steering.turnedTarget(
+	x: number,
+	z: number,
+	dx: number,
+	dz: number,
+	degrees: number,
+	distance: number
+): (number, number)
+	local length = math.sqrt(dx * dx + dz * dz)
+	if length < 1e-6 then
+		dx, dz, length = 0, -1, 1
+	end
+	dx, dz = dx / length, dz / length
+	local a = math.rad(degrees)
+	local c, s = math.cos(a), math.sin(a)
+	local nx, nz = dx * c + dz * s, -dx * s + dz * c
+	return x + nx * distance, z + nz * distance
+end
+
 return table.freeze(Steering)

@@ -673,6 +673,36 @@ function MapRules.visitorIds(ids: { string }, stayHome: { [string]: boolean }): 
 	return out
 end
 
+-- Spawning with at least one of each (Wylie, build 26I): the ids in
+-- `ids` (a quarter's own creatures) with none in `counts` (by id), in
+-- the order of `ids`.
+function MapRules.missingIds(ids: { string }, counts: { [string]: number }): { string }
+	local out = {}
+	for _, id in ids do
+		if (counts[id] or 0) == 0 and not table.find(out, id) then
+			table.insert(out, id)
+		end
+	end
+	return out
+end
+
+-- The id with the most in `counts` (the first in `ids` order on a tie),
+-- or nil when there are none.
+function MapRules.mostCommonId(ids: { string }, counts: { [string]: number }): string?
+	local best, most = nil, 0
+	for _, id in ids do
+		if (counts[id] or 0) > most then
+			best, most = id, counts[id]
+		end
+	end
+	for id, count in counts do
+		if count > most then
+			best, most = id, count
+		end
+	end
+	return best
+end
+
 -- May a creature that belongs in `home` wander into `area`? As for
 -- spawning, except tunnel creatures (bats) may wander out of the tunnels
 -- onto the land and the First Rise.

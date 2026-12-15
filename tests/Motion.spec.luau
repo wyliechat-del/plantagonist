@@ -367,4 +367,38 @@ return function(t)
 		t.expect(flee > 0, "has flee moves")
 		t.expect(EelMoves.leapSeconds < EelMoves.fleeSeconds, "the leap is part of the flee")
 	end)
+
+	t.test("blowfish moves: coloured parts, flee starts and ends at rest, fins loop", function()
+		local BlowfishMoves = require("../src/shared/Config/BlowfishMoves")
+		local flee = 0
+		for _, move in BlowfishMoves.moves do
+			for _, name in move.parts do
+				t.expect(BlowfishMoves.colours[name] ~= nil, `{name} has a colour`)
+			end
+			t.expect(#move.keys >= 2, "each move has keys")
+			local a, _, ta, oa = Motion.keys(move.keys, 0, move.linear)
+			local b, _, tb, ob = Motion.keys(move.keys, 1, move.linear)
+			if move.event == "flee" then
+				flee += 1
+				-- At rest (or hidden, like the pout waiting at the snout).
+				for _, pose in { { a, ta, oa }, { b, tb, ob } } do
+					local o = pose[1]
+					if pose[3] > 0 then
+						t.expect(
+							math.abs(o[1]) + math.abs(o[2]) + math.abs(o[3]) < 1e-3,
+							"no offset"
+						)
+						t.expect(math.abs(pose[2]) < 1e-3, "no turn")
+					end
+				end
+			else
+				t.expect(math.abs(ta - tb) < 1e-3, "turn loops")
+			end
+		end
+		t.expect(flee > 0, "has flee moves")
+		t.expect(
+			2 * BlowfishMoves.puffSeconds < BlowfishMoves.fleeSeconds,
+			"puff and shrink fit in the flee"
+		)
+	end)
 end

@@ -27,6 +27,7 @@ for _, name in
 		"Toads",
 		"Mantises",
 		"Eels",
+		"Blowfish",
 		"CowPoo",
 	}
 do

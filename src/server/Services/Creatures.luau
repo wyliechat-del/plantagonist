@@ -16,6 +16,8 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local BeeModel = require(ReplicatedStorage.Shared.Config.BeeModel)
+local BlowfishModel = require(ReplicatedStorage.Shared.Config.BlowfishModel)
+local BlowfishMoves = require(ReplicatedStorage.Shared.Config.BlowfishMoves)
 local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
 local EelModel = require(ReplicatedStorage.Shared.Config.EelModel)
 local EelMoves = require(ReplicatedStorage.Shared.Config.EelMoves)
@@ -74,6 +76,11 @@ export type Creature = {
 	-- water's surface and the ground).
 	stranded: boolean?,
 	baseY: number?,
+	-- Blowfish (build 26I): its swim clock's start (seconds added to the
+	-- server clock, so the client's ball and the server agree) and the
+	-- dive it is on (a new heading at each dive).
+	swimPhase: number?,
+	dive: number?,
 }
 
 type Cow = {
@@ -147,6 +154,15 @@ function Creatures.all(): { Creature }
 end
 
 local spawnRoosting: (roost: any) -> ()
+local turnAtDive: (creature: Creature) -> ()
+local blowfishMiddle: (
+	creature: Creature,
+	x: number,
+	z: number,
+	ground: number,
+	now: number,
+	dt: number
+) -> number
 
 -- Removes an eaten creature and returns it.
 function Creatures.eat(creature: Creature)
@@ -707,6 +723,78 @@ local function dressEel(root: BasePart): number?
 	return EelMoves.modelTop * scale - half
 end
 
+local blowfishWarned = false
+
+-- Dresses a blowfish's root part (the block that is caught and eaten) with
+-- a copy of the Blowfish model from ServerStorage, the body's middle
+-- (BlowfishMoves.middle) at the middle of the block. Each part keeps its
+-- place from the root (`RestOffset`) and its size (`RestSize`); the ball,
+-- spikes and pout start hidden. The client draws the tail and fins, the
+-- puff and the wriggle; the server moves it up and down. Returns the
+-- model's top above the root's middle, or nil (with one warning) without
+-- the model.
+local function dressBlowfish(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(BlowfishModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not blowfishWarned then
+			blowfishWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {BlowfishModel.model}; blowfish stay plain blocks. Import models/creatures/{BlowfishModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "BlowfishModel"
+	local scale = BlowfishModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(BlowfishModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = BlowfishModel.importTurn,
+		frontPart = BlowfishModel.frontPart,
+		bodyCentre = BlowfishMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local c, m = BlowfishMoves.bodyCentre, BlowfishMoves.middle
+	-- The Body part's middle sits a little above the body's middle.
+	local lift = CFrame.new(0, (c[2] - m[2]) * scale, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = BlowfishMoves.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			item.Transparency = if BlowfishMoves.hiddenAtRest[item.Name] then 1 else 0
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space sits in the root's space, and which way the import
+	-- left its axes.
+	root:SetAttribute(
+		"BlowfishOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("BlowfishSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("BlowfishScale", scale)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, BlowfishModel.tag)
+	return (BlowfishMoves.modelTop - m[2]) * scale
+end
+
 local toadWarned = false
 
 -- Dresses a toad's root part (the block that is caught and eaten) with a
@@ -920,6 +1008,8 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressMantis(part), MantisModel.labelGap
 		elseif id == "eel" then
 			top, gap = dressEel(part), EelModel.labelGap
+		elseif id == "blowfish" then
+			top, gap = dressBlowfish(part), BlowfishModel.labelGap
 		end
 		Util.label(part, label, if top then top + gap else size / 2 + 1)
 	end
@@ -946,6 +1036,12 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 		-- The client reads the same phase, so its hops match the moves here.
 		creature.hopPhase = Util.random() * ToadMoves.loopSeconds
 		part:SetAttribute("HopPhase", creature.hopPhase)
+	end
+	if CreaturesConfig.puffer[id] then
+		-- The swim clock (under, then at the top); the client's tail and
+		-- fins don't need it, but its start is random so they don't all dive
+		-- together.
+		creature.swimPhase = Util.random() * (BlowfishModel.underSeconds + BlowfishModel.topSeconds)
 	end
 	if CreaturesConfig.clockwork[id] then
 		-- The client walks its legs on the same phase, so the body moves
@@ -1001,12 +1097,49 @@ function spawnRoosting(roost: any)
 	byPart[part] = creature
 end
 
+-- At least one of each of a territory's own creatures (Wylie, build 26I):
+-- spawns any that has none there, first removing one of the territory's
+-- most common creature when it is full. Returns how many it spawned.
+local function spawnMissing(territory: string, ids: { string }, count: number): number
+	local byId: { [string]: number } = {}
+	for _, creature in creatures do
+		if creature.territory == territory and creature.alive then
+			byId[creature.id] = (byId[creature.id] or 0) + 1
+		end
+	end
+	local spawned = 0
+	for _, id in MapRules.missingIds(ids, byId) do
+		if count + spawned >= CreaturesConfig.capPerTerritory then
+			local common = MapRules.mostCommonId(ids, byId)
+			if common == nil then
+				break
+			end
+			for _, creature in creatures do
+				if creature.territory == territory and creature.id == common then
+					Creatures.eat(creature)
+					byId[common] -= 1
+					spawned -= 1
+					break
+				end
+			end
+		end
+		spawnCreature(id, territory, true)
+		byId[id] = 1
+		spawned += 1
+	end
+	return spawned
+end
+
 local function spawnTick()
 	local counts: { [string]: number } = {}
 	for _, creature in creatures do
 		counts[creature.territory] = (counts[creature.territory] or 0) + 1
 	end
 	for territory, ids in idsByTerritory do
+		if CreaturesConfig.atLeastOneEach then
+			counts[territory] = (counts[territory] or 0)
+				+ spawnMissing(territory, ids, counts[territory] or 0)
+		end
 		if (counts[territory] or 0) < CreaturesConfig.capPerTerritory then
 			-- Mostly native creatures, some from next door, a few from across the map.
 			local source =
@@ -1100,6 +1233,7 @@ local function endDodge(creature: Creature, now: number)
 		or CreaturesConfig.frightCoil[creature.id]
 		or CreaturesConfig.hopper[creature.id]
 		or CreaturesConfig.leapSwim[creature.id]
+		or CreaturesConfig.puffer[creature.id]
 	then
 		creature.dodgeX, creature.dodgeZ = 0, 0
 		return
@@ -1108,6 +1242,106 @@ local function endDodge(creature: Creature, now: number)
 		creature.part:SetAttribute("FleeSeconds", now - creature.dodgeStart)
 	end
 	creature.dodgeUntil = 0
+end
+
+-- At a blowfish's dive (and when it reaches where it was heading): turn
+-- BlowfishModel.turnMin to turnMax degrees either way from its heading and
+-- go on that way, staying in its own area; after turnTries misses, a
+-- wander spot as usual.
+function turnAtDive(creature: Creature)
+	local dx, dz = creature.targetX - creature.x, creature.targetZ - creature.z
+	if dx * dx + dz * dz < 0.01 then
+		local look = creature.part.CFrame.LookVector
+		dx, dz = look.X, look.Z
+	end
+	for _ = 1, BlowfishModel.turnTries do
+		local side = if Util.random() < 0.5 then 1 else -1
+		local degrees = side
+			* (
+				BlowfishModel.turnMin
+				+ Util.random() * (BlowfishModel.turnMax - BlowfishModel.turnMin)
+			)
+		local tx, tz = Steering.turnedTarget(
+			creature.x,
+			creature.z,
+			dx,
+			dz,
+			degrees,
+			BlowfishModel.headingDistance
+		)
+		local cx, cz = MapRules.clampToTerritory(Map, creature.territory, tx, tz)
+		if
+			cx == tx
+			and cz == tz
+			and MapRules.creatureAllowed(creature.area, MapRules.areaAt(Map, tx, tz, HillsShape))
+		then
+			creature.targetX, creature.targetZ = tx, tz
+			return
+		end
+	end
+	newTarget(creature)
+end
+
+-- The height of a blowfish's body's middle at (x, z) now (Wylie, build
+-- 26I): under the water or at its top by its swim clock; on land on the
+-- ground (on top of grass blades, as the eel); while fleeing, lifted to
+-- float the ball just clear of what is under it, bouncing. Out of a flee
+-- it eases between heights at BlowfishModel.settleSpeed.
+function blowfishMiddle(
+	creature: Creature,
+	x: number,
+	z: number,
+	ground: number,
+	now: number,
+	dt: number
+): number
+	local scale = BlowfishModel.scale
+	local water = MapBuilder.groundOrWaterY(x, z)
+	local onGrass = MapBuilder.groundMaterial(x, z)
+		== (Enum.Material :: any)[EelModel.grassMaterial]
+	local land = ground + (if onGrass then EelModel.grassLift else 0)
+	local inWater = water > ground + 0.01
+	local top = if inWater then water else land
+	local rest
+	if inWater then
+		local up = Steering.diveCycle(
+			workspace:GetServerTimeNow() + (creature.swimPhase or 0),
+			BlowfishModel.underSeconds,
+			BlowfishModel.topSeconds,
+			BlowfishModel.depthEaseSeconds
+		)
+		rest = water - BlowfishModel.underDepth * scale * (1 - up)
+		rest = math.max(rest, ground + BlowfishMoves.halfHeight * scale)
+	else
+		rest = land + BlowfishMoves.halfHeight * scale
+	end
+	local y
+	if now < creature.dodgeUntil then
+		local share, bounce = Steering.puffLift(
+			now - creature.dodgeStart,
+			BlowfishMoves.fleeSeconds,
+			BlowfishMoves.puffSeconds,
+			BlowfishModel.bounces,
+			BlowfishModel.bounceHeight
+		)
+		local float = top + (BlowfishMoves.ballRadius + BlowfishModel.floatGap) * scale
+		-- Up from where it was swimming; back down to where it is now
+		-- (water or bank), which is where it carries on from.
+		local elapsed = now - creature.dodgeStart
+		local base = if elapsed < BlowfishMoves.fleeSeconds / 2
+			then creature.baseY or rest
+			else rest
+		y = base + (float - base) * share + bounce
+		if elapsed >= BlowfishMoves.fleeSeconds / 2 then
+			creature.baseY = rest
+		end
+	else
+		local base = creature.baseY or rest
+		local most = BlowfishModel.settleSpeed * dt
+		y = base + math.clamp(rest - base, -most, most)
+		creature.baseY = y
+	end
+	return y
 end
 
 local function moveTick(dt: number)
@@ -1127,9 +1361,13 @@ local function moveTick(dt: number)
 		local oldX, oldZ = creature.x, creature.z
 		local oldGround = groundFor(creature.area, oldX, oldZ)
 		local leapSwim = CreaturesConfig.leapSwim[creature.id]
-		if leapSwim and now >= creature.dodgeUntil then
-			-- A flee can carry an eel out of the water (Wylie, build 26G):
-			-- on land it wriggles back to the nearest water or swamp.
+		local puffer = CreaturesConfig.puffer[creature.id]
+		-- Swimmers whose flee can carry them out of the water.
+		local swimmer = leapSwim or puffer
+		if swimmer and now >= creature.dodgeUntil then
+			-- A flee can carry an eel out of the water (Wylie, build 26G),
+			-- or a blowfish's bounce (build 26I): on land it wriggles back
+			-- to the nearest water or swamp.
 			local onLand = not MapRules.creatureAllowed(
 				creature.area,
 				MapRules.areaAt(Map, oldX, oldZ, HillsShape)
@@ -1161,9 +1399,9 @@ local function moveTick(dt: number)
 				local rise = CreaturesConfig.fleeRise[creature.id]
 				local coil = CreaturesConfig.frightCoil[creature.id]
 				local hopper = CreaturesConfig.hopper[creature.id]
-				if hopper or leapSwim then
+				if hopper or leapSwim or puffer then
 					-- Leaps straight away from the plant (Wylie: the toad,
-					-- and the eel's arch).
+					-- the eel's arch and the blowfish's bounces).
 					local ax, az = oldX - nearest.x, oldZ - nearest.z
 					local length = math.sqrt(ax * ax + az * az)
 					if length > 0.001 then
@@ -1173,6 +1411,7 @@ local function moveTick(dt: number)
 				local seconds = if hopper
 					then ToadMoves.fleeSeconds
 					elseif leapSwim then EelMoves.fleeSeconds
+					elseif puffer then BlowfishMoves.fleeSeconds
 					elseif circle then CreaturesConfig.frightHopSeconds + circle.seconds
 					elseif hide then CreaturesConfig.frightHopSeconds + hide.seconds
 					elseif rise then rise.seconds
@@ -1204,6 +1443,13 @@ local function moveTick(dt: number)
 					EelMoves.leapSpeed,
 					EelMoves.swimSpeed
 				) * dt
+				elseif puffer then Steering.puffSpeed(
+					now - creature.dodgeStart,
+					BlowfishMoves.fleeSeconds,
+					BlowfishMoves.puffSeconds,
+					BlowfishModel.puffSpeed,
+					BlowfishModel.bounceSpeed
+				) * dt
 				else CreaturesConfig.dodgeSpeed * dt
 			local dx, dz = creature.dodgeX, creature.dodgeZ
 			local circle = CreaturesConfig.fleeCircle[creature.id]
@@ -1227,6 +1473,7 @@ local function moveTick(dt: number)
 		else
 			local speed = if isFly
 				then CreaturesConfig.flies.speed
+				elseif creature.stranded and puffer then BlowfishModel.wriggleSpeed
 				elseif creature.stranded then EelModel.wriggleSpeed
 				else CreaturesConfig.wanderSpeed
 					* (CreaturesConfig.wanderSpeedShare[creature.id] or 1)
@@ -1255,6 +1502,22 @@ local function moveTick(dt: number)
 					MantisMoves.stepForward
 				)
 			end
+			local swimPhase = creature.swimPhase
+			if swimPhase and not creature.stranded then
+				-- A new heading at each dive (Wylie, build 26I).
+				local _, dive = Steering.diveCycle(
+					workspace:GetServerTimeNow() + swimPhase,
+					BlowfishModel.underSeconds,
+					BlowfishModel.topSeconds,
+					BlowfishModel.depthEaseSeconds
+				)
+				if dive ~= creature.dive then
+					if creature.dive ~= nil then
+						turnAtDive(creature)
+					end
+					creature.dive = dive
+				end
+			end
 			local arrived
 			nx, nz, arrived = Steering.moveTowards(
 				creature.x,
@@ -1264,14 +1527,18 @@ local function moveTick(dt: number)
 				speed * dt
 			)
 			if arrived then
-				newTarget(creature)
+				if swimPhase and not creature.stranded then
+					turnAtDive(creature)
+				else
+					newTarget(creature)
+				end
 			end
 		end
 		if
 			not isFly
-			-- A fleeing eel may leave the water, and a stranded one crosses
-			-- land on its way back.
-			and not (leapSwim and (now < creature.dodgeUntil or creature.stranded))
+			-- A fleeing eel or blowfish may leave the water, and a stranded
+			-- one crosses land on its way back.
+			and not (swimmer and (now < creature.dodgeUntil or creature.stranded))
 			and not MapRules.creatureAllowed(
 				creature.area,
 				MapRules.areaAt(Map, nx, nz, HillsShape)
@@ -1311,7 +1578,7 @@ local function moveTick(dt: number)
 					rise.upShare,
 					rise.downShare
 				)
-				elseif coil or CreaturesConfig.hopper[creature.id] or leapSwim then 0
+				elseif coil or CreaturesConfig.hopper[creature.id] or swimmer then 0
 				else Steering.hop(
 					now - creature.dodgeStart,
 					CreaturesConfig.frightHopSeconds,
@@ -1329,6 +1596,8 @@ local function moveTick(dt: number)
 			local most = EelModel.settleSpeed * dt
 			creature.baseY = base + math.clamp(target - base, -most, most)
 			ground = creature.baseY :: number
+		elseif puffer then
+			ground = blowfishMiddle(creature, nx, nz, ground, now, dt) - creature.radius
 		end
 		local position = Vector3.new(creature.x, ground + height, creature.z)
 		local facing = Vector3.new(creature.x - oldX, 0, creature.z - oldZ)

@@ -7,6 +7,11 @@ local Creatures = {}
 
 -- How many creatures each territory keeps alive at once.
 Creatures.capPerTerritory = 18
+-- Each territory always has at least one of each of its own creatures
+-- (Wylie, build 26I): a spawn check first spawns any that has none there,
+-- removing one of the territory's most common creature to make room
+-- when it is full.
+Creatures.atLeastOneEach = true
 
 -- Seconds between spawn checks.
 Creatures.spawnEverySeconds = 2
@@ -84,6 +89,7 @@ Creatures.grounded = table.freeze({
 	toad = true,
 	mantis = true,
 	eel = true,
+	blowfish = true,
 })
 -- Creatures that move in hops (Wylie, build 26D: the toad): forward only
 -- while in the air, with a sit after every few hops; frightened, they
@@ -98,6 +104,13 @@ Creatures.hopper = table.freeze({
 -- the eel wriggles back (Config/EelModel).
 Creatures.leapSwim = table.freeze({
 	eel = true,
+})
+-- Creatures that swim under and over the water and puff up into a
+-- bouncing ball when frightened (Wylie, build 26I: the blowfish; timings
+-- and heights in Config/BlowfishModel and BlowfishMoves). A bounce may
+-- land one on the bank; it wriggles back to the water as the eel does.
+Creatures.puffer = table.freeze({
+	blowfish = true,
 })
 -- Creatures with a clockwork walk (Wylie, build 26F: the mantis): one leg
 -- at a time, the body moving forward only during each step (much slower
