@@ -105,6 +105,31 @@ return function(t)
 		end
 	)
 
+	t.test("stepWalked linear: a steady speed over the step", function()
+		local steps = { { 0, 0.5 } }
+		t.expect(
+			math.abs(Steering.stepWalked(0.125, steps, 1.8, true) - 0.45) < 1e-9,
+			"a quarter of the step"
+		)
+		t.expect(math.abs(Steering.stepWalked(0.7, steps, 1.8, true) - 1.8) < 1e-9, "step done")
+		local early = Steering.stepSpeed(0.36, 0.1, 3.6, steps, 1.8, true)
+		local late = Steering.stepSpeed(1.4, 0.1, 3.6, steps, 1.8, true)
+		t.expect(
+			math.abs(early - 1) < 1e-9 and math.abs(late - 1) < 1e-9,
+			"1 stud a second all through"
+		)
+		t.expectEqual(Steering.stepSpeed(2.5, 0.1, 3.6, steps, 1.8, true), 0)
+	end)
+
+	t.test("alongTrack: straight between points, held at the ends", function()
+		local track = { { 0, 0 }, { 0.1, 0 }, { 0.5, 1 }, { 1, 2 } }
+		t.expectEqual(Steering.alongTrack(track, -1), 0)
+		t.expectEqual(Steering.alongTrack(track, 0.05), 0)
+		t.expect(math.abs(Steering.alongTrack(track, 0.3) - 0.5) < 1e-9, "halfway up")
+		t.expect(math.abs(Steering.alongTrack(track, 0.75) - 1.5) < 1e-9, "on the last piece")
+		t.expectEqual(Steering.alongTrack(track, 2), 2)
+	end)
+
 	t.test("leapSwimSpeed: the leap's speed, then the faster swim", function()
 		t.expectEqual(Steering.leapSwimSpeed(0, 1, 6, 9), 6)
 		t.expectEqual(Steering.leapSwimSpeed(0.99, 1, 6, 9), 6)

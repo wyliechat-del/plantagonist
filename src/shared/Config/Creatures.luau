@@ -104,6 +104,7 @@ Creatures.grounded = table.freeze({
 	bullAnt = true,
 	eel = true,
 	blowfish = true,
+	stickInsect = true,
 })
 -- Creatures that move in hops (Wylie, build 26D: the toad): forward only
 -- while in the air, with a sit after every few hops; frightened, they
@@ -132,6 +133,15 @@ Creatures.puffer = table.freeze({
 -- preview, Config/MantisMoves; the client draws the legs.
 Creatures.clockwork = table.freeze({
 	mantis = true,
+	-- Build 26M (Wylie): the stick insect walks one slow tripod cycle, then
+	-- stops to look left and right (Config/StickInsectMoves).
+	stickInsect = true,
+})
+-- Creatures that back away from the plant when frightened, facing it, at
+-- the distances in their moves' `fleeTravel` (Wylie, build 26M: the stick
+-- insect rears up and backs off on its back four legs), with no hop.
+Creatures.backAway = table.freeze({
+	stickInsect = true,
 })
 -- Creatures won't walk up anything steeper than this many studs per step,
 -- so they go round hills instead of through them.

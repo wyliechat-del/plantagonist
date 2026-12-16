@@ -31,6 +31,8 @@ local ToadModel = require(ReplicatedStorage.Shared.Config.ToadModel)
 local ToadMoves = require(ReplicatedStorage.Shared.Config.ToadMoves)
 local MantisModel = require(ReplicatedStorage.Shared.Config.MantisModel)
 local MantisMoves = require(ReplicatedStorage.Shared.Config.MantisMoves)
+local StickInsectModel = require(ReplicatedStorage.Shared.Config.StickInsectModel)
+local StickInsectMoves = require(ReplicatedStorage.Shared.Config.StickInsectMoves)
 local BullAntModel = require(ReplicatedStorage.Shared.Config.BullAntModel)
 local BullAntMoves = require(ReplicatedStorage.Shared.Config.BullAntMoves)
 local CentipedeModel = require(ReplicatedStorage.Shared.Config.CentipedeModel)
@@ -875,6 +877,13 @@ local function dressToad(root: BasePart): number?
 	return ToadMoves.modelTop * scale - half
 end
 
+-- Each clockwork walker's moves (Config/Creatures.clockwork) and the
+-- attribute its client controller reads its walk phase from.
+local clockworkFor = {
+	mantis = { moves = MantisMoves, phase = "MantisPhase" },
+	stickInsect = { moves = StickInsectMoves, phase = "StickInsectPhase" },
+}
+
 local mantisWarned = false
 
 -- Dresses a mantis's root part (the block that is caught and eaten) with a
@@ -948,6 +957,81 @@ local function dressMantis(root: BasePart): number?
 	model.Parent = root
 	CollectionService:AddTag(root, MantisModel.tag)
 	return MantisMoves.modelTop * scale - half
+end
+
+local stickInsectWarned = false
+
+-- Dresses a stick insect's root part (the block that is caught and eaten)
+-- with a copy of the StickInsect model from ServerStorage, its feet at the
+-- bottom of the block and its thorax over the block. Each part keeps its place from
+-- the root (`RestOffset`) and its size (`RestSize`). The client draws the
+-- walk, the look about, the waving antennae and the flee. Returns the model's top
+-- above the root's middle, or nil (with one warning) without the model.
+local function dressStickInsect(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(StickInsectModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not stickInsectWarned then
+			stickInsectWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {StickInsectModel.model}; stick insects stay plain blocks. Import models/creatures/{StickInsectModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "StickInsectModel"
+	for _, item in model:GetDescendants() do
+		if StickInsectModel.previewOnly[item.Name] then
+			item:Destroy()
+		end
+	end
+	local scale = StickInsectModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(StickInsectModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = StickInsectModel.importTurn,
+		frontPart = StickInsectModel.frontPart,
+		rightPart = StickInsectModel.rightPart,
+		bodyCentre = StickInsectMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local half = root.Size.Y / 2
+	local c = StickInsectMoves.bodyCentre
+	local lift = CFrame.new(0, c[2] * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = StickInsectModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space (studs, ground at y 0) sits in the root's space,
+	-- and which way the import left its axes.
+	root:SetAttribute(
+		"StickInsectOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("StickInsectSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("StickInsectScale", scale)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, StickInsectModel.tag)
+	return StickInsectMoves.modelTop * scale - half
 end
 
 local bullAntWarned = false
@@ -1167,6 +1251,8 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressToad(part), ToadModel.labelGap
 		elseif id == "mantis" then
 			top, gap = dressMantis(part), MantisModel.labelGap
+		elseif id == "stickInsect" then
+			top, gap = dressStickInsect(part), StickInsectModel.labelGap
 		elseif id == "bullAnt" then
 			top, gap = dressBullAnt(part), BullAntModel.labelGap
 			-- Its own walk phase, so the ants don't all step together.
@@ -1213,8 +1299,9 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 	if CreaturesConfig.clockwork[id] then
 		-- The client walks its legs on the same phase, so the body moves
 		-- here only while a leg steps.
-		creature.walkPhase = Util.random() * MantisMoves.loopSeconds
-		part:SetAttribute("MantisPhase", creature.walkPhase)
+		local clock = clockworkFor[id]
+		creature.walkPhase = Util.random() * clock.moves.loopSeconds
+		part:SetAttribute(clock.phase, creature.walkPhase)
 	end
 	table.insert(creatures, creature)
 	byPart[part] = creature
@@ -1398,6 +1485,7 @@ local function endDodge(creature: Creature, now: number)
 	if
 		CreaturesConfig.fleeRise[creature.id]
 		or CreaturesConfig.frightCoil[creature.id]
+		or CreaturesConfig.backAway[creature.id]
 		or CreaturesConfig.hopper[creature.id]
 		or CreaturesConfig.leapSwim[creature.id]
 		or CreaturesConfig.puffer[creature.id]
@@ -1567,10 +1655,11 @@ local function moveTick(dt: number)
 				local coil = CreaturesConfig.frightCoil[creature.id]
 				local hopper = CreaturesConfig.hopper[creature.id]
 				local runAway = CreaturesConfig.runAway[creature.id]
-				if hopper or leapSwim or puffer or runAway then
+				local backAway = CreaturesConfig.backAway[creature.id]
+				if hopper or leapSwim or puffer or runAway or backAway then
 					-- Leaps straight away from the plant (Wylie: the toad,
-					-- the eel's arch, the blowfish's bounces and the
-					-- centipede's run).
+					-- the eel's arch, the blowfish's bounces, the
+					-- centipede's run and the stick insect backing off).
 					local ax, az = oldX - nearest.x, oldZ - nearest.z
 					local length = math.sqrt(ax * ax + az * az)
 					if length > 0.001 then
@@ -1582,6 +1671,7 @@ local function moveTick(dt: number)
 					elseif leapSwim then EelMoves.fleeSeconds
 					elseif puffer then BlowfishMoves.fleeSeconds
 					elseif runAway then CentipedeMoves.fleeSeconds
+					elseif backAway then StickInsectMoves.fleeSeconds
 					elseif circle then CreaturesConfig.frightHopSeconds + circle.seconds
 					elseif hide then CreaturesConfig.frightHopSeconds + hide.seconds
 					elseif rise then rise.seconds
@@ -1613,6 +1703,13 @@ local function moveTick(dt: number)
 					EelMoves.leapSpeed,
 					EelMoves.swimSpeed
 				) * dt
+				elseif CreaturesConfig.backAway[creature.id] then (Steering.alongTrack(
+					StickInsectMoves.fleeTravel,
+					(now - creature.dodgeStart) / StickInsectMoves.fleeSeconds
+				) - Steering.alongTrack(
+					StickInsectMoves.fleeTravel,
+					(now - creature.dodgeStart - dt) / StickInsectMoves.fleeSeconds
+				))
 				elseif puffer then Steering.puffSpeed(
 					now - creature.dodgeStart,
 					BlowfishMoves.fleeSeconds,
@@ -1664,12 +1761,14 @@ local function moveTick(dt: number)
 			local walkPhase = creature.walkPhase
 			if walkPhase then
 				-- Clockwork walk: forward only while a leg steps.
+				local moves: any = clockworkFor[creature.id].moves
 				speed = Steering.stepSpeed(
 					workspace:GetServerTimeNow() + walkPhase,
 					dt,
-					MantisMoves.loopSeconds,
-					MantisMoves.steps,
-					MantisMoves.stepForward
+					moves.loopSeconds,
+					moves.steps,
+					moves.stepForward,
+					moves.linearSteps
 				)
 			end
 			local swimPhase = creature.swimPhase
@@ -1752,6 +1851,7 @@ local function moveTick(dt: number)
 					coil
 					or CreaturesConfig.hopper[creature.id]
 					or CreaturesConfig.runAway[creature.id]
+					or CreaturesConfig.backAway[creature.id]
 					or swimmer
 				then 0
 				else Steering.hop(
@@ -1777,7 +1877,9 @@ local function moveTick(dt: number)
 		local position = Vector3.new(creature.x, ground + height, creature.z)
 		local facing = Vector3.new(creature.x - oldX, 0, creature.z - oldZ)
 		local from = creature.fleeFrom
-		local faceThreat = (rise and rise.faceThreat) or (coil and coil.faceThreat)
+		local faceThreat = (rise and rise.faceThreat)
+			or (coil and coil.faceThreat)
+			or CreaturesConfig.backAway[creature.id]
 		if faceThreat and now < creature.dodgeUntil and from and from.Parent then
 			-- The wasp faces the plant that scared it, flying away backwards;
 			-- the coiled snake faces it where it is.

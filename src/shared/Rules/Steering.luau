@@ -170,8 +170,14 @@ end
 -- How far a creature with a clockwork walk (the mantis) has gone since the
 -- start of its loop, at `share` (0 to 1) of it: `forward` studs for each
 -- step in `steps` ({ from, to } shares), eased in and out over the step
--- as its feet are, and none between steps.
-function Steering.stepWalked(share: number, steps: { { number } }, forward: number): number
+-- as its feet are, and none between steps. `linear`: at a steady speed
+-- over each step instead (the stick insect's walk, build 26M).
+function Steering.stepWalked(
+	share: number,
+	steps: { { number } },
+	forward: number,
+	linear: boolean?
+): number
 	local walked = 0
 	for _, step in steps do
 		local from, to = step[1], step[2]
@@ -179,32 +185,51 @@ function Steering.stepWalked(share: number, steps: { { number } }, forward: numb
 			walked += forward
 		elseif share > from then
 			local f = (share - from) / (to - from)
-			walked += forward * f * f * (3 - 2 * f)
+			walked += if linear then forward * f else forward * f * f * (3 - 2 * f)
 		end
 	end
 	return walked
 end
 
 -- Forward speed (studs per second) over the last `dt` seconds of a clockwork
--- walk whose loop is `loopSeconds` long, now `loop` seconds into it.
+-- walk whose loop is `loopSeconds` long, now `loop` seconds into it
+-- (`linear` as for stepWalked).
 function Steering.stepSpeed(
 	loop: number,
 	dt: number,
 	loopSeconds: number,
 	steps: { { number } },
-	forward: number
+	forward: number,
+	linear: boolean?
 ): number
 	if dt <= 0 then
 		return 0
 	end
 	local shareNow = (loop % loopSeconds) / loopSeconds
 	local shareBefore = ((loop - dt) % loopSeconds) / loopSeconds
-	local gone = Steering.stepWalked(shareNow, steps, forward)
-		- Steering.stepWalked(shareBefore, steps, forward)
+	local gone = Steering.stepWalked(shareNow, steps, forward, linear)
+		- Steering.stepWalked(shareBefore, steps, forward, linear)
 	if shareNow < shareBefore then
 		gone += forward * #steps -- the loop started again in between
 	end
 	return math.max(0, gone / dt)
+end
+
+-- Distance along a track of { share, studs } points (shares rising from
+-- 0 to 1) at `share`, straight between points: the stick insect backing
+-- away in its flee (StickInsectMoves.fleeTravel, build 26M).
+function Steering.alongTrack(track: { { number } }, share: number): number
+	if share <= track[1][1] then
+		return track[1][2]
+	end
+	for i = 2, #track do
+		local a, b = track[i - 1], track[i]
+		if share <= b[1] then
+			local f = if b[1] > a[1] then (share - a[1]) / (b[1] - a[1]) else 1
+			return a[2] + (b[2] - a[2]) * f
+		end
+	end
+	return track[#track][2]
 end
 
 -- Forward speed (studs per second) of a fleeing blowfish, `elapsed`

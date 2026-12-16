@@ -26,6 +26,7 @@ for _, name in
 		"Snakes",
 		"Toads",
 		"Mantises",
+		"StickInsects",
 		"BullAnts",
 		"Centipedes",
 		"Eels",
