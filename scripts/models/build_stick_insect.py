@@ -37,7 +37,7 @@ Parts:
                                  the middle hips; Chest: to BEND_Z; Neck: on to the head)
   Eyes, Pupils                   white bobble eyes, black pupils
   Outline, ThoraxLine, ChestLine, NeckLine, HeadLine   black keylines (HeadLine has the smile)
-  AntennaR/L                     653a2a
+  AntennaR1-3, AntennaL1-3      653a2a, base to tip (v3: three segments)
   LegR1-3, LegL1-3               legs, front to back
   FootR1-3, FootL1-3             653a2a feet
 """
@@ -97,7 +97,10 @@ MOUTH_R = 0.02
 # Antennae: from the top of the head forward, up and out (right side).
 ANTENNA = [(0.1, 1.77, -2.99), (0.25, 2.17, -3.49), (0.45, 2.42, -4.14), (0.7, 2.47, -4.79)]
 ANTENNA_R = 0.022
-ANTENNA_WAVE = (12, 9)                # degrees side to side, and up and down
+ANTENNA_GROW = 2.0                    # v3 (Wylie): twice as long
+ANTENNA_SEGMENTS = 3                  # v3 (Wylie): two extra segments, each waving on the one before
+ANTENNA_WAVE = [(8, 6), (10, 8), (13, 10)]   # degrees each segment turns side to side, and up and down
+ANTENNA_LAG = 0.12                    # share of a wave each segment runs behind the one before
 ANTENNA_SECONDS = 2.6                 # one slow wave
 # Legs: hip z on the spine, x out from the middle, knee and foot (right
 # side; left mirrored), radius.
@@ -339,6 +342,26 @@ def flee_leg_keys(sign, swing, phase):
     return keys
 
 
+def antenna(side):
+    """v3: twice as long, cut into ANTENNA_SEGMENTS equal pieces (a small
+    ball at each joint). Returns the pieces and each one's base point."""
+    first = np.array(ANTENNA[0])
+    ctrl = [(first + (np.array(p) - first) * ANTENNA_GROW) * (side, 1, 1) for p in ANTENNA]
+    pts = smooth(ctrl, 3)
+    d = np.concatenate([[0], np.cumsum([np.linalg.norm(b - a) for a, b in zip(pts, pts[1:])])])
+    segs, bases = [], []
+    for k in range(ANTENNA_SEGMENTS):
+        lo, hi = d[-1] * k / ANTENNA_SEGMENTS, d[-1] * (k + 1) / ANTENNA_SEGMENTS
+        at = lambda t: np.array([np.interp(t, d, [p[i] for p in pts]) for i in range(3)])
+        piece = [at(t) for t in np.linspace(lo, hi, 8)]
+        m = kit.tube(piece, ANTENNA_R, sections=5, joints=False)
+        if k:
+            m = kit.trimesh.util.concatenate([m, kit.ellipsoid(piece[0], (ANTENNA_R * 1.4,) * 3, rings=4, segments=6)])
+        segs.append(m)
+        bases.append(piece[0])
+    return segs, bases
+
+
 def build():
     cat = kit.trimesh.util.concatenate
     r3 = lambda v: [round(float(x), 3) for x in v]
@@ -349,11 +372,14 @@ def build():
     neck = rod(BEND_Z, NECK_Z, False)
     hd = head()
     balls, pupils = zip(*(eye(s) for s in (1, -1)))
-    antennae = [kit.tube(smooth([np.array(p) * (s, 1, 1) for p in ANTENNA], 2), ANTENNA_R, sections=5, joints=False)
-                for s in (1, -1)]
+    antenna_parts, antenna_bases = {}, {}
+    for side, n in ((1, "R"), (-1, "L")):
+        for k, (seg, base) in enumerate(zip(*antenna(side)), 1):
+            antenna_parts[f"Antenna{n}{k}"] = seg
+            antenna_bases[f"Antenna{n}{k}"] = base
     parts = {
         "Abdomen": ab, "Veins": veins(), "Thorax": thorax, "Chest": chest, "Neck": neck, "Head": hd,
-        "Eyes": cat(balls), "Pupils": cat(pupils), "AntennaR": antennae[0], "AntennaL": antennae[1],
+        "Eyes": cat(balls), "Pupils": cat(pupils), **antenna_parts,
         "Outline": kit.outline_shell(ab, KEYLINE_W),
         "ThoraxLine": kit.outline_shell(thorax, KEYLINE_W),
         "ChestLine": kit.outline_shell(chest, KEYLINE_W),
@@ -362,8 +388,8 @@ def build():
                         + [smile(hd)]),
     }
     colours = {"Abdomen": BACK_COLOUR, "Veins": VEIN, "Thorax": FRONT_COLOUR, "Chest": FRONT_COLOUR,
-               "Neck": FRONT_COLOUR, "Head": FRONT_COLOUR, "Eyes": WHITE, "Pupils": BLACK, "AntennaR": DARK,
-               "AntennaL": DARK, "Outline": BLACK, "ThoraxLine": BLACK, "ChestLine": BLACK, "NeckLine": BLACK,
+               "Neck": FRONT_COLOUR, "Head": FRONT_COLOUR, "Eyes": WHITE, "Pupils": BLACK,
+               **{a: DARK for a in antenna_parts}, "Outline": BLACK, "ThoraxLine": BLACK, "ChestLine": BLACK, "NeckLine": BLACK,
                "HeadLine": BLACK}
     legs = []
     for side, n in ((1, "R"), (-1, "L")):
@@ -377,7 +403,7 @@ def build():
             first = (int(i) % 2 == 1) == (side == 1)
             legs.append((n, i, side, h, swing_degrees(h, ft), 0 if first else 0.5))
     insect = list(parts)
-    head_parts = ["Head", "HeadLine", "Eyes", "Pupils", "AntennaR", "AntennaL"]
+    head_parts = ["Head", "HeadLine", "Eyes", "Pupils"] + list(antenna_parts)
     neck_group = ["Neck", "NeckLine"] + head_parts + ["LegR1", "FootR1", "LegL1", "FootL1"]
     chest_group = ["Chest", "ChestLine"] + neck_group
     mid_hip = np.array([0.0, spine_point_y(MID_HIP_Z), MID_HIP_Z])
@@ -422,14 +448,20 @@ def build():
     moving.append({"parts": head_parts, "hinge": r3(neck_tip), "linear": True, "stillDuring": ["flee"],
                    "keys": look})
     # Antennae wave slowly all the time (own clock): side to side once,
-    # up and down twice, the left a little behind.
+    # up and down twice, the left a little behind. v3: each segment waves
+    # about its own base, carrying the segments after it, a little behind
+    # the one before, so the wave runs out along the antenna.
     for n, side, lag in (("R", 1, 0.0), ("L", -1, 0.3)):
-        base = np.array(ANTENNA[0]) * (side, 1, 1)
-        for ax, amp, times in (((0, 1, 0), ANTENNA_WAVE[0] * side, 1), ((1, 0, 0), ANTENNA_WAVE[1], 2)):
-            keys = [[q(i / 24), z, one, round(amp * math.sin(2 * math.pi * (times * i / 24 + lag)), 3)]
-                    for i in range(25)]
-            moving.append({"parts": [f"Antenna{n}"], "hinge": r3(base), "axis": list(ax), "linear": True,
-                           "seconds": ANTENNA_SECONDS, "keys": keys})
+        for k in range(1, ANTENNA_SEGMENTS + 1):
+            carried = [f"Antenna{n}{j}" for j in range(k, ANTENNA_SEGMENTS + 1)]
+            base = antenna_bases[f"Antenna{n}{k}"]
+            phase = lag - ANTENNA_LAG * (k - 1)
+            side_amp, up_amp = ANTENNA_WAVE[k - 1]
+            for ax, amp, times in (((0, 1, 0), side_amp * side, 1), ((1, 0, 0), up_amp, 2)):
+                keys = [[q(i / 24), z, one, round(amp * math.sin(2 * math.pi * (times * i / 24 + phase)), 3)]
+                        for i in range(25)]
+                moving.append({"parts": carried, "hinge": r3(base), "axis": list(ax), "linear": True,
+                               "seconds": ANTENNA_SECONDS, "keys": keys})
     for n, i, side, h, swing, phase in legs:
         names = [f"Leg{n}{i}", f"Foot{n}{i}"]
         moving.append({"parts": names, "hinge": r3(h), "keys": walk_keys(side, swing, phase),
