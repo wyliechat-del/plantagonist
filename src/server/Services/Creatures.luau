@@ -33,6 +33,8 @@ local MantisModel = require(ReplicatedStorage.Shared.Config.MantisModel)
 local MantisMoves = require(ReplicatedStorage.Shared.Config.MantisMoves)
 local BullAntModel = require(ReplicatedStorage.Shared.Config.BullAntModel)
 local BullAntMoves = require(ReplicatedStorage.Shared.Config.BullAntMoves)
+local CentipedeModel = require(ReplicatedStorage.Shared.Config.CentipedeModel)
+local CentipedeMoves = require(ReplicatedStorage.Shared.Config.CentipedeMoves)
 local SpiderModel = require(ReplicatedStorage.Shared.Config.SpiderModel)
 local WaspModel = require(ReplicatedStorage.Shared.Config.WaspModel)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
@@ -1026,6 +1028,85 @@ local function dressBullAnt(root: BasePart): number?
 	return BullAntMoves.modelTop * scale - half
 end
 
+local centipedeWarned = false
+
+-- Dresses a centipede's root part (the block that is caught and eaten)
+-- with a copy of the Centipede model from ServerStorage, its feet at the
+-- bottom of the block and its middle plate over the block. Each part
+-- keeps its place from the root (`RestOffset`). The client draws the
+-- walk, the antennae and the jumping run away. Returns the model's top
+-- above the root's middle, or nil (with one warning) without the model.
+local function dressCentipede(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(CentipedeModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not centipedeWarned then
+			centipedeWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {CentipedeModel.model}; centipedes stay plain blocks. Import models/creatures/{CentipedeModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "CentipedeModel"
+	for _, item in model:GetDescendants() do
+		if CentipedeModel.previewOnly[item.Name] then
+			item:Destroy()
+		end
+	end
+	local scale = CentipedeModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(CentipedeModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = CentipedeModel.importTurn,
+		frontPart = CentipedeModel.frontPart,
+		rightPart = CentipedeModel.rightPart,
+		bodyCentre = CentipedeMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local half = root.Size.Y / 2
+	local c = CentipedeMoves.bodyCentre
+	local lift = CFrame.new(0, c[2] * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			for _, entry in CentipedeModel.colourPrefixes do
+				if string.sub(item.Name, 1, #entry.prefix) == entry.prefix then
+					item.Color = Util.colour(entry.colour)
+					break
+				end
+			end
+			item.Transparency = 0
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space (studs, ground at y 0) sits in the root's space,
+	-- and which way the import left its axes.
+	root:SetAttribute(
+		"CentipedeOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("CentipedeSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("CentipedeScale", scale)
+	-- Its own walk phase, so centipedes don't all step together.
+	root:SetAttribute("CentipedePhase", Util.random() * CentipedeMoves.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, CentipedeModel.tag)
+	return CentipedeMoves.modelTop * scale - half
+end
+
 local function spawnCreature(id: string, territory: string, native: boolean)
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
@@ -1090,6 +1171,8 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressBullAnt(part), BullAntModel.labelGap
 			-- Its own walk phase, so the ants don't all step together.
 			part:SetAttribute("BullAntPhase", Util.random() * BullAntMoves.loopSeconds)
+		elseif id == "centipede" then
+			top, gap = dressCentipede(part), CentipedeModel.labelGap
 		elseif id == "eel" then
 			top, gap = dressEel(part), EelModel.labelGap
 		elseif id == "blowfish" then
@@ -1483,9 +1566,11 @@ local function moveTick(dt: number)
 				local rise = CreaturesConfig.fleeRise[creature.id]
 				local coil = CreaturesConfig.frightCoil[creature.id]
 				local hopper = CreaturesConfig.hopper[creature.id]
-				if hopper or leapSwim or puffer then
+				local runAway = CreaturesConfig.runAway[creature.id]
+				if hopper or leapSwim or puffer or runAway then
 					-- Leaps straight away from the plant (Wylie: the toad,
-					-- the eel's arch and the blowfish's bounces).
+					-- the eel's arch, the blowfish's bounces and the
+					-- centipede's run).
 					local ax, az = oldX - nearest.x, oldZ - nearest.z
 					local length = math.sqrt(ax * ax + az * az)
 					if length > 0.001 then
@@ -1496,6 +1581,7 @@ local function moveTick(dt: number)
 					then ToadMoves.fleeSeconds
 					elseif leapSwim then EelMoves.fleeSeconds
 					elseif puffer then BlowfishMoves.fleeSeconds
+					elseif runAway then CentipedeMoves.fleeSeconds
 					elseif circle then CreaturesConfig.frightHopSeconds + circle.seconds
 					elseif hide then CreaturesConfig.frightHopSeconds + hide.seconds
 					elseif rise then rise.seconds
@@ -1662,7 +1748,12 @@ local function moveTick(dt: number)
 					rise.upShare,
 					rise.downShare
 				)
-				elseif coil or CreaturesConfig.hopper[creature.id] or swimmer then 0
+				elseif
+					coil
+					or CreaturesConfig.hopper[creature.id]
+					or CreaturesConfig.runAway[creature.id]
+					or swimmer
+				then 0
 				else Steering.hop(
 					now - creature.dodgeStart,
 					CreaturesConfig.frightHopSeconds,

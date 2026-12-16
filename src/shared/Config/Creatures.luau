@@ -79,6 +79,13 @@ Creatures.frightCoil = table.freeze({
 	mantis = table.freeze({ seconds = 3 }),
 	bullAnt = table.freeze({ seconds = 3, faceThreat = true }),
 })
+-- Creatures that run straight away from the plant when frightened,
+-- without the server's hop, at `dodgeSpeed` for the model's flee
+-- (Wylie, build 26K: the centipede; its jump is in the model's moves,
+-- CentipedeMoves.fleeSeconds long, drawn for this speed).
+Creatures.runAway = table.freeze({
+	centipede = true,
+})
 -- Creatures that spawn in the hiding grass (Map.HidingGrass) of their own
 -- quarter where they can (Wylie, build 25G: snakes in the River
 -- quarter's grass patches). A spot up to `edgeMargin` studs outside a
@@ -89,6 +96,7 @@ Creatures.grassSpawn = table.freeze({
 })
 -- Creatures that stay on the ground instead of bobbing as they go.
 Creatures.grounded = table.freeze({
+	centipede = true,
 	snail = true,
 	snake = true,
 	toad = true,
