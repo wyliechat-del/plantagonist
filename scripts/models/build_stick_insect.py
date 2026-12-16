@@ -6,6 +6,11 @@ Front legs a1633b, twice as thick as the others and reaching forward;
 middle and back legs f4bb47, thin, the back pair sitting wide. Antennae
 and feet 653a2a. Black keyline on the body and head only (none on legs or
 antennae, like the centipede).
+v2 (Wylie): the body curves (tail low, rising to a neck that curves up),
+the head hangs lower off the neck looking straight ahead, the back section
+is a tall thin leaf-shaped fin with darker veins, the walk is half speed
+with a stop to look left and right after each cycle, and the flee curve is
+bigger (two bends) so the front legs go higher.
 
 Usage (from the repo root):
   python3 scripts/models/build_stick_insect.py models/creatures/StickInsect.glb
@@ -16,18 +21,22 @@ Front is -Z, y 0 is the ground, about 6 studs from the head to the tail
 Motion (keys: [time 0..1, offset, scale, turn about the mover's axis]):
   Walk (always): alternating tripod gait with all six legs, the front legs
   too: R1 L2 R3 together, then L1 R2 L3. A planted foot goes back at the
-  body's speed (WALK_SPEED) so it stays put on the ground.
+  body's speed (WALK_SPEED) so it stays put on the ground. One cycle takes
+  the first "walkShare" of the loop; then it stands still and the head
+  looks left and right (the game stops moving it and pauses the walk sound).
   Antennae wave slowly all the time, on their own clock (ANTENNA_SECONDS).
-  "onEvent": "flee" (FLEE_SECONDS): it stops, the front body (chest, head
-  and front legs) rears up about the middle hips so it stands on the back
+  "onEvent": "flee" (FLEE_SECONDS): it stops, the front body (chest, neck,
+  head and front legs) rears up about the middle hips and bends again at
+  BEND_Z (the head turning back to look forward), so it stands on the back
   four legs, which walk it backwards (BACK_DISTANCE) while the front legs
   wave in the air; then it settles down again.
 
 Parts:
-  Abdomen, Thorax, Chest, Head   body (Thorax: the rod from the abdomen to
-                                 the middle hips; Chest: from there forward)
+  Abdomen, Veins                 leaf fin and its darker veins
+  Thorax, Chest, Neck, Head      body (Thorax: the rod from the abdomen to
+                                 the middle hips; Chest: to BEND_Z; Neck: on to the head)
   Eyes, Pupils                   white bobble eyes, black pupils
-  Outline, ThoraxLine, ChestLine, HeadLine   black keylines (HeadLine has the smile)
+  Outline, ThoraxLine, ChestLine, NeckLine, HeadLine   black keylines (HeadLine has the smile)
   AntennaR/L                     653a2a
   LegR1-3, LegL1-3               legs, front to back
   FootR1-3, FootL1-3             653a2a feet
@@ -47,22 +56,35 @@ WHITE = (255, 255, 255, 255)
 BLACK = (0, 0, 0, 255)
 KEYLINE_W = 0.03
 
-# Body (studs). Abdomen spine from the waist to the tail tip, as
-# (z, y, half width, half height): a long flat leaf, widest a third of
-# the way back, tapering to a point that curves up.
-ABDOMEN = [(-0.3, 0.95, 0.12, 0.11), (0.3, 0.96, 0.24, 0.13), (1.0, 0.97, 0.3, 0.14), (1.8, 0.98, 0.27, 0.13),
-           (2.5, 1.02, 0.19, 0.11), (3.0, 1.12, 0.11, 0.08), (3.35, 1.32, 0.04, 0.04)]
-ROD_R = 0.12                          # thorax and chest radius
-WAIST = (0.0, 0.95, -0.3)             # where the thorax meets the abdomen
-MID_HIP = (0.0, 0.97, -1.15)          # the chest rears about here (the middle legs' hips)
-NECK = (0.0, 1.1, -2.6)
+# Body (studs). v2 (Wylie): a gentle curve in side view, the tail low and
+# the body rising to a neck that curves up at the front. Spine as (z, y),
+# head end first; every body piece follows it.
+SPINE = [(-2.62, 1.66), (-2.3, 1.42), (-1.85, 1.2), (-1.15, 1.05), (-0.3, 0.97), (0.6, 0.92), (1.6, 0.85),
+         (2.5, 0.74), (3.4, 0.58)]
+ROD_R = 0.12                          # thorax, chest and neck radius
+WAIST_Z = -0.3                        # where the thorax meets the abdomen
+MID_HIP_Z = -1.15                     # the chest rears about here (the middle legs' hips)
+BEND_Z = -1.85                        # v2: the neck bends up again here in the flee
+NECK_Z = -2.62
+# Abdomen (v2, Wylie: a vertical fin with a leaf look): along the spine
+# from the waist to the tail, (z, half width, half height); tall and thin,
+# widest in the middle, pointed at the tail. A midrib and side veins on
+# each face (VEIN, darker gold, my pick).
+FIN = [(-0.3, 0.1, 0.09), (0.3, 0.11, 0.27), (0.9, 0.11, 0.37), (1.5, 0.11, 0.4), (2.2, 0.1, 0.34),
+       (2.9, 0.08, 0.2), (3.4, 0.03, 0.03)]
+VEIN = (190, 136, 40, 255)            # be8828
+VEIN_R = 0.02
+VEIN_ZS = [0.15, 0.6, 1.05, 1.5, 1.95, 2.4, 2.8]   # where side veins leave the midrib
+VEIN_BACK = 0.55                      # how far back (studs) a side vein runs
+VEIN_REACH = 0.8                      # share of the fin's half height it reaches
 # Head (Wylie: a bigger triangle than a real one): seen from the front,
-# eyes at the top corners, point down, like the mantis's.
-HEAD_CENTRE = (0.0, 1.28, -2.82)
+# eyes at the top corners, point down, like the mantis's. v2 (Wylie): it
+# hangs lower off the front of the neck, face still looking straight ahead.
+HEAD_CENTRE = (0.0, 1.5, -2.86)
 HEAD_TRI = [(-0.42, 0.26), (0.42, 0.26), (0.0, -0.4)]
 HEAD_ROUND = 0.1
 HEAD_THICK = 0.38
-EYE = (0.42, 1.6, -2.82)              # right eye (x mirrored for the left)
+EYE = (0.42, 1.82, -2.86)             # right eye (x mirrored for the left)
 EYE_R = (0.21, 0.22, 0.21)
 PUPIL_R = 0.12
 PUPIL_LOOK = (0.45, 0.08, -1.0)       # out, up, forward
@@ -73,34 +95,58 @@ MOUTH_AT = (0.0, -0.17)               # (x, y) from HEAD_CENTRE for nut px (0, 1
 MOUTH_SCALE = 0.0021
 MOUTH_R = 0.02
 # Antennae: from the top of the head forward, up and out (right side).
-ANTENNA = [(0.1, 1.55, -2.95), (0.25, 1.95, -3.45), (0.45, 2.2, -4.1), (0.7, 2.25, -4.75)]
+ANTENNA = [(0.1, 1.77, -2.99), (0.25, 2.17, -3.49), (0.45, 2.42, -4.14), (0.7, 2.47, -4.79)]
 ANTENNA_R = 0.022
 ANTENNA_WAVE = (12, 9)                # degrees side to side, and up and down
 ANTENNA_SECONDS = 2.6                 # one slow wave
-# Legs: hip, knee, foot (right side; left mirrored) and radius.
+# Legs: hip z on the spine, x out from the middle, knee and foot (right
+# side; left mirrored), radius.
 LEG_R = 0.045
 FRONT_R = 2 * LEG_R                   # Wylie: front legs twice as fat
 LEGS = {
-    "1": ((0.1, 1.02, -2.35), (0.8, 1.5, -2.7), (1.05, 0.0, -3.75), FRONT_R),
-    "2": ((0.1, 0.97, -1.15), (0.75, 1.65, -1.25), (1.9, 0.0, -1.35), LEG_R),
-    "3": ((0.1, 0.95, -0.35), (0.85, 1.75, 0.05), (2.0, 0.0, 1.45), LEG_R),
+    "1": (-2.3, 0.1, (0.8, 1.75, -2.65), (1.05, 0.0, -3.75), FRONT_R),
+    "2": (MID_HIP_Z, 0.1, (0.75, 1.7, -1.25), (1.9, 0.0, -1.35), LEG_R),
+    "3": (-0.35, 0.1, (0.85, 1.75, 0.05), (2.0, 0.0, 1.45), LEG_R),
 }
 FOOT = (0.36, 0.15, 0.05)             # flat foot: length, width, thickness
-# Walk
-WALK_SPEED = 2.0                      # studs a second (plan OK'd by Wylie)
-LOOP_SECONDS = 0.9                    # one full tripod cycle
-HALF_STRIDE = WALK_SPEED * LOOP_SECONDS / 4   # the body goes 2 half strides while a foot is planted
+# Walk. v2 (Wylie): half speed; after each walk cycle it stops and looks
+# left and right, then walks on (the game pauses the walk sound then).
+WALK_SPEED = 1.0                      # studs a second
+WALK_SECONDS = 1.8                    # one full tripod cycle (v1: 0.9 at 2 st/s, same stride)
+LOOK_SECONDS = 1.8                    # the stop: look left, look right, back to the front
+LOOP_SECONDS = WALK_SECONDS + LOOK_SECONDS
+WALK_SHARE = WALK_SECONDS / LOOP_SECONDS
+HALF_STRIDE = WALK_SPEED * WALK_SECONDS / 4   # the body goes 2 half strides while a foot is planted
+LOOK = 30                             # degrees the head turns each way
 LIFT = 0.3
-WALK_SAMPLES = 36
-# Flee
+WALK_SAMPLES = 72
+# Flee. v2 (Wylie): a bigger curve so the front legs lift higher: the
+# chest rears at the middle hips and the neck bends up again at BEND_Z;
+# the head turns back down so it keeps looking forward.
 FLEE_SECONDS = 3.0
-REAR = 38                             # degrees the chest rears up
+REAR = 30                             # degrees the chest rears up at the middle hips
+BEND = 28                             # and the neck on top of that
 BACK_DISTANCE = 2.0                   # studs it backs away over the flee
-FRONT_UP = 60                         # degrees the front legs lift (forward and up) at the shoulder in the flee
+FRONT_UP = 45                         # degrees the front legs lift (forward and up) at the shoulder in the flee
 WAVE = 18                             # degrees either side they wave
 WAVES = 4                             # waves in the flee
 FLEE_SAMPLES = 120
 T_UP, T_BACK, T_SETTLE = 0.1, 0.14, 0.86   # reared by, backing from, backing until / settling from
+# The tripod walk the back legs do while backing away (as v1's walk).
+BACK_CYCLE = 1.8                      # studs backed per tripod cycle
+
+
+def spine_pts(z0, z1, n):
+    """n points along the smoothed spine from z0 to z1."""
+    fine = smooth([(0.0, y, z) for z, y in SPINE], 3)
+    fz = np.array([p[2] for p in fine])
+    fy = np.array([p[1] for p in fine])
+    order = np.argsort(fz)
+    return [np.array([0.0, float(np.interp(z, fz[order], fy[order])), z]) for z in np.linspace(z0, z1, n)]
+
+
+def spine_point_y(z):
+    return float(spine_pts(z, z, 1)[0][1])
 
 
 def mirror(p):
@@ -117,19 +163,46 @@ def smooth(points, rounds=2):
     return pts
 
 
+def fin_at(z):
+    k = [f[0] for f in FIN]
+    return float(np.interp(z, k, [f[1] for f in FIN])), float(np.interp(z, k, [f[2] for f in FIN]))
+
+
 def abdomen():
-    pts = smooth([(0, y, z) for z, y, _, _ in ABDOMEN])
-    u = np.linspace(0, 1, len(pts))
-    k = np.linspace(0, 1, len(ABDOMEN))
-    w = np.interp(u, k, [a[2] for a in ABDOMEN])
-    h = np.interp(u, k, [a[3] for a in ABDOMEN])
-    return kit.sweep(pts, list(w), list(h), sections=12)
+    pts = spine_pts(FIN[0][0], FIN[-1][0], 40)
+    w, h = zip(*(fin_at(p[2]) for p in pts))
+    return kit.sweep(pts, list(w), list(h), sections=16)
 
 
-def rod(a, b, end_ball):
-    m = kit.sweep([a, (np.array(a) + b) / 2, b], [ROD_R] * 3, [ROD_R] * 3, sections=10)
+def fin_surface(z, share, side):
+    """A point on one face of the fin at z, `share` of the half height up
+    (negative down), just proud of the surface."""
+    w, h = fin_at(z)
+    x = w * math.sqrt(max(0.0, 1 - share * share))
+    return np.array([side * (x + VEIN_R * 0.3), spine_point_y(z) + share * h, z])
+
+
+def veins():
+    cat = kit.trimesh.util.concatenate
+    out = []
+    for side in (1, -1):
+        zs = np.linspace(FIN[0][0] + 0.1, FIN[-1][0] - 0.15, 24)
+        out.append(kit.tube([fin_surface(z, 0, side) for z in zs], VEIN_R, sections=5, joints=False))
+        for z0 in VEIN_ZS:
+            for up in (1, -1):
+                pts = []
+                for t in np.linspace(0, 1, 6):
+                    z = z0 + VEIN_BACK * t
+                    pts.append(fin_surface(z, up * VEIN_REACH * (t ** 0.8), side))
+                out.append(kit.tube(pts, VEIN_R * 0.8, sections=4, joints=False))
+    return cat(out)
+
+
+def rod(z0, z1, end_ball):
+    pts = spine_pts(z0, z1, 8)
+    m = kit.sweep(pts, [ROD_R] * len(pts), [ROD_R] * len(pts), sections=10)
     if end_ball:
-        m = kit.trimesh.util.concatenate([m, kit.ellipsoid(b, (ROD_R * 1.12,) * 3, rings=6, segments=10)])
+        m = kit.trimesh.util.concatenate([m, kit.ellipsoid(pts[-1], (ROD_R * 1.12,) * 3, rings=6, segments=10)])
     return m
 
 
@@ -220,10 +293,12 @@ def swing_degrees(hip, foot):
 
 
 def walk_keys(sign, swing, phase):
+    """One tripod cycle over the walk share of the loop, then still (all
+    feet planted) while it looks about."""
     keys = []
     for i in range(WALK_SAMPLES + 1):
         u = i / WALK_SAMPLES
-        place, lift = tripod_place((u + phase) % 1)
+        place, lift = tripod_place((min(u / WALK_SHARE, 1.0) + phase) % 1)
         keys.append([round(u, 4), [0, round(lift, 4), 0], [1, 1, 1], round(sign * place * swing, 3)])
     return keys
 
@@ -253,7 +328,7 @@ def flee_leg_keys(sign, swing, phase):
     """Back four legs in the flee: the tripod walk run backwards, the
     cycle following the distance backed (planted feet go forward under the
     body as it goes back), easing back to rest at the end."""
-    cycle = WALK_SPEED * LOOP_SECONDS   # studs per tripod cycle
+    cycle = BACK_CYCLE
     keys = []
     for i in range(FLEE_SAMPLES + 1):
         u = i / FLEE_SAMPLES
@@ -269,51 +344,83 @@ def build():
     r3 = lambda v: [round(float(x), 3) for x in v]
     q = lambda v: round(v, 4)
     ab = abdomen()
-    thorax = rod(WAIST, MID_HIP, True)
-    chest = rod(MID_HIP, NECK, False)
+    thorax = rod(WAIST_Z, MID_HIP_Z, True)
+    chest = rod(MID_HIP_Z, BEND_Z, True)
+    neck = rod(BEND_Z, NECK_Z, False)
     hd = head()
     balls, pupils = zip(*(eye(s) for s in (1, -1)))
     antennae = [kit.tube(smooth([np.array(p) * (s, 1, 1) for p in ANTENNA], 2), ANTENNA_R, sections=5, joints=False)
                 for s in (1, -1)]
     parts = {
-        "Abdomen": ab, "Thorax": thorax, "Chest": chest, "Head": hd,
+        "Abdomen": ab, "Veins": veins(), "Thorax": thorax, "Chest": chest, "Neck": neck, "Head": hd,
         "Eyes": cat(balls), "Pupils": cat(pupils), "AntennaR": antennae[0], "AntennaL": antennae[1],
         "Outline": kit.outline_shell(ab, KEYLINE_W),
         "ThoraxLine": kit.outline_shell(thorax, KEYLINE_W),
         "ChestLine": kit.outline_shell(chest, KEYLINE_W),
+        "NeckLine": kit.outline_shell(neck, KEYLINE_W),
         "HeadLine": cat([kit.outline_shell(hd, KEYLINE_W)] + [kit.outline_shell(b, KEYLINE_W * 1.3) for b in balls]
                         + [smile(hd)]),
     }
-    colours = {"Abdomen": BACK_COLOUR, "Thorax": FRONT_COLOUR, "Chest": FRONT_COLOUR, "Head": FRONT_COLOUR,
-               "Eyes": WHITE, "Pupils": BLACK, "AntennaR": DARK, "AntennaL": DARK, "Outline": BLACK,
-               "ThoraxLine": BLACK, "ChestLine": BLACK, "HeadLine": BLACK}
+    colours = {"Abdomen": BACK_COLOUR, "Veins": VEIN, "Thorax": FRONT_COLOUR, "Chest": FRONT_COLOUR,
+               "Neck": FRONT_COLOUR, "Head": FRONT_COLOUR, "Eyes": WHITE, "Pupils": BLACK, "AntennaR": DARK,
+               "AntennaL": DARK, "Outline": BLACK, "ThoraxLine": BLACK, "ChestLine": BLACK, "NeckLine": BLACK,
+               "HeadLine": BLACK}
     legs = []
     for side, n in ((1, "R"), (-1, "L")):
-        for i, (hip, knee, foot, r) in LEGS.items():
+        for i, (hz, hx, knee, foot, r) in LEGS.items():
+            hip = (hx, spine_point_y(hz), hz)
             m, f, h, ft = leg(side, hip, knee, foot, r)
             parts[f"Leg{n}{i}"], parts[f"Foot{n}{i}"] = m, f
             colours[f"Leg{n}{i}"] = FRONT_COLOUR if i == "1" else BACK_COLOUR
             colours[f"Foot{n}{i}"] = DARK
-            # Tripod sets: R1 L2 R3, then L1 R2 L3 half a loop later.
+            # Tripod sets: R1 L2 R3, then L1 R2 L3 half a cycle later.
             first = (int(i) % 2 == 1) == (side == 1)
             legs.append((n, i, side, h, swing_degrees(h, ft), 0 if first else 0.5))
     insect = list(parts)
-    front = ["Chest", "ChestLine", "Head", "HeadLine", "Eyes", "Pupils", "AntennaR", "AntennaL",
-             "LegR1", "FootR1", "LegL1", "FootL1"]
+    head_parts = ["Head", "HeadLine", "Eyes", "Pupils", "AntennaR", "AntennaL"]
+    neck_group = ["Neck", "NeckLine"] + head_parts + ["LegR1", "FootR1", "LegL1", "FootL1"]
+    chest_group = ["Chest", "ChestLine"] + neck_group
+    mid_hip = np.array([0.0, spine_point_y(MID_HIP_Z), MID_HIP_Z])
+    bend = np.array([0.0, spine_point_y(BEND_Z), BEND_Z])
+    neck_tip = np.array([0.0, spine_point_y(NECK_Z), NECK_Z])
+    z, one = [0, 0, 0], [1, 1, 1]
     moving = []
-    # Preview only: walking forward (the game moves the insect itself).
+    # Preview only: walking forward during the walk share, then still (the
+    # game moves the insect itself; see "walkShare").
     moving.append({"parts": insect, "hinge": [0, 0, 0], "travel": True, "linear": True, "stillDuring": ["flee"],
-                   "keys": [[0, [0, 0, 0], [1, 1, 1], 0],
-                            [1, [0, 0, round(-WALK_SPEED * LOOP_SECONDS, 4)], [1, 1, 1], 0]]})
+                   "keys": [[q(i / 36), [0, 0, round(-WALK_SPEED * WALK_SECONDS * min(i / 36 / WALK_SHARE, 1), 4)],
+                             one, 0] for i in range(37)]})
     # Preview only: backing away in the flee.
     moving.append({"parts": insect, "hinge": [0, 0, 0], "travel": True, "linear": True, "onEvent": "flee",
-                   "keys": [[q(i / FLEE_SAMPLES), [0, 0, round(back_travel(i / FLEE_SAMPLES), 4)], [1, 1, 1], 0]
+                   "keys": [[q(i / FLEE_SAMPLES), [0, 0, round(back_travel(i / FLEE_SAMPLES), 4)], one, 0]
                             for i in range(FLEE_SAMPLES + 1)]})
-    # Flee: the chest, head and front legs rear up about the middle hips.
-    z, one = [0, 0, 0], [1, 1, 1]
-    moving.append({"parts": front, "hinge": r3(MID_HIP), "axis": [1, 0, 0], "onEvent": "flee",
-                   "keys": [[0, z, one, 0], [T_UP, z, one, REAR], [T_SETTLE, z, one, REAR],
-                            [q(T_SETTLE + 0.1), z, one, 0], [1, z, one, 0]]})
+
+    def flee_turn(angle):
+        return [[0, z, one, 0], [T_UP, z, one, angle], [T_SETTLE, z, one, angle],
+                [q(T_SETTLE + 0.1), z, one, 0], [1, z, one, 0]]
+    # Flee: the chest rears up about the middle hips, the neck bends up
+    # more at BEND_Z, and the head turns back down to look forward.
+    moving.append({"parts": chest_group, "hinge": r3(mid_hip), "axis": [1, 0, 0], "onEvent": "flee",
+                   "keys": flee_turn(REAR)})
+    moving.append({"parts": neck_group, "hinge": r3(bend), "axis": [1, 0, 0], "onEvent": "flee",
+                   "keys": flee_turn(BEND)})
+    moving.append({"parts": head_parts, "hinge": r3(neck_tip), "axis": [1, 0, 0], "onEvent": "flee",
+                   "keys": flee_turn(-(REAR + BEND))})
+    # Walk stop: the head looks left, then right, then back to the front.
+    look = []
+    for i in range(41):
+        u = i / 40
+        x = max(0.0, (u - WALK_SHARE) / (1 - WALK_SHARE))
+        # 0..1 of the stop: left by 0.3, right by 0.7, front by 0.95.
+        if x < 0.3:
+            a = -ramp(x, 0.0, 0.3)
+        elif x < 0.7:
+            a = -1 + 2 * ramp(x, 0.3, 0.7)
+        else:
+            a = 1 - ramp(x, 0.7, 0.95)
+        look.append([q(u), z, one, round(LOOK * a, 3)])
+    moving.append({"parts": head_parts, "hinge": r3(neck_tip), "linear": True, "stillDuring": ["flee"],
+                   "keys": look})
     # Antennae wave slowly all the time (own clock): side to side once,
     # up and down twice, the left a little behind.
     for n, side, lag in (("R", 1, 0.0), ("L", -1, 0.3)):
@@ -348,14 +455,15 @@ def build():
     parts["PreviewGround"] = ground
     colours["PreviewGround"] = (169, 201, 143, 255)
     marks = []
-    for zz in np.arange(-20, 14, WALK_SPEED * LOOP_SECONDS / 4):
+    for zz in np.arange(-20, 14, 0.45):
         m = trimesh.creation.box(extents=(40, 0.01, 0.05))
         m.apply_translation((0, 0.005, zz))
         marks.append(m)
     parts["PreviewMarks"] = cat(marks)
     colours["PreviewMarks"] = (140, 176, 115, 255)
     extras = {"previewOnly": ["PreviewGround", "PreviewMarks"], "moving": moving,
-              "loopSeconds": LOOP_SECONDS, "walkSpeed": WALK_SPEED,
+              "loopSeconds": round(LOOP_SECONDS, 3), "walkSpeed": WALK_SPEED,
+              "walkShare": round(WALK_SHARE, 4),   # the walk (and its sound) runs for this share of the loop, then stops
               "eventSeconds": {"flee": FLEE_SECONDS}, "backDistance": BACK_DISTANCE,
               "motionFrames": 45, "eventFrames": {"flee": 75},
               "motionView": {"azimuth": -55, "elevation": 18},
