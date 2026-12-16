@@ -45,7 +45,7 @@ async function shot(opts, file) {
   await page.screenshot({ path: file });
 }
 
-const plain = Object.keys(info.parts).filter((n) => n.startsWith("Outline") || n.startsWith("WingRim"));
+const plain = Object.keys(info.parts).filter((n) => n === "Outline" || n.startsWith("WingRim"));
 const views = [
   ["front", { azimuth: 0, elevation: 5 }],
   ["three-quarter", { azimuth: -40, elevation: 15 }],
@@ -71,21 +71,41 @@ for (const [look, hide] of [["views", only], ["views-plain", [...plain, ...only]
   execFileSync("python3", [join(here, "sheet.py"), join(outDir, `${look}.png`), ...files]);
 }
 
+// Other looks (e.g. the angry face): <name>.png with the parts in `show`
+// brought back and those in `hide` taken away.
+for (const [look, l] of Object.entries(info.looks || {})) {
+  const files = [];
+  for (const [name, v] of views) {
+    const f = join(tmp, `${look}-${name}.png`);
+    await shot({ ...v, hide: [...(l.hide || []), ...only], show: l.show || [] }, f);
+    files.push(f);
+  }
+  execFileSync("python3", [join(here, "sheet.py"), join(outDir, `${look}.png`), ...files]);
+}
+
 // Motion clips: one loop of every moving part listed in the JSON. Parts
 // that move on a game event ("onEvent") get one clip per event: the first
 // is motion.gif, the rest <event>.gif.
 const events = [...new Set((info.moving || []).map((m) => m.onEvent).filter(Boolean))];
-const clips = (info.moving || []).length ? (events.length ? events : [null]) : [];
+// Movers with no event (wings that always flap) get motion.gif of their own.
+const always = (info.moving || []).some((m) => !m.onEvent);
+const clips = [...(always ? [null] : []), ...events];
 for (const [n, event] of clips.entries()) {
   const frames = [];
   const N = (event && info.eventFrames?.[event]) || info.motionFrames || 32;   // 40 ms a frame
   for (let i = 0; i < N; i++) {
     const f = join(tmp, `move-${n}-${String(i).padStart(2, "0")}.png`);
     const view = (event && info.eventViews?.[event]) || info.motionView || { azimuth: -35, elevation: 12 };
-    await shot({ ...view, time: i / N, event }, f);
+    // `alwaysRealTime`: parts that always move (wings) keep their own speed
+    // in an event clip, instead of one loop over the event's length.
+    const real = event && info.alwaysRealTime
+      ? { alwaysTime: ((i / N) * info.eventSeconds[event] / info.loopSeconds) % 1 } : {};
+    // Movers with their own `seconds` get the clip's real time.
+    const seconds = (i / N) * (event ? info.eventSeconds[event] : info.loopSeconds);
+    await shot({ ...view, time: i / N, event, ...real, seconds }, f);
     frames.push(f);
   }
-  const name = n === 0 ? "motion.gif" : `${event}.gif`;
+  const name = n === 0 ? "motion.gif" : `${event}.gif`;   // an event clip after motion.gif
   execFileSync("python3", [join(here, "sheet.py"), "--gif", join(outDir, name), ...frames]);
 }
 await browser.close();

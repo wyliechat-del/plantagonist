@@ -16,15 +16,16 @@ local CentipedeModel = {}
 
 CentipedeModel.model = "Centipede"
 CentipedeModel.body = "Plate8"
--- The game scale: 1, the size Wylie approved in the previews (about 6
--- studs from the head to the last plate).
-CentipedeModel.scale = 1
+-- The game scale (Wylie, build 26L: 125% of the previewed size, about
+-- 7.5 studs from the head to the last plate; the model's legs are also
+-- 125% longer than in 26K, so it stands higher).
+CentipedeModel.scale = 1.25
 -- Parts at the front (-z) and on the right (+x), used to find which way
 -- Studio's import faced the model.
 CentipedeModel.frontPart =
-	table.freeze({ name = "Head", centre = table.freeze({ 0, 0.5, -2.862 }) })
+	table.freeze({ name = "Head", centre = table.freeze({ 0, 0.61, -2.862 }) })
 CentipedeModel.rightPart =
-	table.freeze({ name = "LegR8", centre = table.freeze({ 0.754, 0.38, 0.038 }) })
+	table.freeze({ name = "LegR8", centre = table.freeze({ 0.873, 0.468, 0.039 }) })
 -- Studio's import turns models round (degrees about up); as for the fly.
 CentipedeModel.importTurn = 180
 -- Parts only for the preview pictures; removed in the game.

@@ -52,7 +52,7 @@ SEAM_FACING = 0.55               # outline faces pointing this much along the bo
 
 # Body (studs). Arc s runs back along the spine from the head's middle.
 SEGMENTS = 16
-BODY_Y = 0.5                     # height of the spine
+BODY_Y = 0.61                    # height of the spine (v4: 0.5, raised on the longer legs)
 HEAD_HALF = (0.3, 0.14, 0.24)
 HEAD_ROUND = 0.55                # rounded cube: 1 is an egg, smaller is squarer
 PITCH = 0.36                     # plate spacing (v2: 0.32, pulled apart a little)
@@ -72,12 +72,12 @@ def plate_width(k):
 # Legs: one pair on each plate but the last. Hip on the plate's side, knee
 # out and up, foot on the ground; angle from straight out (positive
 # forward) goes from LEG_ANGLE[0] at the front to LEG_ANGLE[1] at the back.
-LEG_REACH = 0.95
-LEG_KNEE = (0.36, 0.27)          # share of the reach out, height above the hip
+LEG_REACH = 0.95 * 1.25         # v4 (Wylie): legs 125% longer, so it stands higher
+LEG_KNEE = (0.36, 0.27 * 1.25)          # share of the reach out, height above the hip
 LEG_ANGLE = (28, -30)
 LEG_R = (0.045, 0.035, 0.012)    # radius at hip, knee, foot tip
 # The last plate's legs: long, trailing straight back (the drawing).
-TAIL_LEG = [(0.16, 0.0, 0.08), (0.38, -0.08, 0.55), (0.5, -0.24, 1.15), (0.55, -0.4, 1.5)]
+TAIL_LEG = [(0.16, 0.0, 0.08), (0.38, -0.1, 0.55), (0.5, -0.32, 1.15), (0.55, -0.51, 1.5)]   # v4: down to the raised body's ground
 # Mandibles: two hooks under the front of the head, curving in.
 JAW = [(0.2, -0.1, -0.1), (0.26, -0.1, -0.3), (0.2, -0.08, -0.45), (0.07, -0.06, -0.5)]
 JAW_R = (0.055, 0.05, 0.035, 0.008)
