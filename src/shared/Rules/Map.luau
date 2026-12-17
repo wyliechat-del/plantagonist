@@ -2132,6 +2132,26 @@ function MapRules.randomPointIn(map: any, territory: string, random: () -> numbe
 	return x * info.signX, z * info.signZ
 end
 
+-- The perches (MapBuilder.chameleonPerches: { position: Vector3-like with
+-- X and Z }) in `territory` that no one sits on (`taken[perch]`).
+function MapRules.freePerches(
+	map: any,
+	perches: { any },
+	taken: { [any]: boolean },
+	territory: string
+): { any }
+	local free = {}
+	for _, perch in perches do
+		if
+			not taken[perch]
+			and MapRules.territoryAt(map, perch.position.X, perch.position.Z) == territory
+		then
+			table.insert(free, perch)
+		end
+	end
+	return free
+end
+
 -- Neighbouring and opposite territories of `territory` (by quarter).
 function MapRules.relatives(map: any, territory: string): ({ string }, string?)
 	local info = map.territories[territory]

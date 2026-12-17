@@ -1351,4 +1351,19 @@ return function(t)
 		end
 		t.expectEqual(#MapRules.spreadPoints({}, 3), 0)
 	end)
+
+	t.test("chameleons only take free perches in their own quarter", function()
+		local hillsA = { position = { X = 200, Z = -200 } }
+		local hillsB = { position = { X = 150, Z = -250 } }
+		local forest = { position = { X = -200, Z = 200 } }
+		local free = MapRules.freePerches(
+			Map,
+			{ hillsA, hillsB, forest },
+			{ [hillsA] = true },
+			"Hills"
+		)
+		t.expectEqual(#free, 1)
+		t.expectEqual(free[1], hillsB)
+		t.expectEqual(#MapRules.freePerches(Map, { hillsA }, { [hillsA] = true }, "Hills"), 0)
+	end)
 end

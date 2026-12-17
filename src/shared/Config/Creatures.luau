@@ -231,11 +231,13 @@ Creatures.chameleon = table.freeze({
 	logAlong = -0.5,
 	logBranchShare = 0.55,
 	fallenTopAlong = 0.65,
-	-- Test build (Wylie, build 26N): one chameleon on every spot in the
-	-- series, labelled "Chameleon n/N", and none spawned the usual way.
-	-- The next build goes back to the usual spawning.
-	everyPerch = true,
-	-- Seconds until an eaten chameleon's spot gets a new one.
+	-- Test mode (Wylie, build 26N): one chameleon on every spot in the
+	-- series, labelled "Chameleon n/N", and none spawned the usual way; no
+	-- bot plants. Off since build 26O (Wylie): chameleons spawn like the
+	-- other creatures, each on a free perch in the quarter it spawns for
+	-- (none spawns there when all its perches are taken).
+	everyPerch = false,
+	-- Test mode: seconds until an eaten chameleon's spot gets a new one.
 	respawnSeconds = 10,
 	-- Height (studs) up a tall cactus or a lamp post where it clings to the
 	-- side, and how far out from the middle the ray that finds a lamp

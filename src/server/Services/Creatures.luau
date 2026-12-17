@@ -169,7 +169,7 @@ function Creatures.all(): { Creature }
 end
 
 local spawnRoosting: (roost: any) -> ()
-local spawnPerched: (perch: any, label: string) -> ()
+local spawnPerched: (perch: any, label: string, territory: string?) -> ()
 local turnAtDive: (creature: Creature) -> ()
 local blowfishMiddle: (
 	creature: Creature,
@@ -185,7 +185,7 @@ function Creatures.eat(creature: Creature)
 	if creature.roost and creature.alive then
 		task.delay(Map.Forest.batRespawnSeconds, spawnRoosting, creature.roost)
 	end
-	if creature.perch and creature.alive then
+	if creature.perch and creature.alive and CreaturesConfig.chameleon.everyPerch then
 		task.delay(
 			CreaturesConfig.chameleon.respawnSeconds,
 			spawnPerched,
@@ -1291,6 +1291,20 @@ local function perchCFrame(position: Vector3, up: Vector3, forward: Vector3, hal
 end
 
 local function spawnCreature(id: string, territory: string, native: boolean)
+	if id == "chameleon" then
+		-- Chameleons sit on a free perch in the quarter (build 26O).
+		local taken = {}
+		for _, creature in creatures do
+			if creature.perch and creature.alive then
+				taken[creature.perch] = true
+			end
+		end
+		local free = MapRules.freePerches(Map, MapBuilder.chameleonPerches(), taken, territory)
+		if #free > 0 then
+			spawnPerched(Util.pick(free), PowerUpsConfig.creatures.chameleon.name, territory)
+		end
+		return
+	end
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
 	local size, colour, label
@@ -1450,9 +1464,11 @@ function spawnRoosting(roost: any)
 	byPart[part] = creature
 end
 
--- A chameleon on its perch (build 26N). It never moves; its label says
--- which spot of the series it is (Wylie: "Chameleon 1/15").
-function spawnPerched(perch: any, label: string)
+-- A chameleon on its perch (build 26N). It never moves. In the test mode
+-- its label says which spot of the series it is (Wylie: "Chameleon 1/15")
+-- and it counts in no quarter ("Perch"); otherwise it counts in the
+-- quarter it was spawned for.
+function spawnPerched(perch: any, label: string, territory: string?)
 	local id = "chameleon"
 	local info = PowerUpsConfig.creatures[id]
 	local size = CreaturesConfig.bodySize[info.size]
@@ -1472,7 +1488,7 @@ function spawnPerched(perch: any, label: string)
 	local creature: Creature = {
 		id = id,
 		part = part,
-		territory = "Perch",
+		territory = territory or "Perch",
 		area = "Perch",
 		x = frame.Position.X,
 		z = frame.Position.Z,

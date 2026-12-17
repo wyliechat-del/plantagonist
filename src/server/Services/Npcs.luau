@@ -277,6 +277,10 @@ function Npcs.start()
 		print("[Npcs] no bot plants in the chameleon placement test")
 		return
 	end
+	if not NpcConfig.botsOn then
+		print("[Npcs] bot plants are off (Config/Npc.botsOn)")
+		return
+	end
 	task.spawn(function()
 		while true do
 			balance()

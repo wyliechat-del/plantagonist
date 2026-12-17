@@ -4,6 +4,11 @@
 
 local Npc = {}
 
+-- Bot plants on or off. Wylie (2026-12-17, build 26O): off for now while
+-- the creatures are tested. The chameleon placement test
+-- (Creatures.chameleon.everyPerch) also keeps them off.
+Npc.botsOn = false
+
 -- The server adds NPC plants until players plus NPCs reach this number.
 Npc.targetPlants = 8
 -- NPCs never go above this level, so they stay beatable. They don't root.
