@@ -29,6 +29,11 @@ const nodes = {};
 const movers = [];
 let radius = 1, centre = new THREE.Vector3();
 let recolour = {};
+let root = null;
+// `extras` in draw(): plain spheres and boxes in world space (the skunk's
+// orange puffs, a stand-in plant, the ground), rebuilt every frame.
+const extrasGroup = new THREE.Group();
+scene.add(extrasGroup);
 
 window.setup = async (url, info, size) => {
   renderer.setSize(size, size);
@@ -36,6 +41,7 @@ window.setup = async (url, info, size) => {
   if (info.previewBackground) scene.background = new THREE.Color(info.previewBackground);
   const gltf = await new GLTFLoader().loadAsync(url);
   scene.add(gltf.scene);
+  root = gltf.scene;
   // Plain matte shading, so colours show close to their real values (shiny
   // materials wash them out towards white).
   gltf.scene.traverse((o) => {
@@ -86,7 +92,20 @@ function setOpacity(m, opacity) {
 }
 
 window.draw = ({ azimuth = 0, elevation = 0, time: clock = null, hide = [], show = [], zoom = 1, event = null,
-                 alwaysTime, alwaysBlend = 1, lift = 0, aim: aimAt = null, stillBlend = 0, seconds = null }) => {
+                 alwaysTime, alwaysBlend = 1, lift = 0, aim: aimAt = null, stillBlend = 0, seconds = null,
+                 place = null, extras = [] }) => {
+  // `place` moves and turns the whole model ({ offset: [x, y, z], turn: degrees about up }).
+  root.position.set(...(place?.offset || [0, 0, 0]));
+  root.rotation.set(0, THREE.MathUtils.degToRad(place?.turn || 0), 0);
+  for (const o of [...extrasGroup.children]) { extrasGroup.remove(o); o.geometry.dispose(); o.material.dispose(); }
+  for (const x of extras) {
+    const geo = x.box ? new THREE.BoxGeometry(...x.box) : new THREE.SphereGeometry(x.r, 16, 12);
+    const mat = new THREE.MeshLambertMaterial({ color: new THREE.Color().setRGB(x.colour[0] / 255, x.colour[1] / 255, x.colour[2] / 255, THREE.SRGBColorSpace),
+      transparent: (x.opacity ?? 1) < 1, opacity: x.opacity ?? 1, depthWrite: (x.opacity ?? 1) >= 1 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(...x.at);
+    extrasGroup.add(mesh);
+  }
   for (const [name, m] of Object.entries(nodes)) m.visible = !hide.includes(name);
   for (const m of Object.values(nodes)) {
     m.userData.opacity ??= m.material.opacity;
