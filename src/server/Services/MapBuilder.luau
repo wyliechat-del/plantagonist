@@ -3321,7 +3321,15 @@ local function hillsCacti(parent: Instance, caveRocks: { { number } })
 	local candidates = {}
 	for x = 0, Map.halfSize, config.cactusGrid do
 		for z = -Map.halfSize, 0, config.cactusGrid do
-			if inHillsQuarter(x, z) and isOpen(x, z) then
+			local margin = config.cactusMargin
+			if
+				x >= margin
+				and z <= -margin
+				and x <= Map.halfSize - margin
+				and z >= -Map.halfSize + margin
+				and MapRules.distanceFromCentre(x, z) >= Map.Field.radius + margin
+				and isOpen(x, z)
+			then
 				table.insert(candidates, { x, z })
 			end
 		end

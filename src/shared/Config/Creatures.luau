@@ -210,6 +210,9 @@ Creatures.cows = table.freeze({
 Creatures.chameleon = table.freeze({
 	cactusKinds = table.freeze({ "Tall", "Short", "Tall", "Short", "Ball" }),
 	cactusGrid = 16,
+	-- Studs the chameleons' cacti keep from the map's edge (the cliff
+	-- wall), from the quarter's other edges and from the safe field.
+	cactusMargin = 30,
 	perchCounts = table.freeze({ rock = 3, lamp = 2 }),
 	fencePerPen = table.freeze({ 2, 1 }),
 	-- Where on a log, from its middle (0) to its ends (-1 the bottom end,
