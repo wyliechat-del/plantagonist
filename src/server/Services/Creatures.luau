@@ -36,6 +36,8 @@ local StickInsectMoves = require(ReplicatedStorage.Shared.Config.StickInsectMove
 local BullAntModel = require(ReplicatedStorage.Shared.Config.BullAntModel)
 local BullAntMoves = require(ReplicatedStorage.Shared.Config.BullAntMoves)
 local CentipedeModel = require(ReplicatedStorage.Shared.Config.CentipedeModel)
+local ChameleonModel = require(ReplicatedStorage.Shared.Config.ChameleonModel)
+local ChameleonMoves = require(ReplicatedStorage.Shared.Config.ChameleonMoves)
 local CentipedeMoves = require(ReplicatedStorage.Shared.Config.CentipedeMoves)
 local SpiderModel = require(ReplicatedStorage.Shared.Config.SpiderModel)
 local WaspModel = require(ReplicatedStorage.Shared.Config.WaspModel)
@@ -87,6 +89,13 @@ export type Creature = {
 	-- dive it is on (a new heading at each dive).
 	swimPhase: number?,
 	dive: number?,
+	-- Chameleons (build 26N): the perch it sits on (MapBuilder.chameleonPerches),
+	-- its label, where it sits now, and its turn to face a plant (from, to).
+	perch: any?,
+	perchLabel: string?,
+	perchFrame: CFrame?,
+	turnFrom: CFrame?,
+	turnTo: CFrame?,
 }
 
 type Cow = {
@@ -160,6 +169,7 @@ function Creatures.all(): { Creature }
 end
 
 local spawnRoosting: (roost: any) -> ()
+local spawnPerched: (perch: any, label: string) -> ()
 local turnAtDive: (creature: Creature) -> ()
 local blowfishMiddle: (
 	creature: Creature,
@@ -174,6 +184,14 @@ local blowfishMiddle: (
 function Creatures.eat(creature: Creature)
 	if creature.roost and creature.alive then
 		task.delay(Map.Forest.batRespawnSeconds, spawnRoosting, creature.roost)
+	end
+	if creature.perch and creature.alive then
+		task.delay(
+			CreaturesConfig.chameleon.respawnSeconds,
+			spawnPerched,
+			creature.perch,
+			creature.perchLabel
+		)
 	end
 	creature.alive = false
 	byPart[creature.part] = nil
@@ -1191,6 +1209,87 @@ local function dressCentipede(root: BasePart): number?
 	return CentipedeMoves.modelTop * scale - half
 end
 
+local chameleonWarned = false
+
+-- Dresses a chameleon's root part (the block that is caught and eaten)
+-- with a copy of the Chameleon model from ServerStorage, its feet at the
+-- bottom of the block. Each part keeps its place from the root
+-- (`RestOffset`) and its size (`RestSize`). The client draws the rocking,
+-- the colour change, the jaw and the tongue. Returns the model's top above
+-- the root's middle, or nil (with one warning) without the model.
+local function dressChameleon(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(ChameleonModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not chameleonWarned then
+			chameleonWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {ChameleonModel.model}; chameleons stay plain blocks. Import models/creatures/{ChameleonModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "ChameleonModel"
+	for _, item in model:GetDescendants() do
+		if ChameleonModel.previewOnly[item.Name] then
+			item:Destroy()
+		end
+	end
+	local scale = ChameleonModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(ChameleonModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = ChameleonModel.importTurn,
+		frontPart = ChameleonModel.frontPart,
+		rightPart = ChameleonModel.rightPart,
+		bodyCentre = ChameleonMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local half = root.Size.Y / 2
+	local c = ChameleonMoves.bodyCentre
+	local lift = CFrame.new(0, c[2] * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = ChameleonModel.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	root:SetAttribute(
+		"ChameleonOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("ChameleonSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("ChameleonScale", scale)
+	-- Its own rocking phase, so chameleons don't all rock together.
+	root:SetAttribute("ChameleonPhase", Util.random() * ChameleonMoves.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, ChameleonModel.tag)
+	return ChameleonMoves.modelTop * scale - half
+end
+
+-- Where a perched creature's block sits: its bottom on the perch, its top
+-- along the perch's `up`, facing `forward`.
+local function perchCFrame(position: Vector3, up: Vector3, forward: Vector3, half: number): CFrame
+	return CFrame.fromMatrix(position + up * half, forward:Cross(up), up)
+end
+
 local function spawnCreature(id: string, territory: string, native: boolean)
 	local x, z
 	local area = MapRules.creatureArea(Map, id, native)
@@ -1349,6 +1448,102 @@ function spawnRoosting(roost: any)
 	}
 	table.insert(creatures, creature)
 	byPart[part] = creature
+end
+
+-- A chameleon on its perch (build 26N). It never moves; its label says
+-- which spot of the series it is (Wylie: "Chameleon 1/15").
+function spawnPerched(perch: any, label: string)
+	local id = "chameleon"
+	local info = PowerUpsConfig.creatures[id]
+	local size = CreaturesConfig.bodySize[info.size]
+	local frame = perchCFrame(perch.position, perch.up, perch.forward, size / 2)
+	local part = Util.part({
+		Name = label,
+		Size = Vector3.one * size,
+		CFrame = frame,
+		Color = Util.colour(PowerUpsConfig.families[info.family].colour),
+		CanCollide = false,
+		CanTouch = false,
+		Parent = folder,
+	})
+	part:SetAttribute("CreatureId", id)
+	local top = dressChameleon(part)
+	Util.label(part, label, if top then top + ChameleonModel.labelGap else size / 2 + 1)
+	local creature: Creature = {
+		id = id,
+		part = part,
+		territory = "Perch",
+		area = "Perch",
+		x = frame.Position.X,
+		z = frame.Position.Z,
+		targetX = frame.Position.X,
+		targetZ = frame.Position.Z,
+		phase = 0,
+		radius = size / 2,
+		alive = true,
+		dodgeStart = -math.huge,
+		dodgeUntil = 0,
+		dodgeReadyAt = 0,
+		dodgeSide = 1,
+		dodgeX = 0,
+		dodgeZ = 0,
+		perch = perch,
+		perchLabel = label,
+		perchFrame = frame,
+	}
+	table.insert(creatures, creature)
+	byPart[part] = creature
+end
+
+-- A perched chameleon's tick: when a plant comes close it gets a fright
+-- (the client turns it orange and spits the tongue), turning on its perch
+-- to face the plant over `turnSeconds`.
+local function perchTick(
+	creature: Creature,
+	threats: { any },
+	now: number,
+	parts: { BasePart },
+	frames: { CFrame }
+)
+	local config = CreaturesConfig.chameleon
+	local frame = creature.perchFrame :: CFrame
+	if now >= creature.dodgeUntil and now >= creature.dodgeReadyAt then
+		local nearest, nearestDistance = nil, CreaturesConfig.dodgeDistance
+		for _, threat in threats do
+			local distance = math.sqrt((threat.x - creature.x) ^ 2 + (threat.z - creature.z) ^ 2)
+			if distance < nearestDistance then
+				nearest, nearestDistance = threat, distance
+			end
+		end
+		if nearest then
+			local seconds = ChameleonMoves.fleeSeconds
+			creature.fleeFrom = nearest.root
+			creature.dodgeStart = now
+			creature.dodgeUntil = now + seconds
+			creature.dodgeReadyAt = creature.dodgeUntil + CreaturesConfig.dodgeCooldown
+			creature.part:SetAttribute("FleeStart", workspace:GetServerTimeNow())
+			creature.part:SetAttribute("FleeSeconds", seconds)
+			local up = frame.UpVector
+			local toward = nearest.root.Position - frame.Position
+			toward -= up * toward:Dot(up)
+			if toward.Magnitude > 0.1 then
+				creature.turnFrom = frame
+				creature.turnTo = CFrame.fromMatrix(frame.Position, toward.Unit:Cross(up), up)
+			end
+		end
+	end
+	local from, to = creature.turnFrom, creature.turnTo
+	if from and to then
+		local share = math.clamp((now - creature.dodgeStart) / config.turnSeconds, 0, 1)
+		share = share * share * (3 - 2 * share)
+		frame = from:Lerp(to, share)
+		creature.perchFrame = frame
+		if share >= 1 then
+			creature.turnFrom, creature.turnTo = nil, nil
+		end
+		table.insert(parts, creature.part)
+		table.insert(frames, frame)
+	end
 end
 
 -- At least one of each of a territory's own creatures (Wylie, build 26I):
@@ -1610,6 +1805,10 @@ local function moveTick(dt: number)
 	for _, creature in creatures do
 		if creature.roost then
 			-- Asleep: stays where it hangs.
+			continue
+		end
+		if creature.perch then
+			perchTick(creature, threats, now, parts, frames)
 			continue
 		end
 		local isFly = creature.id == "fly"
@@ -2003,6 +2202,16 @@ function Creatures.start()
 		idsByTerritory[info.territory] = idsByTerritory[info.territory] or {}
 		table.insert(idsByTerritory[info.territory], id)
 	end
+	local chameleons = CreaturesConfig.chameleon
+	if chameleons.everyPerch then
+		-- Test build (Wylie, build 26N): chameleons only on their perches.
+		for _, ids in idsByTerritory do
+			local index = table.find(ids, "chameleon")
+			if index then
+				table.remove(ids, index)
+			end
+		end
+	end
 	for _, ids in idsByTerritory do
 		table.sort(ids)
 	end
@@ -2011,6 +2220,28 @@ function Creatures.start()
 	local batSize = CreaturesConfig.bodySize[PowerUpsConfig.creatures.bat.size]
 	for _, roost in MapRules.forestRoosts(Map, layout, batSize) do
 		spawnRoosting(roost)
+	end
+	if chameleons.everyPerch then
+		local found = MapBuilder.chameleonPerches()
+		local perches = MapRules.pickPerches(
+			found,
+			chameleons.perchCounts,
+			{ "cactus", "rock", "log", "fence", "lamp" }
+		)
+		local byKind = {}
+		for _, perch in found do
+			byKind[perch.kind] = (byKind[perch.kind] or 0) + 1
+		end
+		local kinds = {}
+		for kind, count in byKind do
+			table.insert(kinds, `{kind} {count}`)
+		end
+		print(
+			`[Creatures] chameleon perches found: {table.concat(kinds, ", ")}; one chameleon on each of {#perches}`
+		)
+		for index, perch in perches do
+			spawnPerched(perch, `Chameleon {index}/{#perches}`)
+		end
 	end
 	-- Fill the map at the start, then top up over time.
 	for _ = 1, CreaturesConfig.capPerTerritory do

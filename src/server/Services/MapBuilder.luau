@@ -20,6 +20,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Build = require(ReplicatedStorage.Shared.Config.Build)
+local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
 local Environment = require(ReplicatedStorage.Shared.Config.Environment)
 local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
@@ -33,6 +34,11 @@ local Util = require(script.Parent.Util)
 local MapBuilder = {}
 
 local folder: Folder
+-- Where chameleons may perch (build 26N), noted as the map is built and
+-- turned into perches by MapBuilder.chameleonPerches.
+local perchCacti: { any } = {}
+local perchBoulders: { BasePart } = {}
+local perchList: { any }? = nil
 local rayParams = RaycastParams.new()
 -- What stops shots (ground and rock plus the shed's walls and roof) and
 -- what stops bites (that plus the shed's window openings).
@@ -2685,7 +2691,7 @@ local function boulder(parent: Instance, x: number, z: number, maxSize: number)
 	local dimensions =
 		Vector3.new(size, size * Util.between(0.55, 0.9), size * Util.between(0.7, 1.2))
 	local base = surfaceY(x, z)
-	Util.part({
+	local part = Util.part({
 		Name = "Boulder",
 		Size = dimensions,
 		CFrame = CFrame.new(x, base + dimensions.Y * 0.3, z) * CFrame.Angles(
@@ -2697,6 +2703,8 @@ local function boulder(parent: Instance, x: number, z: number, maxSize: number)
 		Material = Enum.Material.Slate,
 		Parent = parent,
 	})
+	-- A chameleon perch (build 26N).
+	table.insert(perchBoulders, part)
 end
 
 -- Ramps up to the First Rise, in pieces turned a little from each other
@@ -3214,6 +3222,11 @@ local function placeCactus(parent: Instance, x: number, z: number)
 	end
 	cactusLowest, cactusHighest = math.min(cactusLowest, y), math.max(cactusHighest, y)
 	local base = CFrame.new(x, y, z) * CFrame.Angles(0, Util.random() * math.pi * 2, 0)
+	-- A chameleon perch (build 26N): its top, or a tall one's side.
+	table.insert(
+		perchCacti,
+		{ kind = kind, x = x, z = z, ground = surfaceY(x, z), parent = parent }
+	)
 	cactus(parent, kind, base, radius)
 end
 
@@ -5546,8 +5559,149 @@ local function holdSun()
 	end)
 end
 
+-- The chameleons' perches (build 26N), found on the built map with rays
+-- against the things they sit on: { kind, position (where the middle of
+-- its feet goes), up (out from the surface), forward (which way it faces) }.
+-- Tops of ball and short cacti, the trunk side of tall ones, tops of
+-- Second Rise boulders, of the hollow logs and of the pen fences' top
+-- rails, and the side of the River path's lamp posts.
+function MapBuilder.chameleonPerches(): { any }
+	if perchList then
+		return perchList
+	end
+	local config = CreaturesConfig.chameleon
+	local list = {}
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.IgnoreWater = true
+	local function cast(
+		kind: string,
+		targets: { Instance },
+		from: Vector3,
+		ray: Vector3,
+		forward: Vector3,
+		ground: number?
+	)
+		params.FilterDescendantsInstances = targets
+		local hit = workspace:Raycast(from, ray, params)
+		if hit == nil then
+			return
+		end
+		local under = ground or MapBuilder.groundY(hit.Position.X, hit.Position.Z)
+		if kind ~= "rock" and hit.Position.Y - under > config.maxHeight then
+			return
+		end
+		local up = hit.Normal
+		-- Square the facing to the surface.
+		local look = forward - up * forward:Dot(up)
+		if look.Magnitude < 0.01 then
+			look = up:Cross(Vector3.xAxis)
+		end
+		table.insert(list, { kind = kind, position = hit.Position, up = up, forward = look.Unit })
+	end
+	local function randomFlat(): Vector3
+		local angle = Util.random() * math.pi * 2
+		return Vector3.new(math.cos(angle), 0, math.sin(angle))
+	end
+	for _, spot in perchCacti do
+		if spot.kind == "Tall" then
+			local angle = Util.random() * math.pi * 2
+			local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local from = Vector3.new(spot.x, spot.ground + config.sideHeight, spot.z)
+				+ out * config.sideRayStart
+			cast(
+				"cactus",
+				{ spot.parent },
+				from,
+				-out * config.sideRayStart,
+				Vector3.yAxis,
+				spot.ground
+			)
+		else
+			cast(
+				"cactus",
+				{ spot.parent },
+				Vector3.new(spot.x, spot.ground + 40, spot.z),
+				Vector3.new(0, -60, 0),
+				randomFlat(),
+				spot.ground
+			)
+		end
+	end
+	for _, rock in perchBoulders do
+		if rock.Parent then
+			local top = rock.Position + Vector3.new(0, rock.Size.Magnitude, 0)
+			cast("rock", { rock }, top, Vector3.new(0, -rock.Size.Magnitude * 2, 0), randomFlat())
+		end
+	end
+	local logs = folder:FindFirstChild("HollowLogs")
+	if logs then
+		for _, log in Map.Forest.logs do
+			local axis = if log.alongZ then Vector3.zAxis else Vector3.xAxis
+			local side = if Util.random() < 0.5 then 1 else -1
+			cast(
+				"log",
+				{ logs },
+				Vector3.new(log.x, GROUND + 40, log.z),
+				Vector3.new(0, -60, 0),
+				axis * side
+			)
+		end
+	end
+	-- Pen fences: the top rails (the highest rail pieces).
+	local rails = {}
+	local highest = -math.huge
+	for _, item in folder:GetDescendants() do
+		if
+			item:IsA("BasePart")
+			and item.Name:find("Rail")
+			and item:FindFirstAncestor("PenFence")
+		then
+			table.insert(rails, item)
+			highest = math.max(highest, item.Position.Y)
+		end
+	end
+	for _, rail in rails do
+		if rail.Position.Y >= highest - 0.5 then
+			local along = rail.CFrame.XVector
+			if rail.Size.Z > rail.Size.X then
+				along = rail.CFrame.ZVector
+			end
+			along = Vector3.new(along.X, 0, along.Z)
+			local side = if Util.random() < 0.5 then 1 else -1
+			cast(
+				"fence",
+				{ rail },
+				rail.Position + Vector3.new(0, 10, 0),
+				Vector3.new(0, -20, 0),
+				along * side
+			)
+		end
+	end
+	-- Lamp posts: clinging to the post's side, head up.
+	local lights = folder:FindFirstChild("PathLights", true)
+	if lights then
+		for _, light in lights:GetChildren() do
+			local post = light:FindFirstChild("Post")
+			if post and post:IsA("BasePart") then
+				local angle = Util.random() * math.pi * 2
+				local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+				local from = Vector3.new(
+					post.Position.X,
+					GROUND + config.sideHeight,
+					post.Position.Z
+				) + out * config.sideRayStart
+				cast("lamp", { post }, from, -out * config.sideRayStart, Vector3.yAxis)
+			end
+		end
+	end
+	perchList = list
+	return list
+end
+
 function MapBuilder.start()
 	holdSun()
+	perchCacti, perchBoulders, perchList = {}, {}, nil
 	local existing = workspace:FindFirstChild("Map")
 	if existing then
 		existing:Destroy()

@@ -2273,4 +2273,30 @@ function MapRules.palisadeSections(map: any): { { any } }
 	return sections
 end
 
+-- The chameleons' series of perches (build 26N): for each kind in `order`,
+-- `counts[kind]` of the `perches` of that kind (each a table with a
+-- `kind`), spread evenly through them in the order they were found. A
+-- kind with fewer perches than its count gives all it has.
+function MapRules.pickPerches(
+	perches: { any },
+	counts: { [string]: number },
+	order: { string }
+): { any }
+	local picked = {}
+	for _, kind in order do
+		local ofKind = {}
+		for _, perch in perches do
+			if perch.kind == kind then
+				table.insert(ofKind, perch)
+			end
+		end
+		local want = math.min(counts[kind] or 0, #ofKind)
+		for n = 1, want do
+			local index = math.clamp(math.floor((n - 0.5) * #ofKind / want) + 1, 1, #ofKind)
+			table.insert(picked, ofKind[index])
+		end
+	end
+	return picked
+end
+
 return table.freeze(MapRules)

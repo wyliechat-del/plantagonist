@@ -1320,4 +1320,21 @@ return function(t)
 		-- Nothing near: nil.
 		t.expectEqual(MapRules.nearestAllowedSpot(Map, "Wet", 300, 300, 2, 10, 8, HillsShape), nil)
 	end)
+	t.test("pickPerches: spreads each kind's count evenly, kinds in order", function()
+		local perches = {}
+		for i = 1, 10 do
+			table.insert(perches, { kind = "cactus", n = i })
+		end
+		table.insert(perches, { kind = "lamp", n = 1 })
+		local picked = MapRules.pickPerches(
+			perches,
+			{ cactus = 3, lamp = 2, rock = 2 },
+			{ "lamp", "cactus", "rock" }
+		)
+		t.expectEqual(#picked, 4)
+		t.expectEqual(picked[1].kind, "lamp")
+		t.expectEqual(picked[2].n, 2)
+		t.expectEqual(picked[3].n, 6)
+		t.expectEqual(picked[4].n, 9)
+	end)
 end
