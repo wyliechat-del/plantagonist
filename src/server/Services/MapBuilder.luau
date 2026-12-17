@@ -3315,26 +3315,10 @@ local function hillsCacti(parent: Instance, caveRocks: { { number } })
 		end
 		return open
 	end
-	-- The chameleons' own cacti (Wylie, build 26N): always there, spread
-	-- as far apart as they can be over the open desert.
+	-- The chameleons' own cacti (Wylie, build 26N): always there, at
+	-- fixed spots spread over the open desert.
 	local config = CreaturesConfig.chameleon
-	local candidates = {}
-	for x = 0, Map.halfSize, config.cactusGrid do
-		for z = -Map.halfSize, 0, config.cactusGrid do
-			local margin = config.cactusMargin
-			if
-				x >= margin
-				and z <= -margin
-				and x <= Map.halfSize - margin
-				and z >= -Map.halfSize + margin
-				and MapRules.distanceFromCentre(x, z) >= Map.Field.radius + margin
-				and isOpen(x, z)
-			then
-				table.insert(candidates, { x, z })
-			end
-		end
-	end
-	local planted = MapRules.spreadPoints(candidates, #config.cactusKinds)
+	local planted = config.cactusSpots
 	for index, spot in planted do
 		local model, kind, base = placeCactus(parent, spot[1], spot[2], config.cactusKinds[index])
 		model.Name = `ChameleonCactus{index}`
@@ -4047,7 +4031,7 @@ end
 -- One hollow log: an arched shell of bark round a tunnel-sized inside
 -- with a flat floor on the ground, lined with lighter wood inside and on
 -- the cut ends, with a broken branch stub or two.
-local function hollowLog(parent: Instance, log: any, layout: any)
+local function hollowLog(parent: Instance, log: any, layout: any, index: number)
 	local forest = Map.Forest
 	local model = Instance.new("Model")
 	model.Name = "HollowLog"
@@ -4096,20 +4080,22 @@ local function hollowLog(parent: Instance, log: any, layout: any)
 	local shellInner, shellOuter = MapRules.hollowLogSection(Map, -forest.logLining)
 	ring(shellInner, shellOuter, log.length, 0, bark, "Bark")
 	ring(tunnel, shellInner, log.length, 0, inside, "Inside")
-	-- A chameleon's perch (build 26N): on top, `logAlong` of the way from
-	-- the middle to an end (clear of the branches), facing along it.
-	local top = 0
-	for _, p in shellOuter do
-		top = math.max(top, p[2])
+	local chameleon = CreaturesConfig.chameleon
+	local spotKind = chameleon.logSpots[index] or "top"
+	if spotKind == "top" then
+		-- A chameleon's perch (build 26N): on top, `logAlong` of the way
+		-- from the middle to an end (clear of the branches), facing along it.
+		local top = 0
+		for _, p in shellOuter do
+			top = math.max(top, p[2])
+		end
+		table.insert(perchLogs, {
+			kind = "log",
+			position = origin + axis * (chameleon.logAlong * log.length / 2) + Vector3.yAxis * top,
+			up = Vector3.yAxis,
+			forward = axis,
+		})
 	end
-	table.insert(perchLogs, {
-		kind = "log",
-		position = origin
-			+ axis * (CreaturesConfig.chameleon.logAlong * log.length / 2)
-			+ Vector3.yAxis * top,
-		up = Vector3.yAxis,
-		forward = axis,
-	})
 	for _, side in { -1, 1 } do
 		ring(
 			tunnel,
@@ -4139,9 +4125,23 @@ local function hollowLog(parent: Instance, log: any, layout: any)
 		})
 	end
 	-- Branches leaning towards the top end, thickest at the bottom end.
+	local branchPerch = spotKind == "lowBranch"
 	for _, branch in forest.logBranches do
 		local around = MapRules.logBranchAround(Map, layout, log, branch)
 		local base, tip = MapRules.logBranch(Map, log, branch, around)
+		if branchPerch and branch.low then
+			-- Chameleon on top of the first low branch, facing out along it.
+			branchPerch = false
+			local from = Vector3.new(base[1], base[2], base[3])
+			local to = Vector3.new(tip[1], tip[2], tip[3])
+			table.insert(perchLogs, {
+				kind = "log",
+				position = from:Lerp(to, chameleon.logBranchShare)
+					+ Vector3.yAxis * (branch.thickness / 2),
+				up = Vector3.yAxis,
+				forward = (to - from).Unit,
+			})
+		end
 		beam(
 			model,
 			"Branch",
@@ -4161,6 +4161,15 @@ local function hollowLog(parent: Instance, log: any, layout: any)
 	local topDiameter = forest.logTopDiameter
 	local lift = Vector3.yAxis * (topDiameter / 2)
 	beam(model, "FallenTop", wide + lift, narrow + lift, topDiameter, bark, Enum.Material.Wood)
+	if spotKind == "fallenTop" then
+		-- Chameleon on top of the broken off piece, facing along it.
+		table.insert(perchLogs, {
+			kind = "log",
+			position = wide:Lerp(narrow, chameleon.fallenTopAlong) + Vector3.yAxis * topDiameter,
+			up = Vector3.yAxis,
+			forward = direction,
+		})
+	end
 	Util.part({
 		Name = "FallenTopCut",
 		Shape = Enum.PartType.Cylinder,
@@ -4207,8 +4216,8 @@ local function buildHollowLogs()
 	logs.Name = "HollowLogs"
 	logs.Parent = folder
 	local layout = MapRules.forestLayout(Map)
-	for _, log in Map.Forest.logs do
-		hollowLog(logs, log, layout)
+	for index, log in Map.Forest.logs do
+		hollowLog(logs, log, layout, index)
 	end
 end
 

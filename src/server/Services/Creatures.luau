@@ -2236,6 +2236,11 @@ function Creatures.start()
 		)
 		for index, perch in perches do
 			spawnPerched(perch, `Chameleon {index}/{#perches}`)
+			print(
+				`[Creatures] Chameleon {index}/{#perches} ({perch.kind}) at x {math.round(
+					perch.position.X
+				)}, z {math.round(perch.position.Z)}, height {math.round(perch.position.Y)}`
+			)
 		end
 	end
 	-- Fill the map at the start, then top up over time.

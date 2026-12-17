@@ -200,24 +200,37 @@ Creatures.cows = table.freeze({
 
 -- Chameleons (Wylie, build 26N) never move: each sits on a perch from
 -- MapBuilder.chameleonPerches. Wylie's spots: their own cacti in the
--- desert (`cactusKinds`: 2 tall, 2 short, 1 ball, spread out over the open
--- desert, tried every `cactusGrid` studs), on top of the ball one and
+-- desert (`cactusKinds`: 2 tall, 2 short, 1 ball, at `cactusSpots`
+-- spread out over the open desert), on top of the ball one and
 -- clinging to the trunk's side on the others; on the flattest spot of the
 -- `perchCounts.rock` Second Rise boulders standing furthest out of the
--- ground; on top of each forest log; on the cow pen fences' top rails
+-- ground; on each forest log (`logSpots`); on the cow pen fences' top rails
 -- (`fencePerPen`: 2 on the first pen, 1 on the other); on the side of
 -- `perchCounts.lamp` of the River path's lamp posts.
 Creatures.chameleon = table.freeze({
 	cactusKinds = table.freeze({ "Tall", "Short", "Tall", "Short", "Ball" }),
-	cactusGrid = 16,
-	-- Studs the chameleons' cacti keep from the map's edge (the cliff
-	-- wall), from the quarter's other edges and from the safe field.
-	cactusMargin = 30,
+	-- Where each of those cacti stands (x, z), fixed so the spot map is
+	-- exact (build 26N-4; the spread picked in 26N-3, 30 studs from the
+	-- map edge, the quarter's edges and the safe field).
+	cactusSpots = table.freeze({
+		table.freeze({ 32, -318 }),
+		table.freeze({ 320, -30 }),
+		table.freeze({ 272, -270 }),
+		table.freeze({ 96, -62 }),
+		table.freeze({ 160, -190 }),
+	}),
 	perchCounts = table.freeze({ rock = 3, lamp = 2 }),
 	fencePerPen = table.freeze({ 2, 1 }),
-	-- Where on a log, from its middle (0) to its ends (-1 the bottom end,
-	-- 1 the top end); clear of the branches (Map.Forest.logBranches).
+	-- Where on each forest log (Map.Forest.logs order): "top" of the log,
+	-- `logAlong` of the way from its middle (0) to its ends (-1 the bottom
+	-- end, 1 the top end), clear of the branches; "lowBranch" on top of
+	-- its first low branch, `logBranchShare` of the way out; "fallenTop"
+	-- on the small broken off log lying past its top end, `fallenTopAlong`
+	-- of the way from its wide end (clear of its branch). Wylie, 26N-4.
+	logSpots = table.freeze({ "top", "lowBranch", "fallenTop", "top" }),
 	logAlong = -0.5,
+	logBranchShare = 0.55,
+	fallenTopAlong = 0.65,
 	-- Test build (Wylie, build 26N): one chameleon on every spot in the
 	-- series, labelled "Chameleon n/N", and none spawned the usual way.
 	-- The next build goes back to the usual spawning.
