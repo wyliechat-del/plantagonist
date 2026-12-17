@@ -59,8 +59,10 @@ HEAD = [(-1.35, 1.48, 0.28, 0.38), (-1.7, 1.52, 0.4, 0.45), (-2.0, 1.46, 0.36, 0
 # a tall flat-sided helmet rising from above the eyes, rounded on top, its
 # back edge sloping down to the neck. Side outline (z, y); the bottom edge
 # is buried in the head. Thick at the base, thinner at the top.
-CASQUE = [(-2.08, 1.72), (-2.02, 2.1), (-1.86, 2.48), (-1.64, 2.74), (-1.4, 2.84), (-1.18, 2.78), (-1.02, 2.56),
-          (-0.92, 2.22), (-0.84, 1.9), (-1.0, 1.6), (-1.8, 1.55)]
+# v3 (Wylie's trimmed picture): the back cut off straight down from the
+# top, then a low slope back to the neck.
+CASQUE = [(-2.08, 1.72), (-2.02, 2.1), (-1.86, 2.48), (-1.66, 2.72), (-1.48, 2.8), (-1.38, 2.78), (-1.36, 2.2),
+          (-1.0, 2.0), (-0.86, 1.9), (-1.0, 1.6), (-1.8, 1.55)]
 CASQUE_ROUND = 0.06
 CASQUE_THICK = (0.56, 0.3)           # at the base, at the top
 # v2 (Wylie): a swinging jaw that opens when the tongue shoots. The head
