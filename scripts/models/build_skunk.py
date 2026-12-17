@@ -25,7 +25,8 @@ Motion (keys: [time 0..1, offset, scale, turn about the mover's axis]):
 Parts:
   Body          black: body, head, ears
   Stripe        white: forehead and back stripe
-  Tail, TailCore, TailLine   white plume, dark grey middle on each side, keyline
+  Tail, TailStripe, TailLine   black plume, white stripe along its top, keyline
+                (v1 SKUNK_TAIL=white: white Tail, dark grey TailCore on each side)
   LegRF, LegLF, LegRB, LegLB (+Line each)   black, each swings about its hip
   EarInner      dark grey
   Muzzle        grey, so the nose and smile show
@@ -34,6 +35,7 @@ Parts:
   Line          black keyline (body, head, ears)
 """
 import math
+import os
 import sys
 
 import numpy as np
@@ -85,8 +87,16 @@ STRIPE_PROUD = 0.012
 TAIL_PATH = [(1.0, 1.35), (1.5, 1.6), (1.95, 2.0), (2.2, 2.5), (2.2, 3.0), (2.0, 3.4), (1.5, 3.62)]
 TAIL_W = [0.3, 0.5, 0.7, 0.78, 0.72, 0.5, 0.04]
 TAIL_T = [0.28, 0.45, 0.56, 0.6, 0.56, 0.4, 0.04]
+# Tail look: "black" (v2, Wylie: a black tail with the white stripe running
+# along its top) or "white" (v1: a white plume with a dark grey middle).
+# SKUNK_TAIL=white rebuilds v1.
+TAIL_STYLE = os.environ.get("SKUNK_TAIL", "black")
+# v2: the back stripe carried on along the top of the tail: (share along
+# the tail, half angle in degrees).
+TAIL_STRIPE = [(0.0, 62), (0.3, 50), (0.7, 38), (0.97, 22)]
 TAIL_CORE = 16                       # half angle (degrees) of the dark middle on each side
-TAIL_CORE_SHARE = (0.15, 0.75)       # where along the tail the dark middle runs
+TAIL_CORE_SHARE = (0.15, 0.75)
+TAIL_MARK = "TailStripe" if TAIL_STYLE == "black" else "TailCore"       # where along the tail the dark middle runs
 TAIL_HINGE = (0.0, 1.35, 1.05)
 # Legs (right side; left mirrored): hip, then the paw on the ground.
 LEGS = {"RF": (0.36, 0.62, -0.45), "LF": (0.36, 0.62, -0.45), "RB": (0.4, 0.62, 0.7), "LB": (0.4, 0.62, 0.7)}
@@ -234,6 +244,13 @@ def tail_frame(n=40):
 def tail_parts():
     pts, w, t, share, _, _ = tail_frame()
     plume = kit.sweep(pts, list(w), list(t), sections=16, up=(1, 0, 0))
+    if TAIL_STYLE == "black":
+        sf, sa = (np.array(v) for v in zip(*TAIL_STRIPE))
+        keep = [i for i, f in enumerate(share) if f <= sf[-1]]
+        # Angle 0 is the tail's top (the side its curl bends away from), so
+        # the stripe carries on from the back.
+        return plume, arc_strip(pts[keep], w[keep], t[keep], 0, [float(np.interp(share[i], sf, sa)) for i in keep],
+                                STRIPE_PROUD, up=(1, 0, 0))
     keep = [i for i, f in enumerate(share) if TAIL_CORE_SHARE[0] <= f <= TAIL_CORE_SHARE[1]]
     core = []
     for centre in (90, 270):
@@ -334,11 +351,13 @@ def build():
         "Muzzle": muzzle,
         "EarInner": ear_inner,
         "Eyes": eye, "Glints": glint, "Nose": nose, "Smile": smile(front),
-        "Tail": tail, "TailCore": core,
+        "Tail": tail, TAIL_MARK: core,
         "TailLine": kit.outline_shell(tail, KEYLINE_W),
     }
     colours = {"Muzzle": MUZZLE_GREY, "Body": BLACK, "Stripe": WHITE, "Line": LINE, "EarInner": GREY, "Eyes": LINE, "Glints": WHITE,
-               "Nose": LINE, "Smile": LINE, "Tail": WHITE, "TailCore": GREY, "TailLine": LINE}
+               "Nose": LINE, "Smile": LINE, "Tail": WHITE, TAIL_MARK: GREY, "TailLine": LINE}
+    if TAIL_STYLE == "black":
+        colours["Tail"], colours[TAIL_MARK] = BLACK, WHITE
     hips = {}
     for name in LEGS:
         m, hip = leg(name)
@@ -348,7 +367,7 @@ def build():
         hips[name] = hip
 
     z, one = [0, 0, 0], [1, 1, 1]
-    tail_group = ["Tail", "TailCore", "TailLine"]
+    tail_group = ["Tail", TAIL_MARK, "TailLine"]
     body_group = ["Body", "Muzzle", "Stripe", "Line", "EarInner", "Eyes", "Glints", "Nose", "Smile"] + tail_group
     moving = []
     us = [i / LOOP_SAMPLES for i in range(LOOP_SAMPLES + 1)]

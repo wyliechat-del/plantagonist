@@ -174,9 +174,9 @@
   "Tail": {
    "triangles": 1280,
    "colour": [
-    250,
-    250,
-    250
+    22,
+    22,
+    24
    ],
    "transparency": 0.0,
    "centre": [
@@ -190,23 +190,23 @@
     2.105
    ]
   },
-  "TailCore": {
-   "triangles": 1720,
+  "TailStripe": {
+   "triangles": 1364,
    "colour": [
-    58,
-    58,
-    62
+    250,
+    250,
+    250
    ],
    "transparency": 0.0,
    "centre": [
     0.0,
-    2.36,
-    1.936
+    2.451,
+    1.3
    ],
    "size": [
-    1.222,
-    1.65,
-    1.021
+    0.851,
+    1.955,
+    0.852
    ]
   },
   "TailLine": {
@@ -381,7 +381,7 @@
    ]
   }
  },
- "triangles": 16168,
+ "triangles": 15812,
  "size": [
   1.541,
   3.873,
@@ -391,7 +391,7 @@
   {
    "parts": [
     "Tail",
-    "TailCore",
+    "TailStripe",
     "TailLine"
    ],
    "hinge": [
@@ -764,7 +764,7 @@
   {
    "parts": [
     "Tail",
-    "TailCore",
+    "TailStripe",
     "TailLine"
    ],
    "hinge": [
@@ -863,7 +863,7 @@
     "Nose",
     "Smile",
     "Tail",
-    "TailCore",
+    "TailStripe",
     "TailLine"
    ],
    "hinge": [
