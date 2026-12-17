@@ -86,14 +86,16 @@ STRIPE_PROUD = 0.012
 # own plane and its half thickness side to side.
 TAIL_PATH = [(1.0, 1.35), (1.5, 1.6), (1.95, 2.0), (2.2, 2.5), (2.2, 3.0), (2.0, 3.4), (1.5, 3.62)]
 TAIL_W = [0.3, 0.5, 0.7, 0.78, 0.72, 0.5, 0.04]
-TAIL_T = [0.28, 0.45, 0.56, 0.6, 0.56, 0.4, 0.04]
+TAIL_T = [0.44, 0.52, 0.58, 0.6, 0.56, 0.4, 0.04]
 # Tail look: "black" (v2, Wylie: a black tail with the white stripe running
 # along its top) or "white" (v1: a white plume with a dark grey middle).
 # SKUNK_TAIL=white rebuilds v1.
 TAIL_STYLE = os.environ.get("SKUNK_TAIL", "black")
 # v2: the back stripe carried on along the top of the tail: (share along
 # the tail, half angle in degrees).
-TAIL_STRIPE = [(0.0, 62), (0.3, 50), (0.7, 38), (0.97, 22)]
+# v3 (Wylie): the tail's white starts as wide as the back stripe where
+# they meet (the whole top half of a fatter tail root), then narrows.
+TAIL_STRIPE = [(0.0, 90), (0.15, 82), (0.35, 55), (0.7, 38), (0.97, 22)]
 TAIL_CORE = 16                       # half angle (degrees) of the dark middle on each side
 TAIL_CORE_SHARE = (0.15, 0.75)
 TAIL_MARK = "TailStripe" if TAIL_STYLE == "black" else "TailCore"       # where along the tail the dark middle runs

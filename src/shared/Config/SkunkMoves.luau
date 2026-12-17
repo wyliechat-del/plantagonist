@@ -13,7 +13,7 @@ local SkunkMoves = {}
 
 -- Model size (studs before scaling): length front to back, top above
 -- the ground (y 0); the middles of the body, the nose and the right front leg.
-SkunkMoves.modelLength = 5.3175
+SkunkMoves.modelLength = 5.318
 SkunkMoves.modelTop = 3.845
 SkunkMoves.bodyCentre = table.freeze({ 0, 1.376, -0.337 })
 SkunkMoves.noseCentre = table.freeze({ 0, 1.57, -2.2 })

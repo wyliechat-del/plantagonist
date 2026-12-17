@@ -28,8 +28,13 @@ await page.waitForFunction(() => window.ready);
 await page.evaluate(([i, s]) => window.setup("/model.glb", i, s), [info, 500]);
 
 if (process.env.CLOSE) {
-  for (const [name, az, el] of [["face-front", 0, 8], ["face-three-quarter", -35, 12]]) {
-    await page.evaluate((o) => window.draw(o), { azimuth: az, elevation: el, zoom: 0.42, aim: [0, 1.7, -1.6] });
+  // CLOSE=1: the face; CLOSE=tail: where the back stripe meets the tail.
+  const shots = process.env.CLOSE === "tail"
+    ? [["tail-side", -90, 10], ["tail-back", -140, 30], ["tail-top", -60, 45]]
+    : [["face-front", 0, 8], ["face-three-quarter", -35, 12]];
+  const aim = process.env.CLOSE === "tail" ? [0, 1.8, 1.2] : [0, 1.7, -1.6];
+  for (const [name, az, el] of shots) {
+    await page.evaluate((o) => window.draw(o), { azimuth: az, elevation: el, zoom: process.env.CLOSE === "tail" ? 0.55 : 0.42, aim });
     await page.screenshot({ path: join(outDir, `${name}.png`), clip: { x: 0, y: 0, width: 500, height: 500 } });
   }
   await browser.close(); server.close();
