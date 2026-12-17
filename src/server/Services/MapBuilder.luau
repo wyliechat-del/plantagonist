@@ -3235,14 +3235,16 @@ local function placeCactus(
 end
 
 -- A chameleon's perch on one of its cacti (build 26N): on top of a ball
--- or short cactus (the top of its bounding box, over the box's middle), or
--- clinging, head up, to the side of a tall one's trunk at `sideHeight`, on
--- the side with no arm (the procedural cactus's arms point along +x, -x
--- and +z of `base`).
+-- cactus (the top of its bounding box), or clinging, head up, to the side
+-- of a short or tall one's trunk at `sideHeight` (Wylie: sitting on top,
+-- it went through the middle). The side is found with rays from
+-- `sideRays` directions in towards the cactus's middle; the hit nearest
+-- the middle is the trunk (the others hit arms). The cactus's parts are
+-- made queryable for the rays (Creator Store cacti may not be).
 local function cactusPerch(model: Model, kind: string, base: CFrame): any
 	local config = CreaturesConfig.chameleon
 	local box, size = model:GetBoundingBox()
-	if kind ~= "Tall" then
+	if kind == "Ball" then
 		local angle = Util.random() * math.pi * 2
 		return {
 			kind = "cactus",
@@ -3252,36 +3254,38 @@ local function cactusPerch(model: Model, kind: string, base: CFrame): any
 		}
 	end
 	local axis = Vector3.new(base.Position.X, base.Position.Y + config.sideHeight, base.Position.Z)
-	-- The trunk: the part round the axis at that height; its narrowest
-	-- side-to-side half size is taken as its radius.
-	local radius = config.trunkRadiusFallback
+	local queryable = {}
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
-			local p = part.CFrame:PointToObjectSpace(axis)
-			local half = part.Size / 2
-			if math.abs(p.X) <= half.X and math.abs(p.Y) <= half.Y and math.abs(p.Z) <= half.Z then
-				local narrowest = math.huge
-				for _, a in
-					{
-						{ part.CFrame.XVector, half.X },
-						{ part.CFrame.YVector, half.Y },
-						{ part.CFrame.ZVector, half.Z },
-					}
-				do
-					if math.abs(a[1].Y) < 0.5 then
-						narrowest = math.min(narrowest, a[2])
-					end
-				end
-				if narrowest < math.huge then
-					radius = narrowest
-				end
-				break
+			queryable[part] = part.CanQuery
+			part.CanQuery = true
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { model }
+	local best, bestDistance = nil, math.huge
+	for n = 1, config.sideRays do
+		local angle = (n - 1) / config.sideRays * math.pi * 2
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local hit =
+			workspace:Raycast(axis + out * config.sideRayStart, -out * config.sideRayStart, params)
+		if hit then
+			local distance = (Vector3.new(hit.Position.X, axis.Y, hit.Position.Z) - axis).Magnitude
+			if distance < bestDistance then
+				best, bestDistance = { position = hit.Position, out = out }, distance
 			end
 		end
 	end
-	local out = base:VectorToWorldSpace(Vector3.new(0, 0, -1))
-	out = Vector3.new(out.X, 0, out.Z).Unit
-	return { kind = "cactus", position = axis + out * radius, up = out, forward = Vector3.yAxis }
+	for part, was in queryable do
+		part.CanQuery = was
+	end
+	if best == nil then
+		local out = base:VectorToWorldSpace(Vector3.new(0, 0, -1))
+		out = Vector3.new(out.X, 0, out.Z).Unit
+		best = { position = axis + out * config.trunkRadiusFallback, out = out }
+	end
+	return { kind = "cactus", position = best.position, up = best.out, forward = Vector3.yAxis }
 end
 
 local function hillsCacti(parent: Instance, caveRocks: { { number } })
@@ -4479,22 +4483,25 @@ local function penFenceRun(
 		local share = i / sections
 		piece("post", share, pieces.post.Size.Y / 2)
 		piece("cap", share, fence.capCentre)
-		-- A chameleon's perch (build 26N): on top of the post's cap.
+	end
+	for i = 0, sections - 1 do
+		local middle = (i + 0.5) / sections
+		local topRail = -math.huge
+		for _, height in fence.railHeights do
+			piece("rail", middle, height, section, beamLift)
+			topRail = math.max(topRail, height)
+		end
+		-- A chameleon's perch (build 26N, Wylie): on the top rail, in the
+		-- middle of the section (over the white pickets), facing along it.
 		local list = perchCaps[currentPen]
 		if list then
 			table.insert(list, {
 				kind = "fence",
-				position = at(share, fence.capCentre * up).Position
-					+ Vector3.yAxis * (pieces.cap.Size.Y * up / 2),
+				position = at(middle, topRail * up + beamLift).Position
+					+ Vector3.yAxis * (pieces.rail.Size.Y * up / 2),
 				up = Vector3.yAxis,
 				forward = Vector3.new(x1 - x0, 0, z1 - z0).Unit,
 			})
-		end
-	end
-	for i = 0, sections - 1 do
-		local middle = (i + 0.5) / sections
-		for _, height in fence.railHeights do
-			piece("rail", middle, height, section, beamLift)
 		end
 		for k = 1, fence.picketsPerSection do
 			local share = (i + (k - 0.5) / fence.picketsPerSection) / sections
@@ -5669,9 +5676,10 @@ local function holdSun()
 end
 
 -- The chameleons' series of perches (build 26N, Wylie's spots), in order:
--- on their own cacti in the desert (tops, or a tall one's trunk side), on
--- top of the tallest Second Rise boulders, on top of each forest log, on
--- the pen fences' post caps (`fencePerPen` on each pen) and on the side of
+-- on their own cacti in the desert (a ball one's top, the others' trunk
+-- side), on the flattest spot of the Second Rise boulders standing
+-- furthest out of the ground, on top of each forest log, on
+-- the pen fences' top rails (`fencePerPen` on each pen) and on the side of
 -- River path lamp posts. Each: { kind, position (where the middle of its
 -- feet goes), up (out from the surface), forward (which way it faces) }.
 function MapBuilder.chameleonPerches(): { any }
@@ -5707,29 +5715,72 @@ function MapBuilder.chameleonPerches(): { any }
 		end
 		return { kind = kind, position = hit.Position, up = up, forward = look.Unit }
 	end
-	-- The tallest boulders (the ones that stand well out of the ground).
+	-- Boulders (Wylie: placed so it doesn't sink into the rock): the ones
+	-- standing furthest out of the ground first; on each, the spot and
+	-- facing where the rock under its feet and tail is flattest, its feet
+	-- at the highest of those points so nothing pokes through it.
+	local terrainParams = RaycastParams.new()
+	terrainParams.FilterType = Enum.RaycastFilterType.Include
+	terrainParams.FilterDescendantsInstances = { workspace.Terrain }
 	local rocks = {}
 	for _, rock in perchBoulders do
 		if rock.Parent then
-			table.insert(rocks, rock)
+			local top = rock.Position + Vector3.new(0, rock.Size.Magnitude, 0)
+			local ground =
+				workspace:Raycast(top, Vector3.new(0, -rock.Size.Magnitude * 3, 0), terrainParams)
+			local base = if ground then ground.Position.Y else GROUND
+			table.insert(rocks, { part = rock, out = rock.Position.Y + rock.Size.Y / 2 - base })
 		end
 	end
-	table.sort(rocks, function(a: BasePart, b: BasePart)
-		return a.Size.Y > b.Size.Y
+	table.sort(rocks, function(a: any, b: any)
+		return a.out > b.out
 	end)
+	params.FilterDescendantsInstances = {}
+	local function rockPerch(rock: BasePart): any
+		params.FilterDescendantsInstances = { rock }
+		local reach = math.min(rock.Size.X, rock.Size.Z) / 2
+		local best, bestSpread = nil, config.rockFlatness
+		for gx = -2, 2 do
+			for gz = -2, 2 do
+				local middle = rock.Position + Vector3.new(gx, 0, gz) * (reach / 3)
+				for n = 0, 7 do
+					local angle = n / 8 * math.pi * 2
+					local look = Vector3.new(math.cos(angle), 0, math.sin(angle))
+					local side = Vector3.new(-look.Z, 0, look.X)
+					local low, high = math.huge, -math.huge
+					for _, point in config.footprint do
+						local at = middle + side * point[1] - look * point[2]
+						local hit = workspace:Raycast(
+							at + Vector3.new(0, rock.Size.Magnitude, 0),
+							Vector3.new(0, -rock.Size.Magnitude * 2, 0),
+							params
+						)
+						if hit == nil then
+							high = math.huge
+							break
+						end
+						low, high = math.min(low, hit.Position.Y), math.max(high, hit.Position.Y)
+					end
+					if high < math.huge and high - low < bestSpread then
+						bestSpread = high - low
+						best = {
+							kind = "rock",
+							position = Vector3.new(middle.X, high, middle.Z),
+							up = Vector3.yAxis,
+							forward = look,
+						}
+					end
+				end
+			end
+		end
+		return best
+	end
 	local found = 0
 	for _, rock in rocks do
 		if found >= counts.rock then
 			break
 		end
-		local angle = Util.random() * math.pi * 2
-		local perch = cast(
-			"rock",
-			rock,
-			rock.Position + Vector3.new(0, rock.Size.Magnitude, 0),
-			Vector3.new(0, -rock.Size.Magnitude * 2, 0),
-			Vector3.new(math.cos(angle), 0, math.sin(angle))
-		)
+		local perch = rockPerch(rock.part)
 		if perch then
 			table.insert(list, perch)
 			found += 1

@@ -201,9 +201,10 @@ Creatures.cows = table.freeze({
 -- Chameleons (Wylie, build 26N) never move: each sits on a perch from
 -- MapBuilder.chameleonPerches. Wylie's spots: their own cacti in the
 -- desert (`cactusKinds`: 2 tall, 2 short, 1 ball, spread out over the open
--- desert, tried every `cactusGrid` studs), on a tall one clinging to the
--- trunk's side; on top of the `perchCounts.rock` tallest Second Rise
--- boulders; on top of each forest log; on the cow pen fences' post caps
+-- desert, tried every `cactusGrid` studs), on top of the ball one and
+-- clinging to the trunk's side on the others; on the flattest spot of the
+-- `perchCounts.rock` Second Rise boulders standing furthest out of the
+-- ground; on top of each forest log; on the cow pen fences' top rails
 -- (`fencePerPen`: 2 on the first pen, 1 on the other); on the side of
 -- `perchCounts.lamp` of the River path's lamp posts.
 Creatures.chameleon = table.freeze({
@@ -227,6 +228,20 @@ Creatures.chameleon = table.freeze({
 	sideHeight = 5,
 	sideRayStart = 6,
 	trunkRadiusFallback = 0.95,
+	-- Rays round a short or tall cactus to find its trunk's side.
+	sideRays = 12,
+	-- On a boulder: points under its feet and tail curl (studs across,
+	-- studs forward; model space at scale 1) that must all be on the rock,
+	-- no more than `rockFlatness` studs apart in height.
+	footprint = table.freeze({
+		table.freeze({ 0.35, 1.15 }),
+		table.freeze({ -0.35, 1.15 }),
+		table.freeze({ 0.35, -0.75 }),
+		table.freeze({ -0.35, -0.75 }),
+		table.freeze({ 0, -2.05 }),
+		table.freeze({ 0, 2.3 }),
+	}),
+	rockFlatness = 0.6,
 	-- Seconds it takes to turn on its perch to face the plant that scared it.
 	turnSeconds = 0.3,
 })

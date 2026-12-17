@@ -8,6 +8,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
+local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local NpcConfig = require(ReplicatedStorage.Shared.Config.Npc)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
@@ -271,6 +272,11 @@ end
 
 function Npcs.start()
 	folder = Util.folder("NPCs")
+	if CreaturesConfig.chameleon.everyPerch then
+		-- Chameleon test build (Wylie, build 26N): no bot plants.
+		print("[Npcs] no bot plants in the chameleon placement test")
+		return
+	end
 	task.spawn(function()
 		while true do
 			balance()
