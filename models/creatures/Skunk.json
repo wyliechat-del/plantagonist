@@ -2741,7 +2741,9 @@
    "sizeEnd": 1.4,
    "rise": 0.3,
    "spread": 0.25,
-   "life": 1.2
+   "upShare": 0.5,
+   "life": 1.2,
+   "fade": 0.5
   },
   "spray": {
    "start": 0.6,
@@ -2758,7 +2760,10 @@
    "size": 0.35,
    "sizeEnd": 1.3,
    "spread": 0.3,
-   "life": 1.6
+   "sideSpread": 3,
+   "upSpread": 2,
+   "life": 1.6,
+   "fade": 0.4
   }
  },
  "tailHinge": [

@@ -232,4 +232,38 @@ function Motion.spread(t: number, seconds: number, squashShare: number): number
 	return math.sin(math.pi * (cycle - air) / squashShare)
 end
 
+-- A skunk puff (build 26O), `age` seconds after it was made: how many
+-- seconds of its flight it has flown (it stops at `stopAt`), its diameter
+-- (from `size` to `sizeEnd` over `grow` seconds, fast at first) and its
+-- opacity (`see` until the last `fade` share of its `life`, then down to
+-- 0). nil once its life is over.
+function Motion.puff(
+	age: number,
+	puff: {
+		stopAt: number,
+		size: number,
+		sizeEnd: number,
+		grow: number,
+		life: number,
+		fade: number,
+	},
+	see: number
+): (number?, number, number)
+	if age < 0 or age > puff.life then
+		return nil, 0, 0
+	end
+	local grown = math.sqrt(math.min(1, age / puff.grow))
+	local left = 1 - age / puff.life
+	return math.min(age, puff.stopAt),
+		puff.size + (puff.sizeEnd - puff.size) * grown,
+		see * math.min(1, left / puff.fade)
+end
+
+-- Turns `from` towards `to` (both radians about up) by at most `most`
+-- radians, the shorter way round.
+function Motion.turnToward(from: number, to: number, most: number): number
+	local gap = (to - from + math.pi) % (2 * math.pi) - math.pi
+	return from + math.clamp(gap, -most, most)
+end
+
 return Motion

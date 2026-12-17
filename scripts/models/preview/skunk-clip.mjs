@@ -70,9 +70,9 @@ const tr = P.trail;
 for (let t = 0; t < walkSeconds; t += tr.every) {
   const at = toWorld(tr.from, t);
   at[0] += (rand() * 2 - 1) * tr.spread;
-  at[1] += (rand() * 2 - 1) * tr.spread * 0.5;
+  at[1] += (rand() * 2 - 1) * tr.spread * tr.upShare;
   at[2] += (rand() * 2 - 1) * tr.spread;
-  puffs.push({ born: t, at, vel: [0, tr.rise, 0], stopAt: tr.life, size: tr.size, sizeEnd: tr.sizeEnd, life: tr.life, grow: tr.life, fade: 0.5 });
+  puffs.push({ born: t, at, vel: [0, tr.rise, 0], stopAt: tr.life, size: tr.size, sizeEnd: tr.sizeEnd, life: tr.life, grow: tr.life, fade: tr.fade });
 }
 const sp = P.spray;
 for (let t = sp.start; t < sp.start + sp.seconds; t += sp.every) {
@@ -82,8 +82,8 @@ for (let t = sp.start; t < sp.start + sp.seconds; t += sp.every) {
   const back = [Math.sin(a), 0, Math.cos(a)];      // model +z in the world
   const side = [Math.cos(a), 0, -Math.sin(a)];
   const s = (rand() * 2 - 1) * sp.spread;
-  const vel = [back[0] * sp.speed + side[0] * s * 3, sp.up + (rand() * 2 - 1) * sp.spread * 2, back[2] * sp.speed + side[2] * s * 3];
-  puffs.push({ born: T, at, vel, stopAt: sp.reach / sp.speed, size: sp.size, sizeEnd: sp.sizeEnd, life: sp.life, grow: sp.reach / sp.speed, fade: 0.4 });
+  const vel = [back[0] * sp.speed + side[0] * s * sp.sideSpread, sp.up + (rand() * 2 - 1) * sp.spread * sp.upSpread, back[2] * sp.speed + side[2] * s * sp.sideSpread];
+  puffs.push({ born: T, at, vel, stopAt: sp.reach / sp.speed, size: sp.size, sizeEnd: sp.sizeEnd, life: sp.life, grow: sp.reach / sp.speed, fade: sp.fade });
 }
 function puffsAt(t) {
   const out = [];

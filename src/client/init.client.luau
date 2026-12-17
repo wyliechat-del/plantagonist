@@ -29,6 +29,7 @@ for _, name in
 		"StickInsects",
 		"Chameleons",
 		"BullAnts",
+		"Skunks",
 		"Centipedes",
 		"Eels",
 		"Blowfish",

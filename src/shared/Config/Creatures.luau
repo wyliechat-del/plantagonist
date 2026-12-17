@@ -73,11 +73,14 @@ Creatures.fleeRise = table.freeze({
 -- the plant that scared them. They can still be eaten while coiled.
 -- The mantis (build 26E) stops the same way and prays where it stands
 -- for MantisMoves.fleeSeconds. The bull ant (build 26J) stands facing the
--- plant and snaps its mandibles for BullAntMoves.fleeSeconds.
+-- plant and snaps its mandibles for BullAntMoves.fleeSeconds. The skunk
+-- (build 26O) turns its tail to the plant (`faceAway`) and sprays for
+-- SkunkMoves.fleeSeconds.
 Creatures.frightCoil = table.freeze({
 	snake = table.freeze({ seconds = 3, faceThreat = true }),
 	mantis = table.freeze({ seconds = 3 }),
 	bullAnt = table.freeze({ seconds = 3, faceThreat = true }),
+	skunk = table.freeze({ seconds = 3, faceThreat = true, faceAway = true }),
 })
 -- Creatures that run straight away from the plant when frightened,
 -- without the server's hop, at `dodgeSpeed` for the model's flee
@@ -105,6 +108,7 @@ Creatures.grounded = table.freeze({
 	eel = true,
 	blowfish = true,
 	stickInsect = true,
+	skunk = true,
 })
 -- Creatures that move in hops (Wylie, build 26D: the toad): forward only
 -- while in the air, with a sit after every few hops; frightened, they

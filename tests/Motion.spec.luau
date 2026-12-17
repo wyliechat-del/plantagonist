@@ -401,4 +401,26 @@ return function(t)
 			"puff and shrink fit in the flee"
 		)
 	end)
+
+	t.test("a skunk puff flies, stops, grows and fades out", function()
+		local puff = { stopAt = 0.5, size = 0.4, sizeEnd = 1.2, grow = 0.5, life = 2, fade = 0.5 }
+		local flown, size, opacity = Motion.puff(0, puff, 0.6)
+		t.expectEqual(flown, 0)
+		t.expectEqual(size, 0.4)
+		t.expectEqual(opacity, 0.6)
+		flown, size, opacity = Motion.puff(1, puff, 0.6)
+		t.expectEqual(flown, 0.5)
+		t.expectEqual(size, 1.2)
+		t.expectEqual(opacity, 0.6)
+		local _, _, late = Motion.puff(1.5, puff, 0.6)
+		t.expect(math.abs(late - 0.3) < 1e-9, "half faded")
+		t.expectEqual((Motion.puff(2.1, puff, 0.6)), nil)
+	end)
+
+	t.test("turnToward turns the short way, by at most the step", function()
+		t.expect(math.abs(Motion.turnToward(0, 1, 0.25) - 0.25) < 1e-9)
+		t.expect(math.abs(Motion.turnToward(0, 1, 2) - 1) < 1e-9)
+		-- From just under +pi to just over -pi is a short step forward.
+		t.expect(math.abs(Motion.turnToward(3, -3, 1) - (3 + (2 * math.pi - 6))) < 1e-9)
+	end)
 end

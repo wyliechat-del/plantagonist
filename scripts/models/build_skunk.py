@@ -126,13 +126,18 @@ PUFFS = {
     # Trail while walking: one puff every `every` s at `from` (model space,
     # behind the tail's base), `size` across growing to `sizeEnd`, rising
     # `rise` studs a second, fading out over `life` s where it was left.
+    # `spread` jitters where each starts (`upShare` of it up and down); each
+    # fades out over its last `fade` share of `life`.
     "trail": {"every": 0.14, "from": [0.0, 1.35, 1.6], "size": 0.5, "sizeEnd": 1.4, "rise": 0.3,
-              "spread": 0.25, "life": 1.2},
+              "spread": 0.25, "upShare": 0.5, "life": 1.2, "fade": 0.5},
     # Spray: from SPRAY_AT for `seconds` after `start` (flee seconds), one
     # puff every `every` s flying `speed` studs a second backwards (and
-    # `up` studs a second up) for `reach` studs, then hanging and fading.
+    # `up` studs a second up) for `reach` studs, then hanging and fading;
+    # each flies up to `spread` times `sideSpread` (and `upSpread`) studs a
+    # second off to the side (and up or down), so the stream fans out.
     "spray": {"start": 0.6, "seconds": 1.0, "every": 0.04, "from": list(SPRAY_AT), "speed": 9.0, "up": 1.2,
-              "reach": 6.0, "size": 0.35, "sizeEnd": 1.3, "spread": 0.3, "life": 1.6},
+              "reach": 6.0, "size": 0.35, "sizeEnd": 1.3, "spread": 0.3, "sideSpread": 3, "upSpread": 2,
+              "life": 1.6, "fade": 0.4},
 }
 
 

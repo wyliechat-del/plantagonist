@@ -135,8 +135,9 @@ Sounds.creatureFright = table.freeze({
 	-- The bull ant stands still to snap at the plant, so its crawler loop
 	-- stops; Controllers/BullAnts plays a snap sound on each snap (build 26J).
 	bullAnt = table.freeze({ replaces = true }),
+	-- The skunk's spray sound plays from Controllers/Skunks when the spray
+	-- starts, part way into the flee (build 26O).
 	chameleon = table.freeze({ sound = "chameleonTongue" }),
-	skunk = table.freeze({ sound = "skunkSpray" }),
 	stickInsect = table.freeze({ sound = "stickInsectFlee" }),
 })
 

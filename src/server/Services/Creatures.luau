@@ -35,6 +35,8 @@ local StickInsectModel = require(ReplicatedStorage.Shared.Config.StickInsectMode
 local StickInsectMoves = require(ReplicatedStorage.Shared.Config.StickInsectMoves)
 local BullAntModel = require(ReplicatedStorage.Shared.Config.BullAntModel)
 local BullAntMoves = require(ReplicatedStorage.Shared.Config.BullAntMoves)
+local SkunkModel = require(ReplicatedStorage.Shared.Config.SkunkModel)
+local SkunkMoves = require(ReplicatedStorage.Shared.Config.SkunkMoves)
 local CentipedeModel = require(ReplicatedStorage.Shared.Config.CentipedeModel)
 local ChameleonModel = require(ReplicatedStorage.Shared.Config.ChameleonModel)
 local ChameleonMoves = require(ReplicatedStorage.Shared.Config.ChameleonMoves)
@@ -1130,6 +1132,76 @@ local function dressBullAnt(root: BasePart): number?
 	return BullAntMoves.modelTop * scale - half
 end
 
+local skunkWarned = false
+
+-- Dresses a skunk's root part (the block that is caught and eaten) with a
+-- copy of the Skunk model from ServerStorage, its feet at the bottom of
+-- the block and its body over the block. Each part keeps its place from
+-- the root (`RestOffset`) and its size (`RestSize`). The client draws the
+-- trot, the tail and the spray, and the orange puffs. Returns the model's top
+-- above the root's middle, or nil (with one warning) without the model.
+local function dressSkunk(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(SkunkModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not skunkWarned then
+			skunkWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {SkunkModel.model}; skunks stay plain blocks. Import models/creatures/{SkunkModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "SkunkModel"
+	local scale = SkunkModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(SkunkModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = SkunkModel.importTurn,
+		frontPart = SkunkModel.frontPart,
+		rightPart = SkunkModel.rightPart,
+		bodyCentre = SkunkMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local half = root.Size.Y / 2
+	local c = SkunkMoves.bodyCentre
+	local lift = CFrame.new(0, c[2] * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = SkunkMoves.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space (studs, ground at y 0) sits in the root's space,
+	-- and which way the import left its axes.
+	root:SetAttribute(
+		"SkunkOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("SkunkSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("SkunkScale", scale)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, SkunkModel.tag)
+	return SkunkMoves.modelTop * scale - half
+end
+
 local centipedeWarned = false
 
 -- Dresses a centipede's root part (the block that is caught and eaten)
@@ -1370,6 +1442,10 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressBullAnt(part), BullAntModel.labelGap
 			-- Its own walk phase, so the ants don't all step together.
 			part:SetAttribute("BullAntPhase", Util.random() * BullAntMoves.loopSeconds)
+		elseif id == "skunk" then
+			top, gap = dressSkunk(part), SkunkModel.labelGap
+			-- Its own trot phase, so the skunks don't all step together.
+			part:SetAttribute("SkunkPhase", Util.random() * SkunkMoves.loopSeconds)
 		elseif id == "centipede" then
 			top, gap = dressCentipede(part), CentipedeModel.labelGap
 		elseif id == "eel" then
@@ -2099,6 +2175,10 @@ local function moveTick(dt: number)
 			-- The wasp faces the plant that scared it, flying away backwards;
 			-- the coiled snake faces it where it is.
 			facing = Vector3.new(from.Position.X - creature.x, 0, from.Position.Z - creature.z)
+			if coil and coil.faceAway then
+				-- The skunk turns its tail to the plant to spray it.
+				facing = -facing
+			end
 		end
 		local frame = if facing.Magnitude > 0.01
 			then CFrame.lookAt(position, position + facing)
