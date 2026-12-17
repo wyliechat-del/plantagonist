@@ -2222,14 +2222,9 @@ function Creatures.start()
 		spawnRoosting(roost)
 	end
 	if chameleons.everyPerch then
-		local found = MapBuilder.chameleonPerches()
-		local perches = MapRules.pickPerches(
-			found,
-			chameleons.perchCounts,
-			{ "cactus", "rock", "log", "fence", "lamp" }
-		)
+		local perches = MapBuilder.chameleonPerches()
 		local byKind = {}
-		for _, perch in found do
+		for _, perch in perches do
 			byKind[perch.kind] = (byKind[perch.kind] or 0) + 1
 		end
 		local kinds = {}

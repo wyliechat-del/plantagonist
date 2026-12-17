@@ -2299,4 +2299,41 @@ function MapRules.pickPerches(
 	return picked
 end
 
+-- `count` of `points` ({ x, z } each) spread as far apart as they can be
+-- (build 26N: the chameleons' cacti round the desert). Starts with the
+-- point farthest from the points' middle, then each time takes the point
+-- farthest from all taken so far. Returns them in that order.
+function MapRules.spreadPoints(points: { { number } }, count: number): { { number } }
+	local picked = {}
+	if #points == 0 then
+		return picked
+	end
+	local mx, mz = 0, 0
+	for _, p in points do
+		mx += p[1] / #points
+		mz += p[2] / #points
+	end
+	local nearest = {}
+	for i, p in points do
+		nearest[i] = (p[1] - mx) ^ 2 + (p[2] - mz) ^ 2
+	end
+	while #picked < math.min(count, #points) do
+		local best, bestDistance = nil, -1
+		for i, distance in nearest do
+			if distance > bestDistance then
+				best, bestDistance = i, distance
+			end
+		end
+		local chosen = points[best :: number]
+		table.insert(picked, chosen)
+		for i, p in points do
+			local distance = (p[1] - chosen[1]) ^ 2 + (p[2] - chosen[2]) ^ 2
+			if #picked == 1 or distance < nearest[i] then
+				nearest[i] = distance
+			end
+		end
+	end
+	return picked
+end
+
 return table.freeze(MapRules)

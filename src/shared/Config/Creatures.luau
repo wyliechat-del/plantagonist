@@ -198,23 +198,22 @@ Creatures.cows = table.freeze({
 	wanderTries = 20,
 })
 
--- Chameleons (Wylie, build 26N) never move: each sits on a perch. Perches
--- are found on the built map (MapBuilder.chameleonPerches): the tops of
--- Hills cacti (or, on tall cacti, the trunk's side), the tops of Second
--- Rise boulders, the tops of the forest's hollow logs, the top rails of
--- the Grassland pen fences, and the side of the River path's lamp posts.
--- `perchCounts`: how many of each kind make the series of spots, spread
--- evenly over all the spots of that kind.
+-- Chameleons (Wylie, build 26N) never move: each sits on a perch from
+-- MapBuilder.chameleonPerches. Wylie's spots: their own cacti in the
+-- desert (`cactusKinds`: 2 tall, 2 short, 1 ball, spread out over the open
+-- desert, tried every `cactusGrid` studs), on a tall one clinging to the
+-- trunk's side; on top of the `perchCounts.rock` tallest Second Rise
+-- boulders; on top of each forest log; on the cow pen fences' post caps
+-- (`fencePerPen`: 2 on the first pen, 1 on the other); on the side of
+-- `perchCounts.lamp` of the River path's lamp posts.
 Creatures.chameleon = table.freeze({
-	perchCounts = table.freeze({ cactus = 5, rock = 3, log = 3, fence = 3, lamp = 2 }),
-	-- Which quarter each kind of perch is in.
-	perchTerritory = table.freeze({
-		cactus = "Hills",
-		rock = "Hills",
-		log = "Forest",
-		fence = "Grassland",
-		lamp = "River",
-	}),
+	cactusKinds = table.freeze({ "Tall", "Short", "Tall", "Short", "Ball" }),
+	cactusGrid = 16,
+	perchCounts = table.freeze({ rock = 3, lamp = 2 }),
+	fencePerPen = table.freeze({ 2, 1 }),
+	-- Where on a log, from its middle (0) to its ends (-1 the bottom end,
+	-- 1 the top end); clear of the branches (Map.Forest.logBranches).
+	logAlong = -0.5,
 	-- Test build (Wylie, build 26N): one chameleon on every spot in the
 	-- series, labelled "Chameleon n/N", and none spawned the usual way.
 	-- The next build goes back to the usual spawning.
@@ -222,12 +221,12 @@ Creatures.chameleon = table.freeze({
 	-- Seconds until an eaten chameleon's spot gets a new one.
 	respawnSeconds = 10,
 	-- Height (studs) up a tall cactus or a lamp post where it clings to the
-	-- side, and how far out from the middle the ray that finds the side starts.
+	-- side, and how far out from the middle the ray that finds a lamp
+	-- post's side starts. A tall cactus whose trunk isn't found is taken
+	-- to be `trunkRadiusFallback` studs round.
 	sideHeight = 5,
 	sideRayStart = 6,
-	-- Perches higher than this above the ground under them are left out
-	-- (plants must reach to eat it), except boulders, which plants climb.
-	maxHeight = 9,
+	trunkRadiusFallback = 0.95,
 	-- Seconds it takes to turn on its perch to face the plant that scared it.
 	turnSeconds = 0.3,
 })

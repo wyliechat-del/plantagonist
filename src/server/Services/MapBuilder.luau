@@ -38,6 +38,9 @@ local folder: Folder
 -- turned into perches by MapBuilder.chameleonPerches.
 local perchCacti: { any } = {}
 local perchBoulders: { BasePart } = {}
+local perchLogs: { any } = {}
+local perchCaps: { { any } } = {}
+local currentPen = 0
 local perchList: { any }? = nil
 local rayParams = RaycastParams.new()
 -- What stops shots (ground and rock plus the shed's walls and roof) and
@@ -3107,7 +3110,7 @@ local function cylinderBetween(
 end
 
 -- One cactus: "Ball", "Short" (two arms) or "Tall" (three arms).
-local function cactus(parent: Instance, kind: string, base: CFrame, radius: number)
+local function cactus(parent: Instance, kind: string, base: CFrame, radius: number): Model
 	local hills = Map.Hills
 	local custom = ServerStorage:FindFirstChild("Cacti")
 	local template = custom and custom:FindFirstChild(kind)
@@ -3115,7 +3118,7 @@ local function cactus(parent: Instance, kind: string, base: CFrame, radius: numb
 		local copy = template:Clone()
 		copy:PivotTo(base)
 		copy.Parent = parent
-		return
+		return copy
 	end
 	local model = Instance.new("Model")
 	model.Name = `Cactus{kind}`
@@ -3126,7 +3129,7 @@ local function cactus(parent: Instance, kind: string, base: CFrame, radius: numb
 	end
 	if kind == "Ball" then
 		barrelCactus(model, base, colour, radius)
-		return
+		return model
 	end
 	local range = if kind == "Tall" then hills.tallCactusHeight else hills.shortCactusHeight
 	local height = Util.roll(range[1], range[2])
@@ -3147,6 +3150,7 @@ local function cactus(parent: Instance, kind: string, base: CFrame, radius: numb
 		cylinderBetween(model, at(dx * trunk * 0.3, y, dz * trunk * 0.3), elbow, armSize, colour)
 		cylinderBetween(model, elbow, at(dx * out, y + height * arm[3], dz * out), armSize, colour)
 	end
+	return model
 end
 
 -- One cactus of the next kind at (x, z), standing on the surface. On the
@@ -3154,7 +3158,12 @@ end
 local cactusKinds = { "Ball", "Short", "Tall" }
 local cactusCount = 0
 local cactusLowest, cactusHighest = math.huge, -math.huge
-local function placeCactus(parent: Instance, x: number, z: number)
+local function placeCactus(
+	parent: Instance,
+	x: number,
+	z: number,
+	wanted: string?
+): (Model, string, CFrame)
 	local hills = Map.Hills
 	local cell = hills.terrainCell
 	if not MapRules.onFirstHill(Map, HillsShape, x, z) then
@@ -3188,7 +3197,7 @@ local function placeCactus(parent: Instance, x: number, z: number)
 	-- its whole ball (rays round its edge as well as its middle), lifted
 	-- by `barrelLift`, so no part of it is buried.
 	cactusCount += 1
-	local kind = cactusKinds[(cactusCount - 1) % #cactusKinds + 1]
+	local kind = wanted or cactusKinds[(cactusCount - 1) % #cactusKinds + 1]
 	local radius = Util.roll(hills.ballCactusSize[1], hills.ballCactusSize[2]) / 2
 	local y
 	if kind == "Ball" then
@@ -3222,12 +3231,57 @@ local function placeCactus(parent: Instance, x: number, z: number)
 	end
 	cactusLowest, cactusHighest = math.min(cactusLowest, y), math.max(cactusHighest, y)
 	local base = CFrame.new(x, y, z) * CFrame.Angles(0, Util.random() * math.pi * 2, 0)
-	-- A chameleon perch (build 26N): its top, or a tall one's side.
-	table.insert(
-		perchCacti,
-		{ kind = kind, x = x, z = z, ground = surfaceY(x, z), parent = parent }
-	)
-	cactus(parent, kind, base, radius)
+	return cactus(parent, kind, base, radius), kind, base
+end
+
+-- A chameleon's perch on one of its cacti (build 26N): on top of a ball
+-- or short cactus (the top of its bounding box, over the box's middle), or
+-- clinging, head up, to the side of a tall one's trunk at `sideHeight`, on
+-- the side with no arm (the procedural cactus's arms point along +x, -x
+-- and +z of `base`).
+local function cactusPerch(model: Model, kind: string, base: CFrame): any
+	local config = CreaturesConfig.chameleon
+	local box, size = model:GetBoundingBox()
+	if kind ~= "Tall" then
+		local angle = Util.random() * math.pi * 2
+		return {
+			kind = "cactus",
+			position = box.Position + Vector3.new(0, size.Y / 2, 0),
+			up = Vector3.yAxis,
+			forward = Vector3.new(math.cos(angle), 0, math.sin(angle)),
+		}
+	end
+	local axis = Vector3.new(base.Position.X, base.Position.Y + config.sideHeight, base.Position.Z)
+	-- The trunk: the part round the axis at that height; its narrowest
+	-- side-to-side half size is taken as its radius.
+	local radius = config.trunkRadiusFallback
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			local p = part.CFrame:PointToObjectSpace(axis)
+			local half = part.Size / 2
+			if math.abs(p.X) <= half.X and math.abs(p.Y) <= half.Y and math.abs(p.Z) <= half.Z then
+				local narrowest = math.huge
+				for _, a in
+					{
+						{ part.CFrame.XVector, half.X },
+						{ part.CFrame.YVector, half.Y },
+						{ part.CFrame.ZVector, half.Z },
+					}
+				do
+					if math.abs(a[1].Y) < 0.5 then
+						narrowest = math.min(narrowest, a[2])
+					end
+				end
+				if narrowest < math.huge then
+					radius = narrowest
+				end
+				break
+			end
+		end
+	end
+	local out = base:VectorToWorldSpace(Vector3.new(0, 0, -1))
+	out = Vector3.new(out.X, 0, out.Z).Unit
+	return { kind = "cactus", position = axis + out * radius, up = out, forward = Vector3.yAxis }
 end
 
 local function hillsCacti(parent: Instance, caveRocks: { { number } })
@@ -3243,10 +3297,7 @@ local function hillsCacti(parent: Instance, caveRocks: { { number } })
 		end
 		return false
 	end
-	local placed, tries = 0, 0
-	while placed < hills.cacti and tries < hills.cacti * 20 do
-		tries += 1
-		local x, z = MapRules.randomPointIn(Map, "Hills", Util.random)
+	local function isOpen(x: number, z: number): boolean
 		local open = MapRules.areaAt(Map, x, z, HillsShape) == "Land" and not byCaveRock(x, z)
 		for _, offset in { { 0, 0 }, { clear, 0 }, { -clear, 0 }, { 0, clear }, { 0, -clear } } do
 			local px, pz = x + offset[1], z + offset[2]
@@ -3258,7 +3309,38 @@ local function hillsCacti(parent: Instance, caveRocks: { { number } })
 				open = false
 			end
 		end
-		if open then
+		return open
+	end
+	-- The chameleons' own cacti (Wylie, build 26N): always there, spread
+	-- as far apart as they can be over the open desert.
+	local config = CreaturesConfig.chameleon
+	local candidates = {}
+	for x = 0, Map.halfSize, config.cactusGrid do
+		for z = -Map.halfSize, 0, config.cactusGrid do
+			if inHillsQuarter(x, z) and isOpen(x, z) then
+				table.insert(candidates, { x, z })
+			end
+		end
+	end
+	local planted = MapRules.spreadPoints(candidates, #config.cactusKinds)
+	for index, spot in planted do
+		local model, kind, base = placeCactus(parent, spot[1], spot[2], config.cactusKinds[index])
+		model.Name = `ChameleonCactus{index}`
+		table.insert(perchCacti, cactusPerch(model, kind, base))
+	end
+	local function byPlanted(x: number, z: number): boolean
+		for _, spot in planted do
+			if (x - spot[1]) ^ 2 + (z - spot[2]) ^ 2 <= clear * clear * 4 then
+				return true
+			end
+		end
+		return false
+	end
+	local placed, tries = 0, 0
+	while placed < hills.cacti and tries < hills.cacti * 20 do
+		tries += 1
+		local x, z = MapRules.randomPointIn(Map, "Hills", Util.random)
+		if isOpen(x, z) and not byPlanted(x, z) then
 			placeCactus(parent, x, z)
 			placed += 1
 		end
@@ -4002,6 +4084,20 @@ local function hollowLog(parent: Instance, log: any, layout: any)
 	local shellInner, shellOuter = MapRules.hollowLogSection(Map, -forest.logLining)
 	ring(shellInner, shellOuter, log.length, 0, bark, "Bark")
 	ring(tunnel, shellInner, log.length, 0, inside, "Inside")
+	-- A chameleon's perch (build 26N): on top, `logAlong` of the way from
+	-- the middle to an end (clear of the branches), facing along it.
+	local top = 0
+	for _, p in shellOuter do
+		top = math.max(top, p[2])
+	end
+	table.insert(perchLogs, {
+		kind = "log",
+		position = origin
+			+ axis * (CreaturesConfig.chameleon.logAlong * log.length / 2)
+			+ Vector3.yAxis * top,
+		up = Vector3.yAxis,
+		forward = axis,
+	})
 	for _, side in { -1, 1 } do
 		ring(
 			tunnel,
@@ -4383,6 +4479,17 @@ local function penFenceRun(
 		local share = i / sections
 		piece("post", share, pieces.post.Size.Y / 2)
 		piece("cap", share, fence.capCentre)
+		-- A chameleon's perch (build 26N): on top of the post's cap.
+		local list = perchCaps[currentPen]
+		if list then
+			table.insert(list, {
+				kind = "fence",
+				position = at(share, fence.capCentre * up).Position
+					+ Vector3.yAxis * (pieces.cap.Size.Y * up / 2),
+				up = Vector3.yAxis,
+				forward = Vector3.new(x1 - x0, 0, z1 - z0).Unit,
+			})
+		end
 	end
 	for i = 0, sections - 1 do
 		local middle = (i + 0.5) / sections
@@ -4400,6 +4507,8 @@ end
 -- middle. The gate fills its gap and has its own invisible wall.
 local function buildPenFence(parent: Instance, field: any)
 	ensureCollisionGroups()
+	currentPen += 1
+	perchCaps[currentPen] = {}
 	local fence = Map.Grassland.penFence
 	local model = Instance.new("Model")
 	model.Name = "PenFence"
@@ -5559,37 +5668,36 @@ local function holdSun()
 	end)
 end
 
--- The chameleons' perches (build 26N), found on the built map with rays
--- against the things they sit on: { kind, position (where the middle of
--- its feet goes), up (out from the surface), forward (which way it faces) }.
--- Tops of ball and short cacti, the trunk side of tall ones, tops of
--- Second Rise boulders, of the hollow logs and of the pen fences' top
--- rails, and the side of the River path's lamp posts.
+-- The chameleons' series of perches (build 26N, Wylie's spots), in order:
+-- on their own cacti in the desert (tops, or a tall one's trunk side), on
+-- top of the tallest Second Rise boulders, on top of each forest log, on
+-- the pen fences' post caps (`fencePerPen` on each pen) and on the side of
+-- River path lamp posts. Each: { kind, position (where the middle of its
+-- feet goes), up (out from the surface), forward (which way it faces) }.
 function MapBuilder.chameleonPerches(): { any }
 	if perchList then
 		return perchList
 	end
 	local config = CreaturesConfig.chameleon
+	local counts = config.perchCounts
 	local list = {}
+	for _, perch in perchCacti do
+		table.insert(list, perch)
+	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.IgnoreWater = true
 	local function cast(
 		kind: string,
-		targets: { Instance },
+		target: Instance,
 		from: Vector3,
 		ray: Vector3,
-		forward: Vector3,
-		ground: number?
-	)
-		params.FilterDescendantsInstances = targets
+		forward: Vector3
+	): any
+		params.FilterDescendantsInstances = { target }
 		local hit = workspace:Raycast(from, ray, params)
 		if hit == nil then
-			return
-		end
-		local under = ground or MapBuilder.groundY(hit.Position.X, hit.Position.Z)
-		if kind ~= "rock" and hit.Position.Y - under > config.maxHeight then
-			return
+			return nil
 		end
 		local up = hit.Normal
 		-- Square the facing to the surface.
@@ -5597,88 +5705,48 @@ function MapBuilder.chameleonPerches(): { any }
 		if look.Magnitude < 0.01 then
 			look = up:Cross(Vector3.xAxis)
 		end
-		table.insert(list, { kind = kind, position = hit.Position, up = up, forward = look.Unit })
+		return { kind = kind, position = hit.Position, up = up, forward = look.Unit }
 	end
-	local function randomFlat(): Vector3
-		local angle = Util.random() * math.pi * 2
-		return Vector3.new(math.cos(angle), 0, math.sin(angle))
-	end
-	for _, spot in perchCacti do
-		if spot.kind == "Tall" then
-			local angle = Util.random() * math.pi * 2
-			local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
-			local from = Vector3.new(spot.x, spot.ground + config.sideHeight, spot.z)
-				+ out * config.sideRayStart
-			cast(
-				"cactus",
-				{ spot.parent },
-				from,
-				-out * config.sideRayStart,
-				Vector3.yAxis,
-				spot.ground
-			)
-		else
-			cast(
-				"cactus",
-				{ spot.parent },
-				Vector3.new(spot.x, spot.ground + 40, spot.z),
-				Vector3.new(0, -60, 0),
-				randomFlat(),
-				spot.ground
-			)
-		end
-	end
+	-- The tallest boulders (the ones that stand well out of the ground).
+	local rocks = {}
 	for _, rock in perchBoulders do
 		if rock.Parent then
-			local top = rock.Position + Vector3.new(0, rock.Size.Magnitude, 0)
-			cast("rock", { rock }, top, Vector3.new(0, -rock.Size.Magnitude * 2, 0), randomFlat())
+			table.insert(rocks, rock)
 		end
 	end
-	local logs = folder:FindFirstChild("HollowLogs")
-	if logs then
-		for _, log in Map.Forest.logs do
-			local axis = if log.alongZ then Vector3.zAxis else Vector3.xAxis
-			local side = if Util.random() < 0.5 then 1 else -1
-			cast(
-				"log",
-				{ logs },
-				Vector3.new(log.x, GROUND + 40, log.z),
-				Vector3.new(0, -60, 0),
-				axis * side
-			)
+	table.sort(rocks, function(a: BasePart, b: BasePart)
+		return a.Size.Y > b.Size.Y
+	end)
+	local found = 0
+	for _, rock in rocks do
+		if found >= counts.rock then
+			break
+		end
+		local angle = Util.random() * math.pi * 2
+		local perch = cast(
+			"rock",
+			rock,
+			rock.Position + Vector3.new(0, rock.Size.Magnitude, 0),
+			Vector3.new(0, -rock.Size.Magnitude * 2, 0),
+			Vector3.new(math.cos(angle), 0, math.sin(angle))
+		)
+		if perch then
+			table.insert(list, perch)
+			found += 1
 		end
 	end
-	-- Pen fences: the top rails (the highest rail pieces).
-	local rails = {}
-	local highest = -math.huge
-	for _, item in folder:GetDescendants() do
-		if
-			item:IsA("BasePart")
-			and item.Name:find("Rail")
-			and item:FindFirstAncestor("PenFence")
-		then
-			table.insert(rails, item)
-			highest = math.max(highest, item.Position.Y)
-		end
+	for _, perch in perchLogs do
+		table.insert(list, perch)
 	end
-	for _, rail in rails do
-		if rail.Position.Y >= highest - 0.5 then
-			local along = rail.CFrame.XVector
-			if rail.Size.Z > rail.Size.X then
-				along = rail.CFrame.ZVector
-			end
-			along = Vector3.new(along.X, 0, along.Z)
-			local side = if Util.random() < 0.5 then 1 else -1
-			cast(
-				"fence",
-				{ rail },
-				rail.Position + Vector3.new(0, 10, 0),
-				Vector3.new(0, -20, 0),
-				along * side
-			)
+	for pen, caps in perchCaps do
+		for _, perch in
+			MapRules.pickPerches(caps, { fence = config.fencePerPen[pen] or 0 }, { "fence" })
+		do
+			table.insert(list, perch)
 		end
 	end
 	-- Lamp posts: clinging to the post's side, head up.
+	local lamps = {}
 	local lights = folder:FindFirstChild("PathLights", true)
 	if lights then
 		for _, light in lights:GetChildren() do
@@ -5691,9 +5759,15 @@ function MapBuilder.chameleonPerches(): { any }
 					GROUND + config.sideHeight,
 					post.Position.Z
 				) + out * config.sideRayStart
-				cast("lamp", { post }, from, -out * config.sideRayStart, Vector3.yAxis)
+				local perch = cast("lamp", post, from, -out * config.sideRayStart, Vector3.yAxis)
+				if perch then
+					table.insert(lamps, perch)
+				end
 			end
 		end
+	end
+	for _, perch in MapRules.pickPerches(lamps, { lamp = counts.lamp }, { "lamp" }) do
+		table.insert(list, perch)
 	end
 	perchList = list
 	return list
@@ -5702,6 +5776,7 @@ end
 function MapBuilder.start()
 	holdSun()
 	perchCacti, perchBoulders, perchList = {}, {}, nil
+	perchLogs, perchCaps, currentPen = {}, {}, 0
 	local existing = workspace:FindFirstChild("Map")
 	if existing then
 		existing:Destroy()

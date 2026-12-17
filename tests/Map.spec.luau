@@ -1337,4 +1337,18 @@ return function(t)
 		t.expectEqual(picked[3].n, 6)
 		t.expectEqual(picked[4].n, 9)
 	end)
+	t.test("spreadPoints: takes the far corners of a square first", function()
+		local points = {}
+		for x = 0, 4 do
+			for z = 0, 4 do
+				table.insert(points, { x, z })
+			end
+		end
+		local picked = MapRules.spreadPoints(points, 4)
+		t.expectEqual(#picked, 4)
+		for _, p in picked do
+			t.expect((p[1] == 0 or p[1] == 4) and (p[2] == 0 or p[2] == 4), "a corner")
+		end
+		t.expectEqual(#MapRules.spreadPoints({}, 3), 0)
+	end)
 end
