@@ -23,11 +23,12 @@ Motion (keys: [time 0..1, offset, scale, turn about the mover's axis]):
 
 Parts:
   Body                         skin: body, head, casque, tail, eye turrets
+  Jaw, JawLine, MouthBottom    the lower jaw (swings open in the flee); MouthTop pink
   LegRF, LegLF, LegRB, LegLB   skin, each leaning about its own ankle
   Feet                         skin, the toe clumps (they stay put)
   Bands, Spots                 yellow pattern (bands turn red in the flee)
   Eyes, Pupils                 white eyeballs, black pupils
-  Line, Leg..Line, FeetLine    black keylines (Line has the mouth)
+  Line, Leg..Line, FeetLine    black keylines 
   Tongue, TongueTip            dark red, only out in the flee
 """
 import math
@@ -54,12 +55,23 @@ TORSO = [(-1.5, 1.45, 0.24, 0.36), (-1.15, 1.4, 0.33, 0.54), (-0.6, 1.37, 0.4, 0
 # Head, the same way, ending in the snout.
 HEAD = [(-1.35, 1.48, 0.28, 0.38), (-1.7, 1.52, 0.4, 0.45), (-2.0, 1.46, 0.36, 0.4), (-2.25, 1.38, 0.25, 0.28),
         (-2.42, 1.32, 0.1, 0.12)]
-# Casque: a low helmet ridge from the top of the head back over the neck.
-CASQUE = [((-2.05, 1.78), 0.22, 0.18), ((-1.75, 2.02), 0.21, 0.2), ((-1.4, 2.14), 0.15, 0.14), ((-1.12, 2.08), 0.05, 0.05)]
-# Mouth (side view, z and y), drawn on both sides of the head; ends in a smile.
-MOUTH = [(-2.39, 1.3), (-2.2, 1.26), (-1.95, 1.24), (-1.72, 1.26), (-1.58, 1.33)]
-MOUTH_R = 0.022
-SNOUT = np.array([0.0, 1.3, -2.36])  # the tongue comes out here
+# Casque. v2 (Wylie, with a veiled chameleon photo): a proud upright crown,
+# a tall flat-sided helmet rising from above the eyes, rounded on top, its
+# back edge sloping down to the neck. Side outline (z, y); the bottom edge
+# is buried in the head. Thick at the base, thinner at the top.
+CASQUE = [(-2.08, 1.72), (-2.02, 2.1), (-1.86, 2.48), (-1.64, 2.74), (-1.4, 2.84), (-1.18, 2.78), (-1.02, 2.56),
+          (-0.92, 2.22), (-0.84, 1.9), (-1.0, 1.6), (-1.8, 1.55)]
+CASQUE_ROUND = 0.06
+CASQUE_THICK = (0.56, 0.3)           # at the base, at the top
+# v2 (Wylie): a swinging jaw that opens when the tongue shoots. The head
+# is cut along the mouth (y MOUTH_Y) in front of the jaw hinge; the lower
+# piece is the Jaw. Inside of the mouth pink (my pick).
+MOUTH_Y = 1.3
+JAW_HINGE = (0.0, 1.3, -1.48)
+JAW_OPEN = 30                        # degrees it drops
+JAW_TIMES = (0.22, 0.34, 1.08, 1.22)   # seconds: starts opening, open, starts closing, shut
+MOUTH_PINK = (224, 122, 138, 255)    # e07a8a
+SNOUT = np.array([0.0, 1.24, -2.2])  # the tongue comes out here
 # Goggle eyes: a skin cone turret on each side of the head, its tip a white
 # eyeball with a black pupil (right side; left mirrored).
 TURRET_AT = (0.33, 1.6, -1.85)
@@ -144,11 +156,37 @@ def torso_at(z):
 
 
 def casque():
-    pts = smooth([(0.0, y, z) for (z, y), _, _ in CASQUE], 2)
-    k = np.linspace(0, len(CASQUE) - 1, len(pts))
-    w = np.interp(k, range(len(CASQUE)), [c[1] for c in CASQUE])
-    h = np.interp(k, range(len(CASQUE)), [c[2] for c in CASQUE])
-    return kit.sweep(pts, list(w), list(h), sections=10)
+    from shapely.geometry import Polygon
+    poly = Polygon(CASQUE).buffer(CASQUE_ROUND, resolution=4)
+    m = kit.flat_shape(list(poly.exterior.coords)[:-1], 1.0)   # (z, y) slab, thickness along its own z
+    v, f = trimesh.remesh.subdivide_to_size(m.vertices, m.faces, max_edge=0.35)
+    m = trimesh.Trimesh(v, f)
+    lo, hi = min(y for _, y in CASQUE), max(y for _, y in CASQUE)
+    out = []
+    for zz, yy, t in m.vertices:
+        f = min(1.0, max(0.0, (yy - lo) / (hi - lo)))
+        half = (CASQUE_THICK[0] + (CASQUE_THICK[1] - CASQUE_THICK[0]) * f) / 2
+        out.append((t * 2 * half, yy, zz))
+    m.vertices = np.array(out)
+    m.fix_normals()
+    return m
+
+
+def split_head(hd):
+    """Upper head, jaw (in front of the hinge, below the mouth) and the
+    throat behind it, each closed where it was cut."""
+    up = hd.slice_plane((0, MOUTH_Y, 0), (0, 1, 0), cap=True)
+    low = hd.slice_plane((0, MOUTH_Y, 0), (0, -1, 0), cap=True)
+    jaw = low.slice_plane(JAW_HINGE, (0, 0, -1), cap=True)
+    throat = low.slice_plane(JAW_HINGE, (0, 0, 1), cap=True)
+    return up, jaw, throat
+
+
+def mouth_inside(y, sign):
+    """A thin pink lining just inside the cut along the mouth."""
+    m = kit.ellipsoid((0, y, -1.86), (0.2, 0.012, 0.36), rings=4, segments=14)
+    m.apply_translation((0, sign * 0.004, 0))
+    return m
 
 
 def tail_path():
@@ -218,20 +256,6 @@ def ray_hit(mesh, origin, direction):
     t = np.einsum("ij,ij->i", e2, q) * inv
     hit = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0)
     return float(t[hit].min()) if hit.any() else None
-
-
-def mouth(hd):
-    out = []
-    for side in (1, -1):
-        pts = []
-        line = smooth([np.array([0.0, y, z]) for z, y in MOUTH], 2)
-        for p in line:
-            o = np.array([side * 2.0, p[1], p[2]])
-            t = ray_hit(hd, o, (-side, 0, 0))
-            if t is not None:
-                pts.append(o + np.array([-side * (t - MOUTH_R * 0.4), 0, 0]))
-        out.append(kit.tube(pts, MOUTH_R, sections=6))
-    return kit.trimesh.util.concatenate(out)
 
 
 def perch_point(angle, x_side, z, lift=TOE_LIFT):
@@ -305,7 +329,8 @@ def build():
     cq = casque()
     tl = tail()
     turrets = [turret(s) for s in (1, -1)]
-    body_pieces = [torso, hd, cq, tl] + [t[0] for t in turrets]
+    upper, jaw, throat = split_head(hd)
+    body_pieces = [torso, upper, throat, cq, tl] + [t[0] for t in turrets]
     parts = {
         "Body": cat(body_pieces),
         "Bands": bands(),
@@ -313,9 +338,12 @@ def build():
         "Eyes": cat([t[1] for t in turrets]),
         "Pupils": cat([t[2] for t in turrets]),
         "Line": cat([kit.outline_shell(p, KEYLINE_W) for p in body_pieces]
-                    + [kit.outline_shell(t[1], KEYLINE_W) for t in turrets] + [mouth(hd)]),
+                    + [kit.outline_shell(t[1], KEYLINE_W) for t in turrets]),
+        "Jaw": jaw, "JawLine": kit.outline_shell(jaw, KEYLINE_W),
+        "MouthTop": mouth_inside(MOUTH_Y, -1), "MouthBottom": mouth_inside(MOUTH_Y, 1),
     }
-    colours = {"Body": SKIN, "Bands": YELLOW, "Spots": YELLOW, "Eyes": WHITE, "Pupils": BLACK, "Line": BLACK}
+    colours = {"Body": SKIN, "Bands": YELLOW, "Spots": YELLOW, "Eyes": WHITE, "Pupils": BLACK, "Line": BLACK,
+               "Jaw": SKIN, "JawLine": BLACK, "MouthTop": MOUTH_PINK, "MouthBottom": MOUTH_PINK}
     feet, ankles, shoulders = [], {}, {}
     for name in LEGS:
         m, ft, an, sh = leg(name)
@@ -335,7 +363,7 @@ def build():
     parts["TongueTip"] = kit.ellipsoid(tip, (TONGUE_TIP_R, TONGUE_TIP_R, TONGUE_TIP_R * 1.15), rings=8, segments=12)
     colours["Tongue"] = colours["TongueTip"] = TONGUE
 
-    body_group = ["Body", "Bands", "Spots", "Eyes", "Pupils", "Line"]
+    body_group = ["Body", "Bands", "Spots", "Eyes", "Pupils", "Line", "Jaw", "JawLine", "MouthTop", "MouthBottom"]
     z, one = [0, 0, 0], [1, 1, 1]
     moving = []
     split = 0.5   # share of the loop spent rocking side to side
@@ -360,7 +388,11 @@ def build():
         moving.append({"parts": legs, "hinge": r3(an), "axis": [1, 0, 0], "linear": True,
                        "stillDuring": ["flee"],
                        "keys": [[u, z, one, round(math.degrees(math.asin(s / h)), 3)] for u, s in shifts]})
-    # Flee: the tongue shoots out and back once.
+    # Flee: the jaw drops open, the tongue shoots out and back once, the jaw shuts.
+    j0, j1, j2, j3 = (q(t / FLEE_SECONDS) for t in JAW_TIMES)
+    moving.append({"parts": ["Jaw", "JawLine", "MouthBottom"], "hinge": list(JAW_HINGE), "axis": [1, 0, 0],
+                   "onEvent": "flee", "keys": [[0, z, one, 0], [j0, z, one, 0], [j1, z, one, -JAW_OPEN],
+                                               [j2, z, one, -JAW_OPEN], [j3, z, one, 0], [1, z, one, 0]]})
     t0, t1, t2, t3 = (t / FLEE_SECONDS for t in TONGUE_OUT)
     out_keys = [[0, z, [1, 1, 0.01], 0], [q(t0), z, [1, 1, 0.01], 0], [q(t1), z, one, 0], [q(t2), z, one, 0],
                 [q(t3), z, [1, 1, 0.01], 0], [1, z, [1, 1, 0.01], 0]]
@@ -370,7 +402,7 @@ def build():
     moving.append({"parts": ["TongueTip"], "hinge": r3(tip), "onEvent": "flee", "hiddenAtRest": True,
                    "keys": [[0, gone, one, 0], [q(t0), gone, one, 0], [q(t1), z, one, 0], [q(t2), z, one, 0],
                             [q(t3), gone, one, 0], [1, gone, one, 0]]})
-    skin_parts = ["Body", "Feet"] + [f"Leg{n}" for n in LEGS]
+    skin_parts = ["Body", "Jaw", "Feet"] + [f"Leg{n}" for n in LEGS]
     recolour = {"flee": {
         "colours": {**{p: list(FLEE_SKIN) for p in skin_parts}, "Bands": list(FLEE_BANDS)},
         # [time 0..1, share of the flee colours], eased between keys.
