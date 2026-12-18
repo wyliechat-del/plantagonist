@@ -74,9 +74,12 @@ JIGGLE_SECONDS = 1.1
 # v3 (Wylie): the bee's mouths, a thick black curve under the eyes:
 # a smile normally, a frown in the flee (MOUTH_BEND + or -).
 MOUTH_Y = 0.64
-MOUTH_HALF = 0.18                 # half width
+MOUTH_HALF = 0.15                 # half width
 MOUTH_BEND = 0.08                 # how far the ends rise (smile) or drop (frown)
-MOUTH_R = 0.04
+MOUTH_R = 0.038
+FROWN_WIDTH = 0.8                 # share of the smile's width
+FROWN_HEIGHT = 0.12               # top of the V above MOUTH_Y
+FROWN_ROUND = 0.25                # how round the top of the V is
 # Antennae: from the front of the head, out, up and forward, beaded.
 # v2 (Wylie): from the top of the head above the eyes, arching up and
 # curving back down in front (a curve through these three points).
@@ -180,13 +183,21 @@ def spots(side):
 
 
 def mouth(bend):
+    """bend 1: the smile (a curve, ends up). bend -1 (v4, Wylie): the
+    frown is an upside-down V with a round top, not the smile flipped."""
     (cx, cy, cz), (rx, ry, rz) = HEAD
+    half = MOUTH_HALF if bend > 0 else MOUTH_HALF * FROWN_WIDTH
     pts = []
-    for u in np.linspace(-1, 1, 11):
-        x = u * MOUTH_HALF
-        y = MOUTH_Y + bend * MOUTH_BEND * u * u
+    for u in np.linspace(-1, 1, 15):
+        x = u * half
+        if bend > 0:
+            y = MOUTH_Y + MOUTH_BEND * u * u
+        else:
+            c = FROWN_ROUND
+            y = MOUTH_Y + FROWN_HEIGHT - FROWN_HEIGHT * (math.sqrt(u * u + c * c) - c) / (math.sqrt(1 + c * c) - c)
         q = 1 - (x / rx) ** 2 - ((y - cy) / ry) ** 2
-        pts.append((x, y, cz - rz * math.sqrt(max(q, 0.0)) - 0.005))
+        # Sunk a little into the head so no part stands off its edge.
+        pts.append((x, y, cz - rz * math.sqrt(max(q, 0.0)) + MOUTH_R * 0.4))
     m = kit.tube(pts, MOUTH_R, sections=6)
     ends = [kit.ellipsoid(p, (MOUTH_R,) * 3, rings=4, segments=6) for p in (pts[0], pts[-1])]
     return trimesh.util.concatenate([m] + ends)
