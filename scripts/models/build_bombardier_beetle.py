@@ -60,7 +60,8 @@ CASE_CUT = 0.66
 CASE_GAP = 0.012                  # half the gap down the middle
 # Spots on each case (right side; x out, z front to back): (x, z, rx, rz).
 # Big and close, so the cases look mostly orange with black between.
-SPOTS = [(0.34, -0.3, 0.3, 0.3), (0.36, 0.3, 0.3, 0.3), (0.28, 0.88, 0.26, 0.22)]
+# v3 (Wylie): front spots as small as the back ones, clear of the front legs.
+SPOTS = [(0.3, -0.22, 0.25, 0.22), (0.36, 0.3, 0.3, 0.3), (0.28, 0.88, 0.26, 0.22)]
 SPOT_LIFT = 0.012
 # Googly eyes: big white balls at the front corners of the head, pupils
 # looking forward; the pupils jiggle (slide over the eye) on their own clock.
@@ -70,6 +71,12 @@ PUPIL_R = 0.12
 PUPIL_LOOK = (0.25, 0.1, -1.0)
 JIGGLE = 0.06                     # studs the pupils slide
 JIGGLE_SECONDS = 1.1
+# v3 (Wylie): the bee's mouths, a thick black curve under the eyes:
+# a smile normally, a frown in the flee (MOUTH_BEND + or -).
+MOUTH_Y = 0.64
+MOUTH_HALF = 0.18                 # half width
+MOUTH_BEND = 0.08                 # how far the ends rise (smile) or drop (frown)
+MOUTH_R = 0.04
 # Antennae: from the front of the head, out, up and forward, beaded.
 # v2 (Wylie): from the top of the head above the eyes, arching up and
 # curving back down in front (a curve through these three points).
@@ -170,6 +177,19 @@ def spots(side):
         m.fix_normals()
         out.append(m)
     return trimesh.util.concatenate(out)
+
+
+def mouth(bend):
+    (cx, cy, cz), (rx, ry, rz) = HEAD
+    pts = []
+    for u in np.linspace(-1, 1, 11):
+        x = u * MOUTH_HALF
+        y = MOUTH_Y + bend * MOUTH_BEND * u * u
+        q = 1 - (x / rx) ** 2 - ((y - cy) / ry) ** 2
+        pts.append((x, y, cz - rz * math.sqrt(max(q, 0.0)) - 0.005))
+    m = kit.tube(pts, MOUTH_R, sections=6)
+    ends = [kit.ellipsoid(p, (MOUTH_R,) * 3, rings=4, segments=6) for p in (pts[0], pts[-1])]
+    return trimesh.util.concatenate([m] + ends)
 
 
 def line_tube(pts, r, sections=6):
@@ -295,9 +315,10 @@ def build():
         "HeadLine": cat([kit.outline_shell(head, KEYLINE_W), kit.outline_shell(shield, KEYLINE_W)]
                         + [kit.outline_shell(b, KEYLINE_W * 1.3) for b in balls]),
         "BodyLine": kit.outline_shell(body, KEYLINE_W),
+        "MouthHappy": mouth(1), "MouthSad": mouth(-1),
     }
     colours = {"Head": ORANGE, "Shield": ORANGE, "Body": BLACK_BODY, "Eyes": WHITE, "PupilR": BLACK,
-               "PupilL": BLACK, "HeadLine": BLACK, "BodyLine": BLACK}
+               "PupilL": BLACK, "HeadLine": BLACK, "BodyLine": BLACK, "MouthHappy": BLACK, "MouthSad": BLACK}
     for side, n in ((1, "R"), (-1, "L")):
         c = case(side)
         parts[f"Case{n}"], parts[f"Spots{n}"], parts[f"CaseLine{n}"] = c, spots(side), kit.outline_shell(c, KEYLINE_W)
@@ -338,6 +359,13 @@ def build():
                        "keys": [[t, [0, 0, 0], [1, 1, 1], side * a] for t, a in ((0, 0), (0.15, 0), (0.45, CRACK), (0.7, 0), (1, 0))]})
         moving.append({"parts": [f"Wing{n}"], "hinge": r3(np.array(WING_HINGE) * (side, 1, 1)),
                        "axis": [0, 0, 1], "onEvent": "flee", "hiddenAtRest": True, "keys": wing_keys(side)})
+    # Mouths: the smile hides and the frown shows for the whole flee (the
+    # game swaps them by "looks").
+    z, one = [0, 0, 0], [1, 1, 1]
+    moving.append({"parts": ["MouthHappy"], "hinge": [0, 0, 0], "onEvent": "flee",
+                   "keys": [[0, z, one, 0, 0], [1, z, one, 0, 0]]})
+    moving.append({"parts": ["MouthSad"], "hinge": [0, 0, 0], "onEvent": "flee", "hiddenAtRest": True,
+                   "keys": [[0, z, one, 0], [1, z, one, 0]]})
     # Googly pupils, always, each on its own clock.
     for n, ph in (("R", 0.0), ("L", 0.4)):
         moving.append({"parts": [f"Pupil{n}"], "hinge": [0, 0, 0], "seconds": JIGGLE_SECONDS,
@@ -356,6 +384,7 @@ def build():
     extras = {"moving": moving, "loopSeconds": LOOP_SECONDS, "walkSpeed": WALK_SPEED,
               "eventSeconds": {"flee": FLEE_SECONDS}, "spinSeconds": SPIN_SECONDS,
               "flight": FLIGHT, "squirt": SQUIRT_DROPS,
+              "looks": {"flee": {"hide": ["MouthHappy"], "show": ["MouthSad"]}},
               "motionView": {"azimuth": -55, "elevation": 18},
               "previewViews": {"front": {"azimuth": 0, "elevation": 10}}}
     return parts, colours, extras
