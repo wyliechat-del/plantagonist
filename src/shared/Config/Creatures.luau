@@ -82,6 +82,15 @@ Creatures.frightCoil = table.freeze({
 	bullAnt = table.freeze({ seconds = 3, faceThreat = true }),
 	skunk = table.freeze({ seconds = 3, faceThreat = true, faceAway = true }),
 })
+-- Creatures that squirt and fly away when frightened (Wylie, build 26P:
+-- the bombardier beetle). It turns its rear to the plant (as the skunk)
+-- and stays put while it squirts, then flies straight away from the plant
+-- and lands, by the shares, height and distance in its moves' `flight`
+-- (Config/BombardierBeetleMoves), for its moves' `fleeSeconds`. If its way
+-- is blocked it stops going forward but finishes the flee.
+Creatures.frightFly = table.freeze({
+	bombardierBeetle = true,
+})
 -- Creatures that run straight away from the plant when frightened,
 -- without the server's hop, at `dodgeSpeed` for the model's flee
 -- (Wylie, build 26K: the centipede; its jump is in the model's moves,
@@ -109,6 +118,7 @@ Creatures.grounded = table.freeze({
 	blowfish = true,
 	stickInsect = true,
 	skunk = true,
+	bombardierBeetle = true,
 })
 -- Creatures that move in hops (Wylie, build 26D: the toad): forward only
 -- while in the air, with a sit after every few hops; frightened, they

@@ -266,4 +266,28 @@ function Motion.turnToward(from: number, to: number, most: number): number
 	return from + math.clamp(gap, -most, most)
 end
 
+-- A bombardier beetle's liquid fire drop (build 26P), `age` seconds after
+-- it was squirted: how far it has fallen (studs, from `gravity`), its
+-- diameter (from `size` to `sizeEnd` over its `life`) and its opacity (1
+-- until the last `fade` share of its life, then down to 0). nil once its
+-- life is over.
+function Motion.drop(
+	age: number,
+	drop: {
+		gravity: number,
+		size: number,
+		sizeEnd: number,
+		life: number,
+		fade: number,
+	}
+): (number?, number, number)
+	if age < 0 or age > drop.life then
+		return nil, 0, 0
+	end
+	local left = 1 - age / drop.life
+	return 0.5 * drop.gravity * age * age,
+		drop.size + (drop.sizeEnd - drop.size) * (age / drop.life),
+		math.min(1, left / drop.fade)
+end
+
 return Motion

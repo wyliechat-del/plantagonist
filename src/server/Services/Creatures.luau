@@ -35,6 +35,8 @@ local StickInsectModel = require(ReplicatedStorage.Shared.Config.StickInsectMode
 local StickInsectMoves = require(ReplicatedStorage.Shared.Config.StickInsectMoves)
 local BullAntModel = require(ReplicatedStorage.Shared.Config.BullAntModel)
 local BullAntMoves = require(ReplicatedStorage.Shared.Config.BullAntMoves)
+local BombardierBeetleModel = require(ReplicatedStorage.Shared.Config.BombardierBeetleModel)
+local BombardierBeetleMoves = require(ReplicatedStorage.Shared.Config.BombardierBeetleMoves)
 local SkunkModel = require(ReplicatedStorage.Shared.Config.SkunkModel)
 local SkunkMoves = require(ReplicatedStorage.Shared.Config.SkunkMoves)
 local CentipedeModel = require(ReplicatedStorage.Shared.Config.CentipedeModel)
@@ -1202,6 +1204,82 @@ local function dressSkunk(root: BasePart): number?
 	return SkunkMoves.modelTop * scale - half
 end
 
+local beetleWarned = false
+
+-- Dresses a bombardier beetle's root part (the block that is caught and
+-- eaten) with a copy of the BombardierBeetle model from ServerStorage, its
+-- feet at the bottom of the block and its body over the block. Each part
+-- keeps its place from the root (`RestOffset`) and its size (`RestSize`).
+-- The client draws the walk, the squirt and the wings. Returns the
+-- model's top above the root's middle, or nil (with one warning) without
+-- the model.
+local function dressBombardierBeetle(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(BombardierBeetleModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not beetleWarned then
+			beetleWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {BombardierBeetleModel.model}; bombardier beetles stay plain blocks. Import models/creatures/{BombardierBeetleModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "BombardierBeetleModel"
+	local scale = BombardierBeetleModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(BombardierBeetleModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = BombardierBeetleModel.importTurn,
+		frontPart = BombardierBeetleModel.frontPart,
+		rightPart = BombardierBeetleModel.rightPart,
+		bodyCentre = BombardierBeetleMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local half = root.Size.Y / 2
+	local c = BombardierBeetleMoves.bodyCentre
+	local lift = CFrame.new(0, c[2] * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = BombardierBeetleMoves.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			-- See-through wings; the wings and the frown start hidden (the
+			-- client shows them in the flee).
+			item.Transparency = if BombardierBeetleMoves.hiddenAtRest[item.Name]
+				then 1
+				else BombardierBeetleMoves.transparency[item.Name] or 0
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	-- Where model space (studs, ground at y 0) sits in the root's space,
+	-- and which way the import left its axes.
+	root:SetAttribute(
+		"BombardierBeetleOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("BombardierBeetleSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("BombardierBeetleScale", scale)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, BombardierBeetleModel.tag)
+	return BombardierBeetleMoves.modelTop * scale - half
+end
+
 local centipedeWarned = false
 
 -- Dresses a centipede's root part (the block that is caught and eaten)
@@ -1446,6 +1524,13 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 			top, gap = dressSkunk(part), SkunkModel.labelGap
 			-- Its own trot phase, so the skunks don't all step together.
 			part:SetAttribute("SkunkPhase", Util.random() * SkunkMoves.loopSeconds)
+		elseif id == "bombardierBeetle" then
+			top, gap = dressBombardierBeetle(part), BombardierBeetleModel.labelGap
+			-- Its own walk phase, so the beetles don't all step together.
+			part:SetAttribute(
+				"BombardierBeetlePhase",
+				Util.random() * BombardierBeetleMoves.loopSeconds
+			)
 		elseif id == "centipede" then
 			top, gap = dressCentipede(part), CentipedeModel.labelGap
 		elseif id == "eel" then
@@ -1772,6 +1857,7 @@ local function endDodge(creature: Creature, now: number)
 	if
 		CreaturesConfig.fleeRise[creature.id]
 		or CreaturesConfig.frightCoil[creature.id]
+		or CreaturesConfig.frightFly[creature.id]
 		or CreaturesConfig.backAway[creature.id]
 		or CreaturesConfig.hopper[creature.id]
 		or CreaturesConfig.leapSwim[creature.id]
@@ -1886,6 +1972,28 @@ function blowfishMiddle(
 	return y
 end
 
+-- A frightened bombardier beetle's flight, `elapsed` seconds into its
+-- flee: the share of its way away from the plant, and its height (studs).
+local function flightShares(elapsed: number): (number, number)
+	local f = BombardierBeetleMoves.flight
+	return Steering.flight(
+		elapsed / BombardierBeetleMoves.fleeSeconds,
+		f.start,
+		f.up,
+		f.down,
+		f.land
+	)
+end
+
+local function flightAlong(elapsed: number): number
+	return (flightShares(elapsed))
+end
+
+local function flightHeight(elapsed: number): number
+	local _, height = flightShares(elapsed)
+	return height * BombardierBeetleMoves.flight.height
+end
+
 local function moveTick(dt: number)
 	local now = os.clock()
 	local threats = {}
@@ -1947,7 +2055,8 @@ local function moveTick(dt: number)
 				local hopper = CreaturesConfig.hopper[creature.id]
 				local runAway = CreaturesConfig.runAway[creature.id]
 				local backAway = CreaturesConfig.backAway[creature.id]
-				if hopper or leapSwim or puffer or runAway or backAway then
+				local frightFly = CreaturesConfig.frightFly[creature.id]
+				if hopper or leapSwim or puffer or runAway or backAway or frightFly then
 					-- Leaps straight away from the plant (Wylie: the toad,
 					-- the eel's arch, the blowfish's bounces, the
 					-- centipede's run and the stick insect backing off).
@@ -1963,6 +2072,7 @@ local function moveTick(dt: number)
 					elseif puffer then BlowfishMoves.fleeSeconds
 					elseif runAway then CentipedeMoves.fleeSeconds
 					elseif backAway then StickInsectMoves.fleeSeconds
+					elseif frightFly then BombardierBeetleMoves.fleeSeconds
 					elseif circle then CreaturesConfig.frightHopSeconds + circle.seconds
 					elseif hide then CreaturesConfig.frightHopSeconds + hide.seconds
 					elseif rise then rise.seconds
@@ -2001,6 +2111,9 @@ local function moveTick(dt: number)
 					StickInsectMoves.fleeTravel,
 					(now - creature.dodgeStart - dt) / StickInsectMoves.fleeSeconds
 				))
+				elseif CreaturesConfig.frightFly[creature.id] then (flightAlong(
+					now - creature.dodgeStart
+				) - flightAlong(now - creature.dodgeStart - dt)) * BombardierBeetleMoves.flight.distance
 				elseif puffer then Steering.puffSpeed(
 					now - creature.dodgeStart,
 					BlowfishMoves.fleeSeconds,
@@ -2126,6 +2239,7 @@ local function moveTick(dt: number)
 		creature.x, creature.z = nx, nz
 		local rise = CreaturesConfig.fleeRise[creature.id]
 		local coil = CreaturesConfig.frightCoil[creature.id]
+		local frightFly = CreaturesConfig.frightFly[creature.id]
 		local height = if isFly
 			then CreaturesConfig.flies.hoverHeight + Steering.bob(now, creature.phase, 1)
 			else creature.radius + (if CreaturesConfig.grounded[creature.id]
@@ -2138,6 +2252,7 @@ local function moveTick(dt: number)
 					rise.upShare,
 					rise.downShare
 				)
+				elseif frightFly then flightHeight(now - creature.dodgeStart)
 				elseif
 					coil
 					or CreaturesConfig.hopper[creature.id]
@@ -2170,13 +2285,16 @@ local function moveTick(dt: number)
 		local from = creature.fleeFrom
 		local faceThreat = (rise and rise.faceThreat)
 			or (coil and coil.faceThreat)
+			or frightFly
 			or CreaturesConfig.backAway[creature.id]
 		if faceThreat and now < creature.dodgeUntil and from and from.Parent then
 			-- The wasp faces the plant that scared it, flying away backwards;
 			-- the coiled snake faces it where it is.
 			facing = Vector3.new(from.Position.X - creature.x, 0, from.Position.Z - creature.z)
-			if coil and coil.faceAway then
-				-- The skunk turns its tail to the plant to spray it.
+			if (coil and coil.faceAway) or frightFly then
+				-- The skunk turns its tail to the plant to spray it, and the
+				-- bombardier beetle its rear to squirt it, then flies off
+				-- that way.
 				facing = -facing
 			end
 		end

@@ -120,6 +120,19 @@ return function(t)
 		t.expect(NutModel.colours[NutModel.body] ~= nil, "body has a colour")
 	end)
 
+	t.test("drop: a liquid fire drop falls, grows and fades out", function()
+		local drop = { gravity = 6, size = 0.2, sizeEnd = 0.6, life = 1, fade = 0.5 }
+		local fall, size, opacity = Motion.drop(0, drop)
+		t.expectEqual(fall, 0)
+		t.expectEqual(size, 0.2)
+		t.expectEqual(opacity, 1)
+		fall, size, opacity = Motion.drop(0.75, drop)
+		t.expect(math.abs((fall :: number) - 1.6875) < 1e-9, "fallen")
+		t.expect(math.abs(size - 0.5) < 1e-9, "grown")
+		t.expect(math.abs(opacity - 0.5) < 1e-9, "fading")
+		t.expectEqual((Motion.drop(1.1, drop)), nil)
+	end)
+
 	t.test("flatTilt: finds a tipped ring's up and gives straight up for a flat one", function()
 		-- A ring tipped 45 degrees: y rises with z.
 		local tipped = {}

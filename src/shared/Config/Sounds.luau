@@ -43,6 +43,10 @@ Sounds.ids = table.freeze({
 	swimmer = "rbxassetid://9125702803",
 	chameleonTongue = "rbxassetid://9120086635",
 	skunkSpray = "rbxassetid://127854821731187",
+	-- The skunk's fart as it sprays (Wylie, build 26P; Controllers/Skunks).
+	skunkFart = "rbxassetid://9119512290",
+	-- The bombardier beetle's squirt (Wylie, build 26P; Controllers/BombardierBeetles).
+	flameThrower = "rbxassetid://7578785751",
 	bat = "rbxassetid://9125386730",
 	batSqueal = "rbxassetid://133423182233493",
 	stickInsectFlee = "rbxassetid://9113619309",
@@ -81,6 +85,8 @@ Sounds.volumeBy = table.freeze({
 	buzz = 1.2,
 	snailHide = 0.5,
 	mantis = 0.5,
+	-- Wylie: "not this loud" (build 26P; 0.4 is my guess).
+	flameThrower = 0.4,
 })
 
 Sounds.volume = 0.6
@@ -139,6 +145,9 @@ Sounds.creatureFright = table.freeze({
 	-- starts, part way into the flee (build 26O).
 	chameleon = table.freeze({ sound = "chameleonTongue" }),
 	stickInsect = table.freeze({ sound = "stickInsectFlee" }),
+	-- The beetle stops walking to squirt and fly, so its crawler loop
+	-- stops; Controllers/BombardierBeetles plays the squirt (build 26P).
+	bombardierBeetle = table.freeze({ replaces = true }),
 })
 
 -- Cows (parts named `cowPartName` in the Creatures folder) loop `cow`

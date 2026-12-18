@@ -322,4 +322,31 @@ function Steering.turnedTarget(
 	return x + nx * distance, z + nz * distance
 end
 
+-- A frightened bombardier beetle's flight (Wylie, build 26P), at `share`
+-- of its flee: how far along its way away from the plant it is (0 to 1,
+-- eased from leaving the ground at `start` to landing at `land`) and how
+-- high it is (0 to 1: up by `up`, held, down from `down` to `land`). The
+-- same curves as the preview clip (beetle-clip.mjs).
+function Steering.flight(
+	share: number,
+	start: number,
+	up: number,
+	down: number,
+	land: number
+): (number, number)
+	local function ease(f: number): number
+		f = math.clamp(f, 0, 1)
+		return f * f * (3 - 2 * f)
+	end
+	local along = ease((share - start) / (land - start))
+	local height = 0
+	if share > start and share < land then
+		height = if share < up
+			then ease((share - start) / (up - start))
+			elseif share < down then 1
+			else 1 - ease((share - down) / (land - down))
+	end
+	return along, height
+end
+
 return table.freeze(Steering)

@@ -11,7 +11,7 @@
 	the server's sudden turn to put the tail to the plant shows as a quick
 	spin. The orange puffs are made here (SkunkMoves.puffs): a trail
 	behind the tail while it walks, and the spray stream in the flee,
-	which plays SkunkModel.spraySound as it starts.
+	which plays SkunkModel.spraySound and fartSound as it starts.
 
 	Moves come from Config/SkunkMoves in model space; `SkunkOrigin`,
 	`SkunkSigns` and `SkunkScale` on the root turn them into the root's
@@ -147,14 +147,14 @@ local function move(
 	pose.cf = cf + offset
 end
 
-local function spray(root: BasePart)
-	local id = Sounds.ids[SkunkModel.spraySound]
+local function play(root: BasePart, name: string)
+	local id = Sounds.ids[name]
 	if id == nil or id == "" then
 		return
 	end
 	local sound = Instance.new("Sound")
 	sound.SoundId = id
-	sound.Volume = Sounds.volume * (Sounds.volumeBy[SkunkModel.spraySound] or 1)
+	sound.Volume = Sounds.volume * (Sounds.volumeBy[name] or 1)
 	sound.RollOffMode = Enum.RollOffMode.Linear
 	sound.RollOffMinDistance = Sounds.creatureFull
 	sound.RollOffMaxDistance = Sounds.creatureSilent
@@ -163,6 +163,12 @@ local function spray(root: BasePart)
 		sound:Destroy()
 	end)
 	sound:Play()
+end
+
+-- The spray sound and the fart (Wylie, build 26P) as the spray starts.
+local function spray(root: BasePart)
+	play(root, SkunkModel.spraySound)
+	play(root, SkunkModel.fartSound)
 end
 
 local function newPuff(

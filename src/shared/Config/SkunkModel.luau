@@ -36,6 +36,8 @@ SkunkModel.puffDistance = 160
 -- Played once when the spray starts (Sounds.ids); not if this player
 -- first sees the skunk more than `lateSoundSeconds` into its spray.
 SkunkModel.spraySound = "skunkSpray"
+-- Played with it (Wylie, build 26P).
+SkunkModel.fartSound = "skunkFart"
 SkunkModel.lateSoundSeconds = 0.2
 -- Studs above the model's top for the name label.
 SkunkModel.labelGap = 1
