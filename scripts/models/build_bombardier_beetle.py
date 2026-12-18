@@ -71,7 +71,11 @@ PUPIL_LOOK = (0.25, 0.1, -1.0)
 JIGGLE = 0.06                     # studs the pupils slide
 JIGGLE_SECONDS = 1.1
 # Antennae: from the front of the head, out, up and forward, beaded.
-ANTENNA = [(0.12, 0.92, -1.6), (0.38, 1.15, -1.95), (0.62, 1.38, -2.4), (0.78, 1.5, -2.75)]
+# v2 (Wylie): from the top of the head above the eyes, arching up and
+# curving back down in front (a curve through these three points).
+ANTENNA_CURVE = [(0.08, 1.08, -1.2), (0.22, 2.35, -1.55), (0.85, 1.2, -2.9)]
+ANTENNA = [tuple(np.array(ANTENNA_CURVE[0]) * (1 - t) ** 2 + np.array(ANTENNA_CURVE[1]) * 2 * t * (1 - t)
+                 + np.array(ANTENNA_CURVE[2]) * t * t) for t in np.linspace(0, 1, 12)]
 ANTENNA_R = 0.035
 BEADS = 9
 SWAY = 9                          # degrees each antenna sways about up
@@ -82,6 +86,8 @@ LEGS = {"1": ((0.28, 0.55, -0.78), 40, 1.35, 0.42), "2": ((0.34, 0.5, -0.28), -5
         "3": ((0.32, 0.5, 0.18), -42, 1.65, 0.48)}
 LEG_R = 0.05
 LEG_FOOT = (0.22, 0.1, 0.035)
+# v2 (Wylie): front feet turned a little to the front, back feet to the back (degrees, + forward).
+FOOT_TURN = {"1": 30, "2": 0, "3": -30}
 # Flying wings: thin ovals hinged under the front of the cases, out to the side and back.
 WING_HINGE = (0.1, 1.22, -0.4)
 WING_UP = 15                      # degrees the wings tilt up from flat
@@ -102,7 +108,8 @@ REAR_ANGLE = 12
 SQUIRT = (0.6, 1.0)               # start, seconds long
 CASES_OPEN = (1.65, 1.9)
 CASE_ANGLE = 55
-CASE_AXIS = (0, 0.6, 1)           # lifts the outer edge and swings the back out
+CASE_AXIS = (0, 0.6, 1)
+CRACK = 7                         # v2 (Wylie): degrees the cases crack open in each walk loop           # lifts the outer edge and swings the back out
 WINGS_OUT = (1.75, 2.0)
 FLAP = 28                         # flaps over the flight
 FLAP_ANGLE = 38
@@ -186,7 +193,7 @@ def antenna(side):
     return m, kit.outline_shell(m, KEYLINE_W), pts[0]
 
 
-def leg(side, hip, angle, reach, knee_up):
+def leg(side, hip, angle, reach, knee_up, turn=0):
     a = math.radians(angle)
     d = np.array([side * math.cos(a), 0, -math.sin(a)])
     hip = np.array(hip) * (side, 1, 1)
@@ -199,7 +206,9 @@ def leg(side, hip, angle, reach, knee_up):
     shape = LineString([(0, 0), (ln - wd, 0)]).buffer(wd / 2, resolution=3)
     f = kit.flat_shape(list(shape.exterior.coords)[:-1], th)
     f.apply_transform(trimesh.transformations.rotation_matrix(math.radians(90), (1, 0, 0)))
-    f.apply_transform(trimesh.transformations.rotation_matrix(math.atan2(-d[2], d[0]), (0, 1, 0)))
+    fa = math.radians(angle + turn)
+    fd = np.array([side * math.cos(fa), 0, -math.sin(fa)])
+    f.apply_transform(trimesh.transformations.rotation_matrix(math.atan2(-fd[2], fd[0]), (0, 1, 0)))
     f.apply_translation((foot[0] - d[0] * 0.03, th / 2, foot[2] - d[2] * 0.03))
     cat = trimesh.util.concatenate
     # Thighs thicker than the lower legs, like the photo.
@@ -301,7 +310,7 @@ def build():
     legs = []
     for side, n in ((1, "R"), (-1, "L")):
         for i, (hip, angle, reach, knee) in LEGS.items():
-            m, line, h = leg(side, hip, angle, reach, knee)
+            m, line, h = leg(side, hip, angle, reach, knee, FOOT_TURN[i])
             parts[f"Leg{n}{i}"], parts[f"LegLine{n}{i}"] = m, line
             colours[f"Leg{n}{i}"], colours[f"LegLine{n}{i}"] = ORANGE, BLACK
             first = (int(i) % 2 == 1) == (side == 1)
@@ -322,6 +331,11 @@ def build():
         moving.append({"parts": [f"Case{n}", f"Spots{n}", f"CaseLine{n}"],
                        "hinge": r3((side * CASE_GAP, cy + ry * 0.75, cz - rz * 0.65)),
                        "axis": list(CASE_AXIS), "onEvent": "flee", "keys": ramp_keys(CASES_OPEN, CASES_SHUT, side * CASE_ANGLE)})
+        # v2 (Wylie): while walking the cases crack open a little and shut, once a loop.
+        moving.append({"parts": [f"Case{n}", f"Spots{n}", f"CaseLine{n}"],
+                       "hinge": r3((side * CASE_GAP, cy + ry * 0.75, cz - rz * 0.65)),
+                       "axis": list(CASE_AXIS), "stillDuring": ["flee"],
+                       "keys": [[t, [0, 0, 0], [1, 1, 1], side * a] for t, a in ((0, 0), (0.15, 0), (0.45, CRACK), (0.7, 0), (1, 0))]})
         moving.append({"parts": [f"Wing{n}"], "hinge": r3(np.array(WING_HINGE) * (side, 1, 1)),
                        "axis": [0, 0, 1], "onEvent": "flee", "hiddenAtRest": True, "keys": wing_keys(side)})
     # Googly pupils, always, each on its own clock.

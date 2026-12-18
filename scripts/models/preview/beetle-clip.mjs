@@ -122,7 +122,7 @@ for (let i = 0; i < Math.round(total * FPS); i++) {
   // stays on the beetle, close).
   const c = walking || process.env.FOLLOW ? [o[0], 0.9 + o[1], o[2]] : [(plant[0] + land[0]) / 2, 1.8, (plant[2] + land[2]) / 2];
   await page.evaluate((opt) => window.draw(opt), {
-    azimuth: az, elevation: el, zoom: walking || process.env.FOLLOW ? zoom * 0.7 : zoom, aim: c,
+    azimuth: az, elevation: el, zoom: process.env.FOLLOW ? 1.3 : walking ? 1.8 : zoom, aim: c,
     time: walking ? (t / info.loopSeconds) % 1 : Math.min(0.9999, (t - walkSeconds) / flee),
     event: walking ? null : "flee", seconds: t,
     place: { offset: o, turn: turnAt(t) }, extras,
