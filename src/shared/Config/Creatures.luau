@@ -204,12 +204,37 @@ Creatures.cows = table.freeze({
 	tossGravity = 120,
 	-- Half the cow's height, so it stands on the ground.
 	standHeight = 1.75,
-	-- A cow tossed out of its pen stays out and wanders the Grassland:
-	-- each walk ends within `wanderRadius` studs, keeping `penMargin` off
-	-- the pens; `wanderTries` random spots are tried (build 16F).
-	wanderRadius = 30,
-	penMargin = 4,
-	wanderTries = 20,
+	-- In a pen (build 26Q, Wylie): walk straight `walkSeconds`, stop
+	-- `pauseSeconds` (tail swoosh, ears wiggle), walk on. Within
+	-- `fenceMargin` studs of the fence it turns `turnMin` to `turnMax`
+	-- degrees back into the pen, in place at `turnSpeed` degrees a second
+	-- (my pick). `turnInto`: how much the new heading must point into the
+	-- pen (0 is along the fence, 1 straight at its middle). See Rules/Cows.
+	walkSeconds = 3,
+	pauseSeconds = 3,
+	fenceMargin = 5,
+	turnMin = 60,
+	turnMax = 90,
+	turnSpeed = 120,
+	turnInto = 0.2,
+	-- A cow tossed out of the pens walks straight home to the pen it was
+	-- tossed from, without stopping (Wylie), round the hay bale rows, the
+	-- shed, the pens and the safe field, keeping `avoidMargin` studs off
+	-- them (corners `cornerGap` further out). It walks to `gateApproach`
+	-- studs outside its pen's gate, pushes the gate open (it swings into
+	-- the pen) as its nose gets within `gateTouch` studs of the gate,
+	-- walks through to `gateInside` studs inside, and the gate shuts behind
+	-- it once its back end is `gateClear` studs past the gate (see
+	-- Map.Grassland.penFence for the swing and the sounds).
+	avoidMargin = 3,
+	cornerGap = 1,
+	gateApproach = 6,
+	gateTouch = 3.5,
+	gateInside = 9,
+	gateClear = 3.5,
+	-- Half the cow's length, from its middle to its nose or tail.
+	halfLength = 3,
+	-- The game turns a held cow upside down (Wylie) about its length.
 })
 
 -- Chameleons (Wylie, build 26N) never move: each sits on a perch from

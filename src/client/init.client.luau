@@ -30,6 +30,8 @@ for _, name in
 		"Chameleons",
 		"BullAnts",
 		"Skunks",
+		"Cows",
+		"PenGates",
 		"BombardierBeetles",
 		"Centipedes",
 		"Eels",

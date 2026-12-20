@@ -908,47 +908,221 @@ function MapRules.cowPenAt(map: any, x: number, z: number, margin: number?): any
 	return nil
 end
 
--- A spot for a cow outside the pens to wander to: within `radius` of
--- (x, z), in the Grassland, out of the safe field, the grass circles and
--- the pens (`penMargin` round them), and not across a pen on the way.
--- Tries `tries` random spots (`random` gives 0 to 1); stays put if none fit.
-function MapRules.cowWanderSpot(
-	map: any,
+-- The gate of cow pen `field`: the middle of its gap { x, z }, the way out
+-- of the pen through it (a unit { x, z }, across the fence) and the way
+-- along the fence { x, z } (see MapRules.penGateSide).
+function MapRules.penGate(field: any): ({ number }, { number }, { number })
+	local axis, sign = MapRules.penGateSide(field)
+	local half = field.size / 2
+	if axis == "x" then
+		return { field.x + sign * half, field.z }, { sign, 0 }, { 0, 1 }
+	end
+	return { field.x, field.z + sign * half }, { 0, sign }, { 1, 0 }
+end
+
+-- Which way (1 or -1) a pen gate hinged at its `along` end turns about
+-- up (Roblox's CFrame.Angles(0, angle, 0), which takes +x towards -z) to
+-- swing into the pen, away from `out` (MapRules.penGate).
+function MapRules.gateSwingSign(along: { number }, out: { number }): number
+	-- The free end, a quarter turn on: (x, z) becomes (z, -x).
+	local x, z = along[2], -along[1]
+	return if x * -out[1] + z * -out[2] > 0 then 1 else -1
+end
+
+-- How far (degrees, 0 shut) a pen gate is swung into its pen at server
+-- time `now`, from the times a cow opened it (`openAt`) and it was let
+-- go (`shutAt`), either nil if never (build 26Q). Opening eases in and out
+-- over `fence.gateOpenSeconds` to `gateOpenDegrees`; shutting speeds up
+-- (like a spring) over `gateShutSeconds`, then bounces `gateBounceDegrees`
+-- back out over `gateBounceSeconds`.
+function MapRules.gateSwing(now: number, openAt: any, shutAt: any, fence: any): number
+	local full = fence.gateOpenDegrees
+	local function opened(t: number): number
+		local f = math.clamp(t / fence.gateOpenSeconds, 0, 1)
+		return full * f * f * (3 - 2 * f)
+	end
+	if type(openAt) == "number" and (type(shutAt) ~= "number" or shutAt < openAt) then
+		return opened(now - openAt)
+	end
+	if type(shutAt) ~= "number" then
+		return 0
+	end
+	local from = if type(openAt) == "number" then opened(shutAt - openAt) else full
+	local t = now - shutAt
+	if t < 0 then
+		return from
+	end
+	if t < fence.gateShutSeconds then
+		return from * (1 - (t / fence.gateShutSeconds) ^ 2)
+	end
+	t -= fence.gateShutSeconds
+	if t < fence.gateBounceSeconds then
+		return fence.gateBounceDegrees * math.sin(math.pi * t / fence.gateBounceSeconds)
+	end
+	return 0
+end
+
+-- What a cow walking home goes round (build 26Q, Wylie: avoid the hay
+-- bales): each hay bale row, the potting shed, both pens and the safe
+-- field, as boxes { x, z, half along, half across, along x, along z }
+-- grown by `margin` studs.
+function MapRules.cowObstacles(map: any, margin: number): { { number } }
+	local land = map.Grassland
+	local boxes = {}
+	for _, row in land.hayBales.rows do
+		local turn = math.rad(row.angle)
+		table.insert(boxes, {
+			row.x,
+			row.z,
+			row.length / 2 + margin,
+			row.width / 2 + margin,
+			math.cos(turn),
+			math.sin(turn),
+		})
+	end
+	local shed = land.shed
+	table.insert(boxes, {
+		(shed.x0 + shed.x1) / 2,
+		(shed.z0 + shed.z1) / 2,
+		(shed.x1 - shed.x0) / 2 + margin,
+		(shed.z1 - shed.z0) / 2 + margin,
+		1,
+		0,
+	})
+	for _, field in land.cowFields do
+		local half = field.size / 2 + margin
+		table.insert(boxes, { field.x, field.z, half, half, 1, 0 })
+	end
+	local radius = map.Field.radius + margin
+	table.insert(boxes, { 0, 0, radius, radius, 1, 0 })
+	return boxes
+end
+
+-- (x, z) in `box` (MapRules.cowObstacles) as { along, across } from its middle.
+local function inBox(box: { number }, x: number, z: number): (number, number)
+	local dx, dz = x - box[1], z - box[2]
+	return dx * box[5] + dz * box[6], -dx * box[6] + dz * box[5]
+end
+
+-- Whether the straight walk from (x0, z0) to (x1, z1) goes through the
+-- inside of `box` (touching its edge is fine).
+function MapRules.crossesBox(
+	box: { number },
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number
+): boolean
+	local a0, c0 = inBox(box, x0, z0)
+	local a1, c1 = inBox(box, x1, z1)
+	local lo, hi = 0, 1
+	for _, pair in { { a0, a1 - a0, box[3] }, { c0, c1 - c0, box[4] } } do
+		local start, change, half = pair[1], pair[2], pair[3] - 1e-6
+		if math.abs(change) < 1e-9 then
+			if math.abs(start) >= half then
+				return false
+			end
+		else
+			local t0, t1 = (-half - start) / change, (half - start) / change
+			if t0 > t1 then
+				t0, t1 = t1, t0
+			end
+			lo, hi = math.max(lo, t0), math.min(hi, t1)
+			if lo >= hi then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- Whether (x, z) is inside `box`.
+function MapRules.inBox(box: { number }, x: number, z: number): boolean
+	local a, c = inBox(box, x, z)
+	return math.abs(a) < box[3] and math.abs(c) < box[4]
+end
+
+-- The way home for a cow tossed out of pen `field` (build 26Q, Wylie):
+-- from (x, z) the shortest way round `boxes` (MapRules.cowObstacles) to
+-- `approach` studs outside the gate, then through the gate to `inside`
+-- studs into the pen. Returns the points to walk to, in order ({ x, z }
+-- each, not counting the start). Boxes the start or the gate spot are in
+-- don't count for walks from that point.
+function MapRules.cowHomePath(
+	boxes: { { number } },
 	x: number,
 	z: number,
-	radius: number,
-	penMargin: number,
-	tries: number,
-	random: () -> number
-): (number, number)
-	local limit = map.halfSize - map.edgeMargin
-	for _ = 1, tries do
-		local angle = random() * math.pi * 2
-		local distance = radius * math.sqrt(random())
-		local tx, tz = x + math.cos(angle) * distance, z + math.sin(angle) * distance
-		local ok = tx > map.edgeMargin
-			and tz > map.edgeMargin
-			and tx < limit
-			and tz < limit
-			and not MapRules.inField(map, tx, tz)
-			and not MapRules.inHidingGrass(map, tx, tz)
-		if ok then
-			local steps = math.max(1, math.ceil(distance / 2))
-			for step = 1, steps do
-				local share = step / steps
-				if
-					MapRules.cowPenAt(map, x + (tx - x) * share, z + (tz - z) * share, penMargin)
-				then
-					ok = false
-					break
+	field: any,
+	approach: number,
+	inside: number,
+	cornerGap: number
+): { { number } }
+	local gate, out = MapRules.penGate(field)
+	local goal = { gate[1] + out[1] * approach, gate[2] + out[2] * approach }
+	-- Points: the start, the goal and every box corner (just outside it).
+	local points = { { x, z }, goal }
+	for _, box in boxes do
+		for _, s in { { 1, 1 }, { 1, -1 }, { -1, -1 }, { -1, 1 } } do
+			local a, c = s[1] * (box[3] + cornerGap), s[2] * (box[4] + cornerGap)
+			table.insert(
+				points,
+				{ box[1] + a * box[5] - c * box[6], box[2] + a * box[6] + c * box[5] }
+			)
+		end
+	end
+	local function clear(i: number, j: number): boolean
+		local p, q = points[i], points[j]
+		for _, box in boxes do
+			local skip = (i <= 2 and MapRules.inBox(box, p[1], p[2]))
+				or (j <= 2 and MapRules.inBox(box, q[1], q[2]))
+			if not skip and MapRules.crossesBox(box, p[1], p[2], q[1], q[2]) then
+				return false
+			end
+		end
+		return true
+	end
+	-- Shortest way from the start (1) to the goal (2) through clear walks.
+	local count = #points
+	local best, from, done = {}, {}, {}
+	for i = 1, count do
+		best[i] = math.huge
+	end
+	best[1] = 0
+	while true do
+		local i, low = nil, math.huge
+		for k = 1, count do
+			if not done[k] and best[k] < low then
+				i, low = k, best[k]
+			end
+		end
+		if i == nil or i == 2 then
+			break
+		end
+		done[i] = true
+		for k = 1, count do
+			if not done[k] then
+				local length =
+					math.sqrt((points[k][1] - points[i][1]) ^ 2 + (points[k][2] - points[i][2]) ^ 2)
+				if low + length < best[k] and clear(i, k) then
+					best[k], from[k] = low + length, i
 				end
 			end
 		end
-		if ok then
-			return tx, tz
-		end
 	end
-	return x, z
+	local path = {}
+	if best[2] < math.huge then
+		local k = 2
+		while k ~= 1 do
+			table.insert(path, 1, points[k])
+			k = from[k]
+		end
+	else
+		-- No clear way: straight to the gate.
+		table.insert(path, goal)
+	end
+	table.insert(path, { gate[1], gate[2] })
+	table.insert(path, { gate[1] - out[1] * inside, gate[2] - out[2] * inside })
+	return path
 end
 
 -- Where each hay bale goes: for every row rectangle in `hay`, its

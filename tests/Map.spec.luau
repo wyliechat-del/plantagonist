@@ -1,3 +1,4 @@
+local Creatures = require("../src/shared/Config/Creatures")
 local HillsShape = require("../src/shared/Config/HillsShape")
 local Map = require("../src/shared/Config/Map")
 local Plants = require("../src/shared/Config/Plants")
@@ -973,29 +974,79 @@ return function(t)
 		end
 	end)
 
-	t.test("tossed cows: pens found, wander spots stay out of pens", function()
-		local seed = 1
-		local function random(): number
-			seed = (seed * 9301 + 49297) % 233280
-			return seed / 233280
+	t.test("tossed cows: pens found, the way home goes round things to the gate", function()
+		local cows = Creatures.cows
+		local boxes = MapRules.cowObstacles(Map, cows.avoidMargin)
+		for _, field in Map.Grassland.cowFields do
+			t.expectEqual(MapRules.cowPenAt(Map, field.x, field.z), field)
+			t.expectEqual(MapRules.cowPenAt(Map, field.x + field.size / 2 + 3, field.z), nil)
+			local gate, out = MapRules.penGate(field)
+			-- Start from several spots around the Grassland.
+			for _, start in { { 200, 200 }, { 30, 330 }, { 330, 330 }, { 330, 20 }, { 150, 60 } } do
+				local path = MapRules.cowHomePath(
+					boxes,
+					start[1],
+					start[2],
+					field,
+					cows.gateApproach,
+					cows.gateInside,
+					cows.cornerGap
+				)
+				local n = #path
+				t.expect(n >= 3, "reaches the gate")
+				local last = path[n]
+				t.expectEqual(MapRules.cowPenAt(Map, last[1], last[2]), field)
+				t.expect(
+					path[n - 1][1] == gate[1] and path[n - 1][2] == gate[2],
+					"through the gate"
+				)
+				local before = path[n - 2]
+				t.expect(
+					math.abs(before[1] - (gate[1] + out[1] * cows.gateApproach)) < 1e-6
+						and math.abs(before[2] - (gate[2] + out[2] * cows.gateApproach)) < 1e-6,
+					"lines up outside the gate"
+				)
+				-- No walk up to the gate goes through a hay row, the shed,
+				-- a pen or the safe field (skipping boxes the start is in).
+				local x, z = start[1], start[2]
+				for i = 1, n - 2 do
+					for _, box in boxes do
+						if not MapRules.inBox(box, x, z) then
+							t.expect(
+								not MapRules.crossesBox(box, x, z, path[i][1], path[i][2]),
+								"clear walk"
+							)
+						end
+					end
+					x, z = path[i][1], path[i][2]
+				end
+			end
 		end
-		local field = Map.Grassland.cowFields[1]
-		t.expectEqual(MapRules.cowPenAt(Map, field.x, field.z), field)
-		t.expectEqual(MapRules.cowPenAt(Map, field.x + field.size / 2 + 3, field.z), nil)
-		local x, z = field.x + field.size / 2 + 6, field.z
-		for _ = 1, 50 do
-			local tx, tz = MapRules.cowWanderSpot(Map, x, z, 30, 4, 20, random)
-			t.expect(
-				MapRules.cowPenAt(Map, tx, tz, 4) == nil or (tx == x and tz == z),
-				"out of the pens"
-			)
-			t.expect(
-				not MapRules.inHidingGrass(Map, tx, tz) or (tx == x and tz == z),
-				"out of the grass"
-			)
-			t.expect((tx - x) ^ 2 + (tz - z) ^ 2 <= 30 ^ 2 + 1e-6, "nearby")
-			x, z = tx, tz
+	end)
+
+	t.test("pen gates swing into the pen, shut with a bounce", function()
+		local fence = Map.Grassland.penFence
+		for _, field in Map.Grassland.cowFields do
+			local _, out, along = MapRules.penGate(field)
+			local sign = MapRules.gateSwingSign(along, out)
+			-- Roblox's turn about up by +a takes (x, z) to (x cos a + z sin a, -x sin a + z cos a).
+			local a = math.rad(90 * sign)
+			local x = along[1] * math.cos(a) + along[2] * math.sin(a)
+			local z = -along[1] * math.sin(a) + along[2] * math.cos(a)
+			t.expect(x * -out[1] + z * -out[2] > 0.99, "free end swings into the pen")
 		end
+		t.expectEqual(MapRules.gateSwing(5, nil, nil, fence), 0)
+		t.expectEqual(MapRules.gateSwing(10, 0, nil, fence), fence.gateOpenDegrees)
+		t.expect(MapRules.gateSwing(0.3, 0, nil, fence) < fence.gateOpenDegrees, "opening")
+		t.expectEqual(MapRules.gateSwing(5, 0, 5, fence), fence.gateOpenDegrees)
+		local mid = MapRules.gateSwing(5 + fence.gateShutSeconds / 2, 0, 5, fence)
+		t.expect(mid > 0 and mid < fence.gateOpenDegrees, "shutting")
+		local bounce =
+			MapRules.gateSwing(5 + fence.gateShutSeconds + fence.gateBounceSeconds / 2, 0, 5, fence)
+		t.expect(bounce > 0 and bounce <= fence.gateBounceDegrees + 1e-6, "bounce")
+		t.expectEqual(MapRules.gateSwing(20, 0, 5, fence), 0)
+		-- Opened again after a shut: opens.
+		t.expect(MapRules.gateSwing(30.3, 30, 5, fence) > 0, "reopens")
 	end)
 
 	t.test("hay bales: 4 stacks in each rectangle", function()
@@ -1164,7 +1215,6 @@ return function(t)
 	end)
 
 	t.test("randomPointInGrass: river snakes spawn in or by the grass patches", function()
-		local Creatures = require("../src/shared/Config/Creatures")
 		local grass = Creatures.grassSpawn.snake
 		local seed = 7
 		local function random()

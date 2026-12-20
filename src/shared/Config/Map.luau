@@ -1429,6 +1429,25 @@ Map.Grassland = table.freeze({
 		wallHeight = 5.5,
 		wallThickness = 1,
 		gateScale = 0.75,
+		-- A cow walking home pushes the gate open (build 26Q): it swings
+		-- `gateOpenDegrees` into the pen about its hinge end over
+		-- `gateOpenSeconds`, then shuts over `gateShutSeconds` (speeding up,
+		-- like a gate on a spring), with a small bounce of
+		-- `gateBounceDegrees`. Sounds: parts of Wylie's Wood Drop
+		-- (Sounds.ids.penGate, 3.4 s long): `gateOpenSound` the softer
+		-- clunk at 0.9 s as it opens, `gateShutSound` the loud first clunk as
+		-- it shuts ({ from, seconds, fade } in seconds; my picks from the
+		-- sound's loudness, tune by ear). Tag `gateTag` on each pen gate.
+		gateOpenDegrees = 85,
+		gateOpenSeconds = 0.9,
+		gateShutSeconds = 0.5,
+		gateBounceDegrees = 6,
+		gateBounceSeconds = 0.35,
+		gateSound = "penGate",
+		gateOpenSound = table.freeze({ from = 0.85, seconds = 0.6, fade = 0.15 }),
+		gateShutSound = table.freeze({ from = 0.05, seconds = 0.8, fade = 0.2 }),
+		gateSoundMaxDistance = 120,
+		gateTag = "PenGate",
 		plainPostStep = 8,
 		-- The invisible walls are in collision group `wallGroup`, which only
 		-- touches plants, so clicks, attack checks and ground rays (all in

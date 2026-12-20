@@ -17,9 +17,10 @@ local BombardierBeetleModel = {}
 
 BombardierBeetleModel.model = "BombardierBeetle"
 BombardierBeetleModel.body = "Body"
--- The game scale: about 3.6 studs from head to tail, a Medium creature
--- (my pick; the previews were drawn at 1).
-BombardierBeetleModel.scale = 0.8
+-- The game scale: 1, the size the previews and the walk were drawn at,
+-- so at the game's 2 studs a second its feet don't slide (build 26Q,
+-- Wylie OK to make it bigger; was 0.8).
+BombardierBeetleModel.scale = 1
 -- Parts at the front (-z) and on the right (+x), used to find which way
 -- Studio's import faced the model.
 BombardierBeetleModel.frontPart =

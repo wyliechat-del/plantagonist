@@ -40,11 +40,14 @@ local BombardierBeetleMoves = require(ReplicatedStorage.Shared.Config.Bombardier
 local SkunkModel = require(ReplicatedStorage.Shared.Config.SkunkModel)
 local SkunkMoves = require(ReplicatedStorage.Shared.Config.SkunkMoves)
 local CentipedeModel = require(ReplicatedStorage.Shared.Config.CentipedeModel)
+local CowModel = require(ReplicatedStorage.Shared.Config.CowModel)
+local CowMoves = require(ReplicatedStorage.Shared.Config.CowMoves)
 local ChameleonModel = require(ReplicatedStorage.Shared.Config.ChameleonModel)
 local ChameleonMoves = require(ReplicatedStorage.Shared.Config.ChameleonMoves)
 local CentipedeMoves = require(ReplicatedStorage.Shared.Config.CentipedeMoves)
 local SpiderModel = require(ReplicatedStorage.Shared.Config.SpiderModel)
 local WaspModel = require(ReplicatedStorage.Shared.Config.WaspModel)
+local CowRules = require(ReplicatedStorage.Shared.Rules.Cows)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local Steering = require(ReplicatedStorage.Shared.Rules.Steering)
 
@@ -104,8 +107,23 @@ export type Creature = {
 
 type Cow = {
 	part: BasePart,
-	-- The pen it lives in, or nil once it has been tossed out of the pens.
+	-- The pen it lives in, or nil while it walks home after a toss.
 	field: any,
+	-- The pen it walks home to (the last pen it lived in).
+	home: any,
+	-- Facing (radians: (cos, sin) in x, z), and how it walks in its pen
+	-- (Rules/Cows: "walk", "turn" or "pause", seconds into it, turn end).
+	heading: number,
+	mode: string,
+	timer: number,
+	turnTo: number,
+	-- Walking home: the points to walk through (MapRules.cowHomePath),
+	-- the next one, and whether it is pushing through its pen's gate.
+	path: { { number } }?,
+	pathIndex: number,
+	inGate: boolean,
+	-- The look the client shows (CowModel attributes) and when it began.
+	look: string,
 	-- Held by a plant until `heldUntil`, then tossed.
 	holder: BasePart?,
 	holderScale: number,
@@ -116,8 +134,6 @@ type Cow = {
 	velocity: Vector3,
 	x: number,
 	z: number,
-	targetX: number,
-	targetZ: number,
 	nextPoo: number,
 }
 
@@ -135,6 +151,9 @@ function Creatures.fromInstance(instance: Instance?): Creature?
 	local creature = byPart[instance]
 	return if creature and creature.alive then creature else nil
 end
+
+local setCowLook: (cow: Cow, look: string) -> ()
+local useGate: (cow: Cow, using: boolean) -> ()
 
 -- The cow for a part, if it is one and nobody is holding or tossing it.
 local function freeCow(instance: Instance?): Cow?
@@ -165,6 +184,8 @@ function Creatures.pickUpCow(instance: Instance?, holder: BasePart, scale: numbe
 	cow.holder = holder
 	cow.holderScale = scale
 	cow.heldUntil = os.clock() + CreaturesConfig.cows.holdSeconds
+	useGate(cow, false)
+	setCowLook(cow, "held")
 	return true
 end
 
@@ -1830,24 +1851,84 @@ end
 
 -- Where a cow walks next: anywhere in its pen, or, if it was tossed out of
 -- the pens, somewhere nearby outside them.
-local function pickCowTarget(cow: Cow)
-	local field = cow.field
-	if field then
-		local half = field.size / 2 - 4
-		cow.targetX = field.x + (Util.random() * 2 - 1) * half
-		cow.targetZ = field.z + (Util.random() * 2 - 1) * half
+-- Shows `look` on a cow's model (CowModel attributes) if it changed.
+function setCowLook(cow: Cow, look: string)
+	if cow.look ~= look then
+		cow.look = look
+		cow.part:SetAttribute("CowMode", look)
+		cow.part:SetAttribute("CowModeStart", workspace:GetServerTimeNow())
+	end
+end
+
+-- Cows pushing through each pen's gate (build 26Q). The gate opens for the
+-- first and shuts when the last is through.
+local gateUsers: { [any]: { [Cow]: boolean } } = {}
+
+function useGate(cow: Cow, using: boolean)
+	local field = cow.home
+	if field == nil or cow.inGate == using then
 		return
 	end
+	cow.inGate = using
+	local users = gateUsers[field] or {}
+	gateUsers[field] = users
+	local before = next(users) ~= nil
+	users[cow] = if using then true else nil
+	local after = next(users) ~= nil
+	local gate = MapBuilder.penGate(field)
+	if gate and before ~= after then
+		gate:SetAttribute(if after then "OpenAt" else "ShutAt", workspace:GetServerTimeNow())
+	end
+end
+
+-- A cow lands (or starts) in pen `field`: it walks there from now on.
+local function settleCow(cow: Cow, field: any)
 	local config = CreaturesConfig.cows
-	cow.targetX, cow.targetZ = MapRules.cowWanderSpot(
-		Map,
+	cow.field, cow.home = field, field
+	cow.path = nil
+	cow.mode, cow.timer = "walk", Util.random() * config.walkSeconds
+	setCowLook(cow, "walk")
+end
+
+-- A cow landed outside the pens: it walks home round what's in the way.
+local function sendCowHome(cow: Cow)
+	local config = CreaturesConfig.cows
+	cow.field = nil
+	cow.path = MapRules.cowHomePath(
+		MapRules.cowObstacles(Map, config.avoidMargin),
 		cow.x,
 		cow.z,
-		config.wanderRadius,
-		config.penMargin,
-		config.wanderTries,
-		Util.random
+		cow.home,
+		config.gateApproach,
+		config.gateInside,
+		config.cornerGap
 	)
+	cow.pathIndex = 1
+	setCowLook(cow, "walk")
+end
+
+-- Walks a cow home (no stops, Wylie): through its path, opening its pen's
+-- gate as its nose nears it and shutting it once its back end is through.
+local function walkCowHome(cow: Cow, dt: number)
+	local config = CreaturesConfig.cows
+	local path = cow.path :: { { number } }
+	local gate, out = MapRules.penGate(cow.home)
+	-- How far into the pen past the gate its middle is (out of the pen < 0).
+	local depth = -((cow.x - gate[1]) * out[1] + (cow.z - gate[2]) * out[2])
+	local nearGate = (cow.x - gate[1]) ^ 2 + (cow.z - gate[2]) ^ 2
+		< (config.halfLength + config.gateTouch) ^ 2
+	if cow.pathIndex >= #path - 1 and nearGate and depth < config.halfLength + config.gateClear then
+		useGate(cow, true)
+	elseif depth >= config.halfLength + config.gateClear then
+		useGate(cow, false)
+	end
+	if CowRules.walkTo(cow, path[cow.pathIndex], config.speed * dt) then
+		cow.pathIndex += 1
+		if cow.pathIndex > #path then
+			useGate(cow, false)
+			settleCow(cow, cow.home)
+		end
+	end
 end
 
 -- Stops a dodge early (the way is blocked), and the bee's angry face with it.
@@ -2313,6 +2394,10 @@ local function moveTick(dt: number)
 			cow.flying, cow.velocity = true, Vector3.zero
 			cow.y = cow.part.Position.Y
 		end
+		-- Facing its heading, upright or (held and tossed, Wylie) upside down.
+		local facing =
+			CFrame.Angles(0, math.atan2(-math.cos(cow.heading), -math.sin(cow.heading)), 0)
+		local upsideDown = CFrame.Angles(0, 0, math.pi)
 		if holder then
 			-- Held up in the plant's jaws, then tossed the way it faces.
 			local held = holder.Position + Vector3.new(0, cowConfig.holdHeight * cow.holderScale, 0)
@@ -2327,10 +2412,7 @@ local function moveTick(dt: number)
 				Effects.sound("toss", held)
 			end
 			table.insert(parts, cow.part)
-			table.insert(
-				frames,
-				CFrame.new(held) * cow.part.CFrame.Rotation * CFrame.Angles(0, dt * 6, 0)
-			)
+			table.insert(frames, CFrame.new(held) * facing * upsideDown)
 			continue
 		end
 		if cow.flying then
@@ -2342,24 +2424,27 @@ local function moveTick(dt: number)
 			if cow.y <= ground and cow.velocity.Y < 0 then
 				cow.flying = false
 				cow.y = ground
-				-- Landed in a pen: lives there now. Landed outside: wanders.
-				cow.field = MapRules.cowPenAt(Map, cow.x, cow.z)
-				pickCowTarget(cow)
+				-- Landed in a pen: lives there now. Landed outside: walks home.
+				local field = MapRules.cowPenAt(Map, cow.x, cow.z)
+				if field or cow.home == nil then
+					settleCow(cow, field or Map.Grassland.cowFields[1])
+				else
+					sendCowHome(cow)
+				end
 			end
 			table.insert(parts, cow.part)
-			table.insert(frames, CFrame.new(cow.x, cow.y, cow.z) * CFrame.Angles(0, 0, now * 8))
+			-- Tumbling over and over as it flies, starting upside down.
+			table.insert(
+				frames,
+				CFrame.new(cow.x, cow.y, cow.z) * facing * upsideDown * CFrame.Angles(0, 0, now * 8)
+			)
 			continue
 		end
-		local arrived
-		cow.x, cow.z, arrived = Steering.moveTowards(
-			cow.x,
-			cow.z,
-			cow.targetX,
-			cow.targetZ,
-			CreaturesConfig.cows.speed * dt
-		)
-		if arrived then
-			pickCowTarget(cow)
+		if cow.field then
+			CowRules.step(cow, dt, cow.field, cowConfig, Util.random)
+			setCowLook(cow, if cow.mode == "pause" then "pause" else "walk")
+		else
+			walkCowHome(cow, dt)
 		end
 		if now >= cow.nextPoo then
 			cow.nextPoo = now + CreaturesConfig.cows.pooEverySeconds * (0.5 + Util.random())
@@ -2367,16 +2452,80 @@ local function moveTick(dt: number)
 		end
 		local position =
 			Vector3.new(cow.x, MapBuilder.groundY(cow.x, cow.z) + cowConfig.standHeight, cow.z)
-		local facing = Vector3.new(cow.targetX - cow.x, 0, cow.targetZ - cow.z)
 		table.insert(parts, cow.part)
-		table.insert(
-			frames,
-			if facing.Magnitude > 0.01
-				then CFrame.lookAt(position, position + facing)
-				else CFrame.new(position)
-		)
+		table.insert(frames, CFrame.new(position) * facing)
 	end
 	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+end
+
+local cowWarned = false
+
+-- Dresses a cow's root part (the block that is bitten and tossed) with a
+-- copy of the Cow model from ServerStorage (build 26Q), its hooves at the
+-- bottom of the block. Each part keeps its place from the root
+-- (`RestOffset`) and its size (`RestSize`); the client draws the walk,
+-- the pause and the held legs. Returns the model's top above the root's
+-- middle, or nil (with one warning) without the model.
+local function dressCow(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(CowModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not cowWarned then
+			cowWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {CowModel.model}; cows stay plain blocks. Import models/creatures/{CowModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "CowModel"
+	local scale = CowModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(CowModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = CowModel.importTurn,
+		frontPart = CowModel.frontPart,
+		rightPart = CowModel.rightPart,
+		bodyCentre = CowMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local half = root.Size.Y / 2
+	local c = CowMoves.bodyCentre
+	local lift = CFrame.new(0, c[2] * scale - half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = CowMoves.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	root:SetAttribute(
+		"CowOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("CowSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("CowScale", scale)
+	-- Its own walk phase, so the cows don't all step together.
+	root:SetAttribute("CowPhase", Util.random() * CowMoves.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, CowModel.tag)
+	return CowMoves.modelTop * scale - half
 end
 
 local function spawnCows()
@@ -2391,14 +2540,22 @@ local function spawnCows()
 			CanCollide = false,
 			Parent = folder,
 		})
-		Util.label(part, "Cow", 3)
-		table.insert(cows, {
+		local top = dressCow(part)
+		Util.label(part, "Cow", if top then top + CowModel.labelGap else 3)
+		local cow: Cow = {
 			part = part,
 			field = field,
+			home = field,
+			heading = Util.random() * math.pi * 2,
+			mode = "walk",
+			timer = 0,
+			turnTo = 0,
+			path = nil,
+			pathIndex = 1,
+			inGate = false,
+			look = "",
 			x = field.x,
 			z = field.z,
-			targetX = field.x,
-			targetZ = field.z,
 			nextPoo = os.clock() + CreaturesConfig.cows.pooEverySeconds * Util.random(),
 			holder = nil,
 			holderScale = 1,
@@ -2406,7 +2563,9 @@ local function spawnCows()
 			flying = false,
 			y = 0,
 			velocity = Vector3.zero,
-		})
+		}
+		settleCow(cow, field)
+		table.insert(cows, cow)
 	end
 end
 

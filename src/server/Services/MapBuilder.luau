@@ -41,6 +41,8 @@ local perchBoulders: { BasePart } = {}
 local perchLogs: { any } = {}
 local perchCaps: { { any } } = {}
 local currentPen = 0
+-- Each cow pen's gate model, by its Map.Grassland.cowFields entry.
+local penGates: { [any]: Model } = {}
 local perchList: { any }? = nil
 local rayParams = RaycastParams.new()
 -- What stops shots (ground and rock plus the shed's walls and roof) and
@@ -4558,6 +4560,21 @@ local function buildPenFence(parent: Instance, field: any)
 			* CFrame.Angles(0, spin, 0)
 		gate:PivotTo(target * box:ToObjectSpace(gate:GetPivot()))
 		gate.Name = "PenGate"
+		-- A cow walking home pushes it open (build 26Q): it swings about
+		-- its hinge end (`GateHinge`) from its shut pivot (`GateRest`),
+		-- `GateSign` the way that turns it into the pen. The server sets
+		-- `OpenAt` and `ShutAt`; Controllers/PenGates swings it.
+		local _, out, along = MapRules.penGate(field)
+		local hinge = Vector3.new(
+			middle[1] - along[1] * gateWidth / 2,
+			GROUND,
+			middle[2] - along[2] * gateWidth / 2
+		)
+		gate:SetAttribute("GateHinge", hinge)
+		gate:SetAttribute("GateRest", gate:GetPivot())
+		gate:SetAttribute("GateSign", MapRules.gateSwingSign(along, out))
+		CollectionService:AddTag(gate, fence.gateTag)
+		penGates[field] = gate
 		gate.Parent = model
 		Util.part({
 			Name = "PenWall",
@@ -5528,6 +5545,11 @@ local function buildGrassland()
 end
 
 -- The ground height at (x, z), found with a ray down onto the map.
+-- The gate model of cow pen `field` (Map.Grassland.cowFields), if built.
+function MapBuilder.penGate(field: any): Model?
+	return penGates[field]
+end
+
 function MapBuilder.groundY(x: number, z: number): number
 	if folder == nil then
 		return GROUND

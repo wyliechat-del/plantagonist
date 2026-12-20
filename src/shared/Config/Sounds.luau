@@ -71,6 +71,10 @@ Sounds.ids = table.freeze({
 	-- the first `chainSoundSeconds` play), Wylie's pick in build 25R. Our
 	-- own models/map/sounds/gate-chain.wav was rbxassetid://73938788608501.
 	gateChain = "rbxassetid://119946234357295",
+	-- A cow pushing a pen gate open, and the gate shutting behind it
+	-- (build 26Q, Wylie): parts of the Creator Store's "Wood Drop 13
+	-- (SFX)" (see Map.Grassland.penFence gateOpenSound / gateShutSound).
+	penGate = "rbxassetid://9120850335",
 })
 
 -- Sounds played lower (under 1) or higher than usual, by name.
