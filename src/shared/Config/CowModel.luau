@@ -17,11 +17,11 @@ local CowModel = {}
 
 CowModel.model = "Cow"
 CowModel.body = "Body"
--- The game scale: 1.5 (Wylie, build 26S: 150% of the preview size, about
--- 8.5 studs long and 6 tall; 2 in build 26R was too big, 1 before). The
+-- The game scale: 1.35 (Wylie, build 26T: 90% of build 26S's 1.5, about
+-- 7.7 studs long and 5.4 tall; 2 in build 26R was too big, 1 before). The
 -- hit block (Creatures.cows.blockSize) scales with it. The walk loop is
 -- played slower to match (Controllers/Cows).
-CowModel.scale = 1.5
+CowModel.scale = 1.35
 -- Parts at the front (-z) and on the right (+x), used to find which way
 -- Studio's import faced the model.
 CowModel.frontPart = table.freeze({ name = "Muzzle", centre = table.freeze({ 0, 2.68, -2.88 }) })

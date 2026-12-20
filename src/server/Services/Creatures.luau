@@ -2448,7 +2448,15 @@ local function moveTick(dt: number)
 		end
 		if now >= cow.nextPoo then
 			cow.nextPoo = now + CreaturesConfig.cows.pooEverySeconds * (0.5 + Util.random())
-			Pickups.dropPoo(Vector3.new(cow.x, 0, cow.z))
+			-- Behind its back end (Wylie, build 26T).
+			local back = cowConfig.halfLength + cowConfig.pooBehind
+			Pickups.dropPoo(
+				Vector3.new(
+					cow.x - math.cos(cow.heading) * back,
+					0,
+					cow.z - math.sin(cow.heading) * back
+				)
+			)
 		end
 		local position =
 			Vector3.new(cow.x, MapBuilder.groundY(cow.x, cow.z) + cowConfig.standHeight, cow.z)

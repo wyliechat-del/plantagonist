@@ -53,7 +53,8 @@ CowPooModel.eventSeconds = 1.2
 -- Not if this player first sees the splat later than `lateSoundSeconds`
 -- into it.
 CowPooModel.squelchAt = 0
-CowPooModel.squelchStart = 0.85
+-- Build 26T (Wylie): 0.3 s further in (was 0.85).
+CowPooModel.squelchStart = 1.15
 CowPooModel.squelchHearing = 120
 -- Its sound is cleared up this long after it starts, if it hasn't ended.
 CowPooModel.squelchCleanupSeconds = 5
