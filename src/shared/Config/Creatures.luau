@@ -203,10 +203,10 @@ Creatures.cows = table.freeze({
 	tossUpSpeed = 30,
 	tossGravity = 120,
 	-- The cow's hit block (studs: wide, tall, long), and half its height so
-	-- it stands on the ground. 1.35 times the old 3 x 3.5 x 6 (build 26T),
-	-- with the model (CowModel.scale 1.35).
-	blockSize = table.freeze({ 4.05, 4.725, 8.1 }),
-	standHeight = 2.3625,
+	-- it stands on the ground. 1.5 times the old 3 x 3.5 x 6 (build 26U),
+	-- with the model (CowModel.scale 1.5).
+	blockSize = table.freeze({ 4.5, 5.25, 9 }),
+	standHeight = 2.625,
 	-- Poo drops this many studs behind the cow's back end (Wylie, build
 	-- 26T; it used to drop under its middle).
 	pooBehind = 1,
@@ -218,7 +218,7 @@ Creatures.cows = table.freeze({
 	-- pen (0 is along the fence, 1 straight at its middle). See Rules/Cows.
 	walkSeconds = 3,
 	pauseSeconds = 3,
-	fenceMargin = 6,
+	fenceMargin = 6.5,
 	turnMin = 60,
 	turnMax = 90,
 	turnSpeed = 120,
@@ -232,14 +232,14 @@ Creatures.cows = table.freeze({
 	-- walks through to `gateInside` studs inside, and the gate shuts behind
 	-- it once its back end is `gateClear` studs past the gate (see
 	-- Map.Grassland.penFence for the swing and the sounds).
-	avoidMargin = 5,
+	avoidMargin = 5.5,
 	cornerGap = 1,
-	gateApproach = 7.5,
+	gateApproach = 8,
 	gateTouch = 3.5,
-	gateInside = 11,
+	gateInside = 12,
 	gateClear = 3.5,
-	-- Half the cow's length, from its middle to its nose or tail (26T).
-	halfLength = 4.05,
+	-- Half the cow's length, from its middle to its nose or tail (26U).
+	halfLength = 4.5,
 	-- The game turns a held cow upside down (Wylie) about its length.
 })
 
