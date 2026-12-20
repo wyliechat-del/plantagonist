@@ -17,9 +17,10 @@ local CowModel = {}
 
 CowModel.model = "Cow"
 CowModel.body = "Body"
--- The game scale: 1, the size Wylie saw in the previews (about 5.7 studs
--- long and 4 tall, near the old 3 x 3.5 x 6 cow block).
-CowModel.scale = 1
+-- The game scale: 2 (Wylie, build 26R: twice the preview size, about 11.4
+-- studs long and 8 tall; was 1). The hit block (Creatures.cows.blockSize)
+-- grew with it. The walk loop is played slower to match (Controllers/Cows).
+CowModel.scale = 2
 -- Parts at the front (-z) and on the right (+x), used to find which way
 -- Studio's import faced the model.
 CowModel.frontPart = table.freeze({ name = "Muzzle", centre = table.freeze({ 0, 2.68, -2.88 }) })
@@ -29,6 +30,10 @@ CowModel.importTurn = 180
 -- How fast the model turns to the way the server faces it (degrees a
 -- second), so a turn at a corner of its way home isn't a snap.
 CowModel.turnSpeed = 240
+-- The moo (Sounds.ids) played once as each stop starts (build 26R), not
+-- if this player first sees the stop later than `lateMooSeconds` into it.
+CowModel.moo = "cow"
+CowModel.lateMooSeconds = 0.5
 -- Studs above the model's top for the name label.
 CowModel.labelGap = 1
 -- Tag on each cow's root part, so the client animates it.

@@ -408,8 +408,12 @@ local function eat(plant: Plants.Plant, pickup: Pickup)
 			`Fertilised! Your next creature gives {Rings.fertilisedMin} to {Rings.fertilisedMax} rings.`,
 			"good"
 		)
-		Effects.sound("squelch", pickup.part.Position)
-		Effects.sound("fart", plant.root.Position)
+		-- The squelch plays from Controllers/CowPoo with the splat (build
+		-- 26R, Wylie: the placeholder fart that played first is gone); a
+		-- plain disc poo (no CowPoo model) has no splat, so it plays here.
+		if not pickup.part:GetAttribute("PooBase") then
+			Effects.sound("squelch", pickup.part.Position)
+		end
 		Data.count(player, "pooEaten")
 	end
 end

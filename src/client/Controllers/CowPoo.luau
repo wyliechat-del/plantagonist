@@ -13,7 +13,12 @@ local RunService = game:GetService("RunService")
 local CowPooModel = require(ReplicatedStorage.Shared.Config.CowPooModel)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 
+local Effects = require(script.Parent.Effects)
+
 local CowPoo = {}
+
+-- The splat each poo last played its squelch for (build 26R).
+local squelched: { [Instance]: number } = {}
 
 local function number(root: Instance, name: string, default: number): number
 	local value = root:GetAttribute(name)
@@ -39,6 +44,15 @@ local function step(now: number)
 		local base = root:GetAttribute("PooBase")
 		if type(start) ~= "number" or typeof(base) ~= "CFrame" then
 			continue
+		end
+		-- The squelch, in time with the splat (build 26R, Wylie).
+		local into = now - start
+		if squelched[root] ~= start and into >= CowPooModel.squelchAt then
+			squelched[root] = start
+			if into < CowPooModel.squelchAt + CowPooModel.lateSoundSeconds then
+				local at = if root:IsA("BasePart") then root.Position else nil
+				Effects.playSound("squelch", at)
+			end
 		end
 		local share = math.clamp((now - start) / CowPooModel.eventSeconds, 0, 1)
 		local scale = number(root, "PooScale", 1)
@@ -69,6 +83,9 @@ local function step(now: number)
 end
 
 function CowPoo.start()
+	CollectionService:GetInstanceRemovedSignal(CowPooModel.tag):Connect(function(root)
+		squelched[root] = nil
+	end)
 	RunService.RenderStepped:Connect(function()
 		step(workspace:GetServerTimeNow())
 	end)

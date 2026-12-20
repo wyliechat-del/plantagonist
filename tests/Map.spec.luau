@@ -982,7 +982,21 @@ return function(t)
 			t.expectEqual(MapRules.cowPenAt(Map, field.x + field.size / 2 + 3, field.z), nil)
 			local gate, out = MapRules.penGate(field)
 			-- Start from several spots around the Grassland.
-			for _, start in { { 200, 200 }, { 30, 330 }, { 330, 330 }, { 330, 20 }, { 150, 60 } } do
+			-- Including just outside its own fence on each side (inside the
+			-- margin), where a tossed cow often lands (build 26R).
+			local half = field.size / 2 + 2
+			local starts = {
+				{ 200, 200 },
+				{ 30, 330 },
+				{ 330, 330 },
+				{ 330, 20 },
+				{ 150, 60 },
+				{ field.x + half, field.z + 5 },
+				{ field.x - half, field.z - 5 },
+				{ field.x + 5, field.z + half },
+				{ field.x - 5, field.z - half },
+			}
+			for _, start in starts do
 				local path = MapRules.cowHomePath(
 					boxes,
 					start[1],
@@ -1007,7 +1021,8 @@ return function(t)
 					"lines up outside the gate"
 				)
 				-- No walk up to the gate goes through a hay row, the shed,
-				-- a pen or the safe field (skipping boxes the start is in).
+				-- a pen or the safe field (the first step out of a box the
+				-- start is in goes straight out of it).
 				local x, z = start[1], start[2]
 				for i = 1, n - 2 do
 					for _, box in boxes do
@@ -1018,6 +1033,11 @@ return function(t)
 							)
 						end
 					end
+					local pen = { field.x, field.z, field.size / 2, field.size / 2, 1, 0 }
+					t.expect(
+						not MapRules.crossesBox(pen, x, z, path[i][1], path[i][2]),
+						"round its pen, not through it"
+					)
 					x, z = path[i][1], path[i][2]
 				end
 			end

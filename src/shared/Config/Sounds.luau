@@ -83,7 +83,10 @@ Sounds.pitchBy = table.freeze({})
 -- Volume share by sound name (1 is `volume`), wherever it plays
 -- (build 26C, Wylie).
 Sounds.volumeBy = table.freeze({
-	squelch = 0.8,
+	-- 0.8 until build 26R, then 75% of that (Wylie).
+	squelch = 0.6,
+	-- The moo, 75% (Wylie, build 26R).
+	cow = 0.75,
 	river = 0.5,
 	gateChain = 1.3,
 	buzz = 1.2,
@@ -99,6 +102,8 @@ Sounds.volume = 0.6
 -- the rest are heard up to 120 studs.
 Sounds.hearingBy = table.freeze({
 	plantDrop = 40,
+	-- A cow's moo as it stops (build 26R; distance my pick).
+	cow = 40,
 })
 
 -- Creature sounds (build 26, played by Controllers/CreatureSounds on each
@@ -114,7 +119,6 @@ Sounds.creatureCheckSeconds = 0.25
 
 -- The sound each creature loops while moving (sleeping bats don't).
 Sounds.creatureLoops = table.freeze({
-	cow = "cow",
 	fly = "fly",
 	spider = "crawler",
 	bullAnt = "crawler",
@@ -154,8 +158,9 @@ Sounds.creatureFright = table.freeze({
 	bombardierBeetle = table.freeze({ replaces = true }),
 })
 
--- Cows (parts named `cowPartName` in the Creatures folder) loop `cow`
--- like a creature (build 26C).
+-- Cows (parts named `cowPartName` in the Creatures folder) looped `cow`
+-- like a creature (build 26C). Since build 26R (Wylie) a cow moos once as
+-- each stop starts instead (Controllers/Cows).
 Sounds.cowPartName = "Cow"
 
 -- Plants walking (build 26C, Controllers/PlantSounds): any plant within

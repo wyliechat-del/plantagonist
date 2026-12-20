@@ -21,7 +21,10 @@ local RunService = game:GetService("RunService")
 
 local CowModel = require(ReplicatedStorage.Shared.Config.CowModel)
 local CowMoves = require(ReplicatedStorage.Shared.Config.CowMoves)
+local Creatures = require(ReplicatedStorage.Shared.Config.Creatures)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
+
+local Effects = require(script.Parent.Effects)
 
 local Cows = {}
 
@@ -31,6 +34,8 @@ type State = {
 	connections: { RBXScriptConnection },
 	-- The way the model faces now (radians about up).
 	yaw: number?,
+	-- The stop it last mooed for (its CowModeStart).
+	mooedFor: number?,
 }
 
 type Pose = { cf: CFrame, size: Vector3 }
@@ -135,6 +140,14 @@ local function step(dt: number)
 		local mode = root:GetAttribute("CowMode")
 		local start = root:GetAttribute("CowModeStart")
 		local since = if type(start) == "number" then math.max(0, now - start) else 0
+		-- One moo as each stop starts (build 26R, Wylie), not for a stop
+		-- already going when this player first sees the cow.
+		if mode == "pause" and type(start) == "number" and state.mooedFor ~= start then
+			state.mooedFor = start
+			if since < CowModel.lateMooSeconds then
+				Effects.playSound(CowModel.moo, root.Position)
+			end
+		end
 		local look = root.CFrame.LookVector
 		local target = math.atan2(-look.X, -look.Z)
 		local frame
@@ -158,8 +171,12 @@ local function step(dt: number)
 			event, share = "held", (since % CowMoves.heldSeconds) / CowMoves.heldSeconds
 		end
 		local phase = root:GetAttribute("CowPhase")
-		local loop = ((now + (if type(phase) == "number" then phase else 0)) % CowMoves.loopSeconds)
-			/ CowMoves.loopSeconds
+		-- The walk was drawn at scale 1 for CowMoves.walkSpeed; a bigger cow
+		-- takes longer steps, so each loop takes longer at the game's speed
+		-- and the hooves don't slide.
+		local loopSeconds = CowMoves.loopSeconds * scale * CowMoves.walkSpeed / Creatures.cows.speed
+		local loop = ((now + (if type(phase) == "number" then phase else 0)) % loopSeconds)
+			/ loopSeconds
 
 		for _, part in state.parts do
 			local pose: Pose = {

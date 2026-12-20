@@ -315,6 +315,13 @@ local function roar(model: Instance, seconds: number)
 	tween:Play()
 end
 
+-- Plays sound `name` (Sounds.ids) once, at `position` if given (fading
+-- with distance as server sounds do). Used by other controllers (the cow
+-- poo squelch, the moo; build 26R).
+function Effects.playSound(name: string, position: Vector3?)
+	playSound(name, position)
+end
+
 function Effects.start()
 	Remotes.event("Effect").OnClientEvent:Connect(function(kind, data)
 		local info = if type(data) == "table" then data else {}

@@ -2534,8 +2534,12 @@ local function spawnCows()
 		local field = fields[(index - 1) % #fields + 1]
 		local part = Util.part({
 			Name = "Cow",
-			Size = Vector3.new(3, 3.5, 6),
-			Position = Vector3.new(field.x, 2, field.z),
+			Size = Vector3.new(
+				CreaturesConfig.cows.blockSize[1],
+				CreaturesConfig.cows.blockSize[2],
+				CreaturesConfig.cows.blockSize[3]
+			),
+			Position = Vector3.new(field.x, CreaturesConfig.cows.standHeight, field.z),
 			Color = Color3.fromRGB(240, 240, 240),
 			CanCollide = false,
 			Parent = folder,

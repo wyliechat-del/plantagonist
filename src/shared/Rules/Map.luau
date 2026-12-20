@@ -1046,8 +1046,10 @@ end
 -- from (x, z) the shortest way round `boxes` (MapRules.cowObstacles) to
 -- `approach` studs outside the gate, then through the gate to `inside`
 -- studs into the pen. Returns the points to walk to, in order ({ x, z }
--- each, not counting the start). Boxes the start or the gate spot are in
--- don't count for walks from that point.
+-- each, not counting the start). A start inside a box (a cow landed next
+-- to its pen, inside the margin) first steps straight out of it the
+-- shortest way (build 26R, Wylie: round the pen, not through it); a gate
+-- spot inside a box doesn't count that box for walks to it.
 function MapRules.cowHomePath(
 	boxes: { { number } },
 	x: number,
@@ -1059,6 +1061,29 @@ function MapRules.cowHomePath(
 ): { { number } }
 	local gate, out = MapRules.penGate(field)
 	local goal = { gate[1] + out[1] * approach, gate[2] + out[2] * approach }
+	-- Step out of any box the start is in (a few times, for overlaps).
+	local escape = {}
+	for _ = 1, 4 do
+		local within = nil
+		for _, box in boxes do
+			if MapRules.inBox(box, x, z) then
+				within = box
+				break
+			end
+		end
+		if within == nil then
+			break
+		end
+		local a, c = inBox(within, x, z)
+		if within[3] - math.abs(a) <= within[4] - math.abs(c) then
+			a = (if a >= 0 then 1 else -1) * (within[3] + cornerGap)
+		else
+			c = (if c >= 0 then 1 else -1) * (within[4] + cornerGap)
+		end
+		x = within[1] + a * within[5] - c * within[6]
+		z = within[2] + a * within[6] + c * within[5]
+		table.insert(escape, { x, z })
+	end
 	-- Points: the start, the goal and every box corner (just outside it).
 	local points = { { x, z }, goal }
 	for _, box in boxes do
@@ -1073,8 +1098,8 @@ function MapRules.cowHomePath(
 	local function clear(i: number, j: number): boolean
 		local p, q = points[i], points[j]
 		for _, box in boxes do
-			local skip = (i <= 2 and MapRules.inBox(box, p[1], p[2]))
-				or (j <= 2 and MapRules.inBox(box, q[1], q[2]))
+			local skip = (i == 2 and MapRules.inBox(box, p[1], p[2]))
+				or (j == 2 and MapRules.inBox(box, q[1], q[2]))
 			if not skip and MapRules.crossesBox(box, p[1], p[2], q[1], q[2]) then
 				return false
 			end
@@ -1109,12 +1134,16 @@ function MapRules.cowHomePath(
 			end
 		end
 	end
-	local path = {}
+	local path = escape
 	if best[2] < math.huge then
 		local k = 2
+		local way = {}
 		while k ~= 1 do
-			table.insert(path, 1, points[k])
+			table.insert(way, 1, points[k])
 			k = from[k]
+		end
+		for _, point in way do
+			table.insert(path, point)
 		end
 	else
 		-- No clear way: straight to the gate.
