@@ -16,13 +16,19 @@ Motion (keys: [time 0..1, offset, scale, turn about the mover's axis]):
   right front), each leg swinging about its hip with the hoof flat on the
   ground while it pushes back (no sliding at WALK_SPEED), the body bobbing
   twice a step, the head nodding and the tail swishing. LOOP_SECONDS a loop.
+  "onEvent": "pause" (PAUSE_SECONDS, Wylie v2): standing still, the tail
+  swooshes side to side and the ears wiggle (each its own flicks).
+  "onEvent": "held" (HELD_SECONDS, Wylie v2): picked up, the game turns the
+  cow upside down; all four legs wave about at random and the tail flops
+  over the other way (towards the cow's back, which is now the ground side).
 
 Parts:
   Body, BodyBlack, BodyLine     white body box, its black blocks, keyline
   Head, HeadBlack, HeadLine     white head box, black eye blocks, keyline
   Muzzle, Nostrils              black muzzle block, dark grey nostrils
   Eyes, Glints                  black eyes, white glints
-  Ears, Horns (+ lines)         black ears, cream horns
+  EarR, EarL (+Line each)       black ears, each wiggles about its root
+  Horns, HornLine               cream horns
   Udder, UdderLine              pink
   Tail, TailLine                white tail, black tuft
   LegRF, LegLF, LegRB, LegLB    each leg: white, its black (hoof and
@@ -92,6 +98,29 @@ TAIL_PATH = [(0.0, 2.75, 2.1), (0.0, 2.55, 2.32), (0.0, 2.05, 2.4), (0.0, 1.6, 2
 TAIL_R = 0.06
 TUFT = ((0.0, 1.42, 2.38), (0.12, 0.22, 0.12), 0.06)
 TAIL_HINGE = (0.0, 2.75, 2.1)
+EAR_ROOT_X = 0.62                     # where an ear meets the head side
+EAR_WIGGLE = 34                       # degrees up and down per flick
+# Pause (Wylie v2): stops for 3 s between 3 s walks.
+PAUSE_SECONDS = 3.0
+PAUSE_SWOOSH = 38                      # degrees either side
+PAUSE_SWOOSHES = 4                     # full side to side swings in the pause
+EAR_FLICKS = {"R": [0.35, 1.5, 2.35], "L": [0.8, 1.85, 2.6]}   # seconds each flick starts
+FLICK_SECONDS = 0.4                    # a flick: up, down, up, back
+# Held (Wylie v2): upside down in a plant's jaws.
+HELD_SECONDS = 2.0                     # one loop; the game repeats it while held
+HELD_SAMPLES = 60
+LEG_WAVE = 38                          # degrees, the biggest a leg waves
+# Each leg's two waves (forward/back about x, out/in about z): (cycles per
+# loop, phase) for the two sine waves mixed 60:40, so it looks random.
+LEG_WAVES = {
+    "RF": ((5, 0.1, 9, 0.6), (4, 0.3, 7, 0.2)),
+    "LF": ((6, 0.7, 11, 0.2), (3, 0.8, 8, 0.5)),
+    "RB": ((4, 0.4, 10, 0.9), (5, 0.6, 9, 0.1)),
+    "LB": ((7, 0.2, 9, 0.4), (4, 0.9, 6, 0.7)),
+}
+TAIL_FLOP = -168                       # degrees about x: the tail over to the back's side
+TAIL_FLOP_SECONDS = 0.25
+TAIL_WOBBLE = 8                        # degrees, as the legs kick
 # Walk.
 WALK_SPEED = 3.0                       # studs a second (Creatures.cows.speed)
 LEG_SWING = 25                         # degrees either side
@@ -223,7 +252,7 @@ def ears():
         m.apply_transform(trimesh.transformations.rotation_matrix(math.radians(-side * EAR_DROOP), (0, 0, 1)))
         m.apply_translation((side * c[0], c[1], c[2]))
         out.append(m)
-    return kit.trimesh.util.concatenate(out)
+    return out                        # right, left
 
 
 def horns():
@@ -249,7 +278,7 @@ def build():
         for side in (1, -1):
             nostrils.append(kit.ellipsoid((side * c[0], c[1], c[2]), r, rings=6, segments=12))
     eye, glint = eyes()
-    ear = ears()
+    ear_r, ear_l = ears()
     horn = horns()
     udder, _ = rounded_box(*UDDER)
     teats = []
@@ -262,16 +291,18 @@ def build():
     parts = {
         "Body": body_w, "BodyBlack": body_b, "BodyLine": kit.outline_shell(body, KEYLINE_W),
         "Head": head_w, "HeadBlack": head_b,
-        "HeadLine": cat([kit.outline_shell(m, KEYLINE_W) for m in (head, muzzle, ear)]),
+        "HeadLine": cat([kit.outline_shell(m, KEYLINE_W) for m in (head, muzzle)]),
+        "EarR": ear_r, "EarL": ear_l,
+        "EarRLine": kit.outline_shell(ear_r, KEYLINE_W), "EarLLine": kit.outline_shell(ear_l, KEYLINE_W),
         "Muzzle": muzzle, "Nostrils": cat(nostrils),
         "Eyes": eye, "Glints": glint,
-        "Ears": ear, "Horns": horn, "HornLine": kit.outline_shell(horn, KEYLINE_W * 0.8),
+        "Horns": horn, "HornLine": kit.outline_shell(horn, KEYLINE_W * 0.8),
         "Udder": udder_all, "UdderLine": kit.outline_shell(udder_all, KEYLINE_W * 0.8),
         "Tail": tail, "Tuft": tuft, "TailLine": kit.outline_shell(cat([tuft]), KEYLINE_W * 0.8),
     }
     colours = {"Body": WHITE, "BodyBlack": BLACK, "BodyLine": LINE, "Head": WHITE, "HeadBlack": BLACK,
                "HeadLine": LINE, "Muzzle": BLACK, "Nostrils": GREY, "Eyes": BLACK, "Glints": WHITE,
-               "Ears": BLACK, "Horns": HORN, "HornLine": LINE, "Udder": PINK, "UdderLine": LINE,
+               "EarR": BLACK, "EarL": BLACK, "EarRLine": LINE, "EarLLine": LINE, "Horns": HORN, "HornLine": LINE, "Udder": PINK, "UdderLine": LINE,
                "Tail": WHITE, "Tuft": BLACK, "TailLine": LINE}
     hips = {}
     for name in LEGS:
@@ -283,19 +314,65 @@ def build():
 
     z, one = [0, 0, 0], [1, 1, 1]
     us = [i / LOOP_SAMPLES for i in range(LOOP_SAMPLES + 1)]
-    head_group = ["Head", "HeadBlack", "HeadLine", "Muzzle", "Nostrils", "Eyes", "Glints", "Ears", "Horns", "HornLine"]
+    head_group = ["Head", "HeadBlack", "HeadLine", "Muzzle", "Nostrils", "Eyes", "Glints", "EarR", "EarL", "EarRLine", "EarLLine",
+                  "Horns", "HornLine"]
     tail_group = ["Tail", "Tuft", "TailLine"]
     body_group = ["Body", "BodyBlack", "BodyLine", "Udder", "UdderLine"] + head_group + tail_group
     moving = []
+    still = ["pause", "held"]
     # Innermost first: tail swish, head nod, then the body bob carrying both.
     moving.append({"parts": tail_group, "hinge": list(TAIL_HINGE), "axis": [0, 0, 1], "linear": True,
+                   "stillDuring": still,
                    "keys": [[q(u), z, one, round(TAIL_SWISH * math.sin(2 * math.pi * u), 3)] for u in us]})
+    # Pause: a big tail swoosh, easing in and out.
+    ps = [i / 60 for i in range(61)]
+    ease = lambda u, edge=0.08: min(1.0, u / edge, (1 - u) / edge)
+    moving.append({"parts": tail_group, "hinge": list(TAIL_HINGE), "axis": [0, 0, 1], "linear": True,
+                   "onEvent": "pause",
+                   "keys": [[q(u), z, one, round(PAUSE_SWOOSH * ease(u) * math.sin(2 * math.pi * PAUSE_SWOOSHES * u), 3)]
+                            for u in ps]})
+    # Held: the tail flops over, then wobbles as the legs kick.
+    hs = [i / HELD_SAMPLES for i in range(HELD_SAMPLES + 1)]
+    flop = TAIL_FLOP_SECONDS / HELD_SECONDS
+    tail_keys = []
+    for u in hs:
+        if u < flop:
+            e = u / flop
+            a = TAIL_FLOP * (e * e * (3 - 2 * e)) * 1.06    # a little past, then settles
+        else:
+            a = TAIL_FLOP + TAIL_WOBBLE * math.sin(2 * math.pi * 6 * u) * min(1.0, (u - flop) / 0.05)
+        tail_keys.append([q(u), z, one, round(a, 3)])
+    moving.append({"parts": tail_group, "hinge": list(TAIL_HINGE), "axis": [1, 0, 0], "linear": True,
+                   "onEvent": "held", "keys": tail_keys})
+    # Ears: each flicks up and down a few times in the pause.
+    for side, sign in (("R", 1), ("L", -1)):
+        keys = [[0, z, one, 0]]
+        for t0 in EAR_FLICKS[side]:
+            f = lambda t: q(t / PAUSE_SECONDS)
+            d = FLICK_SECONDS / 4
+            keys += [[f(t0), z, one, 0], [f(t0 + d), z, one, EAR_WIGGLE * sign], [f(t0 + 2 * d), z, one, -EAR_WIGGLE * 0.5 * sign],
+                     [f(t0 + 3 * d), z, one, EAR_WIGGLE * 0.6 * sign], [f(t0 + 4 * d), z, one, 0]]
+        keys.append([1, z, one, 0])
+        hinge = [sign * EAR_ROOT_X, EAR[0][1], EAR[0][2]]
+        moving.append({"parts": [f"Ear{side}", f"Ear{side}Line"], "hinge": hinge, "axis": [0, 0, 1],
+                       "onEvent": "pause", "keys": keys})
     moving.append({"parts": head_group, "hinge": list(NECK), "axis": [1, 0, 0], "linear": True,
+                   "stillDuring": still,
                    "keys": [[q(u), z, one, round(NOD * math.sin(4 * math.pi * u), 3)] for u in us]})
-    moving.append({"parts": body_group, "hinge": [0, 0, 0], "linear": True,
+    moving.append({"parts": body_group, "hinge": [0, 0, 0], "linear": True, "stillDuring": still,
                    "keys": [[q(u), [0, round(BOB * (1 - math.cos(4 * math.pi * u)) / 2, 4), 0], one, 0] for u in us]})
     reach = LEG_LEN * math.sin(math.radians(LEG_SWING))
     for name in LEGS:
+        legs = [f"Leg{name}", f"Leg{name}Black", f"Leg{name}Line"]
+        # Held: two waves (about x, then about z), loop starts and ends at rest.
+        for axis, (f1, p1, f2, p2) in zip(([1, 0, 0], [0, 0, 1]), LEG_WAVES[name]):
+            keys = []
+            for u in hs:
+                w = 0.6 * math.sin(2 * math.pi * (f1 * u + p1)) + 0.4 * math.sin(2 * math.pi * (f2 * u + p2))
+                w0 = 0.6 * math.sin(2 * math.pi * p1) + 0.4 * math.sin(2 * math.pi * p2)
+                keys.append([q(u), z, one, round(LEG_WAVE * (w - w0 * (1 - min(1.0, u / 0.1))), 3)])
+            moving.append({"parts": legs, "hinge": r3(hips[name]), "axis": axis, "linear": True,
+                           "onEvent": "held", "keys": keys})
         keys = []
         for u in us:
             c = (u - PHASES[name]) % 1
@@ -304,16 +381,17 @@ def build():
                 foot = -reach + 2 * reach * c / STANCE
                 lift = 0.0
             else:
-                s = (c - STANCE) / (1 - STANCE)
-                e = (1 - math.cos(math.pi * s)) / 2
+                s_ = (c - STANCE) / (1 - STANCE)
+                e = (1 - math.cos(math.pi * s_)) / 2
                 foot = reach - 2 * reach * e
-                lift = HOOF_LIFT * math.sin(math.pi * s)
+                lift = HOOF_LIFT * math.sin(math.pi * s_)
             # Foot z = -L sin(turn) for a turn about +x.
             turn = math.degrees(math.asin(max(-1, min(1, -foot / LEG_LEN))))
             keys.append([q(u), [0, round(lift, 4), 0], one, round(turn, 3)])
-        moving.append({"parts": [f"Leg{name}", f"Leg{name}Black", f"Leg{name}Line"], "hinge": r3(hips[name]),
-                       "axis": [1, 0, 0], "linear": True, "keys": keys})
+        moving.append({"parts": legs, "hinge": r3(hips[name]), "axis": [1, 0, 0], "linear": True,
+                       "stillDuring": still, "keys": keys})
     extras = {"moving": moving, "loopSeconds": LOOP_SECONDS, "walkSpeed": WALK_SPEED,
+              "eventSeconds": {"pause": PAUSE_SECONDS, "held": HELD_SECONDS},
               "motionFrames": 14, "motionView": {"azimuth": -60, "elevation": 15},
               "previewBackground": "#cfe3f2"}
     return parts, colours, extras

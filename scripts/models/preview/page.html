@@ -94,9 +94,10 @@ function setOpacity(m, opacity) {
 window.draw = ({ azimuth = 0, elevation = 0, time: clock = null, hide = [], show = [], zoom = 1, event = null,
                  alwaysTime, alwaysBlend = 1, lift = 0, aim: aimAt = null, stillBlend = 0, seconds = null,
                  place = null, extras = [] }) => {
-  // `place` moves and turns the whole model ({ offset: [x, y, z], turn: degrees about up }).
+  // `place` moves and turns the whole model ({ offset: [x, y, z], turn: degrees about up, roll }).
   root.position.set(...(place?.offset || [0, 0, 0]));
-  root.rotation.set(0, THREE.MathUtils.degToRad(place?.turn || 0), 0);
+  // `roll` (degrees about the model's forward axis) turns it over (the cow held upside down).
+  root.rotation.set(0, THREE.MathUtils.degToRad(place?.turn || 0), THREE.MathUtils.degToRad(place?.roll || 0), "YXZ");
   for (const o of [...extrasGroup.children]) { extrasGroup.remove(o); o.geometry.dispose(); o.material.dispose(); }
   for (const x of extras) {
     const geo = x.box ? new THREE.BoxGeometry(...x.box) : new THREE.SphereGeometry(x.r, 16, 12);
