@@ -7,18 +7,44 @@
 ]]
 
 local CollectionService = game:GetService("CollectionService")
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CowPooModel = require(ReplicatedStorage.Shared.Config.CowPooModel)
+local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
-
-local Effects = require(script.Parent.Effects)
 
 local CowPoo = {}
 
--- The splat each poo last played its squelch for (build 26R).
+-- The splat each poo last played its squelch for (build 26R), and its
+-- squelch Sound, made and loaded when the poo is first seen so it plays at
+-- once (build 26S).
 local squelched: { [Instance]: number } = {}
+local squelches: { [Instance]: Sound } = {}
+
+local function squelchFor(root: Instance): Sound?
+	local existing = squelches[root]
+	if existing then
+		return existing
+	end
+	local id = Sounds.ids.squelch
+	if id == nil or id == "" or not root:IsA("BasePart") then
+		return nil
+	end
+	local sound = Instance.new("Sound")
+	sound.Name = "Squelch"
+	sound.SoundId = id
+	sound.Volume = Sounds.volume * (Sounds.volumeBy.squelch or 1)
+	sound.RollOffMode = Enum.RollOffMode.Linear
+	sound.RollOffMaxDistance = CowPooModel.squelchHearing
+	sound.Parent = root
+	squelches[root] = sound
+	task.spawn(function()
+		ContentProvider:PreloadAsync({ sound })
+	end)
+	return sound
+end
 
 local function number(root: Instance, name: string, default: number): number
 	local value = root:GetAttribute(name)
@@ -41,6 +67,9 @@ end
 local function step(now: number)
 	for _, root in CollectionService:GetTagged(CowPooModel.tag) do
 		local start = root:GetAttribute("PooEvent")
+		if start == nil then
+			squelchFor(root)
+		end
 		local base = root:GetAttribute("PooBase")
 		if type(start) ~= "number" or typeof(base) ~= "CFrame" then
 			continue
@@ -49,9 +78,29 @@ local function step(now: number)
 		local into = now - start
 		if squelched[root] ~= start and into >= CowPooModel.squelchAt then
 			squelched[root] = start
-			if into < CowPooModel.squelchAt + CowPooModel.lateSoundSeconds then
-				local at = if root:IsA("BasePart") then root.Position else nil
-				Effects.playSound("squelch", at)
+			local sound = squelchFor(root)
+			if
+				sound
+				and root:IsA("BasePart")
+				and into < CowPooModel.squelchAt + CowPooModel.lateSoundSeconds
+			then
+				-- The poo goes after the splat, so the sound moves to a spot
+				-- of its own on the ground (loaded already) and goes when done.
+				local spot = Instance.new("Attachment")
+				spot.WorldPosition = root.Position
+				spot.Parent = workspace.Terrain
+				sound.Parent = spot
+				squelches[root] = nil
+				sound.Ended:Once(function()
+					spot:Destroy()
+				end)
+				task.delay(CowPooModel.squelchCleanupSeconds, function()
+					if spot.Parent then
+						spot:Destroy()
+					end
+				end)
+				sound.TimePosition = CowPooModel.squelchStart
+				sound:Play()
 			end
 		end
 		local share = math.clamp((now - start) / CowPooModel.eventSeconds, 0, 1)
@@ -85,6 +134,7 @@ end
 function CowPoo.start()
 	CollectionService:GetInstanceRemovedSignal(CowPooModel.tag):Connect(function(root)
 		squelched[root] = nil
+		squelches[root] = nil
 	end)
 	RunService.RenderStepped:Connect(function()
 		step(workspace:GetServerTimeNow())

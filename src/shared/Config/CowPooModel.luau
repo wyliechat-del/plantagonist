@@ -44,11 +44,19 @@ CowPooModel.colours = table.freeze({
 	BlobRim8 = table.freeze({ 0, 0, 0 }),
 })
 CowPooModel.eventSeconds = 1.2
--- The squelch (Sounds.ids.squelch) plays this many seconds into the splat,
--- as the coil squashes and the blobs fly out (build 26R, Wylie: in time
--- with the splat). Not if this player first sees the splat later than
--- `lateSoundSeconds` into it.
-CowPooModel.squelchAt = 0.05
+-- The squelch (Sounds.ids.squelch, 3 s long) plays this many seconds into
+-- the splat, as the coil squashes and the blobs fly out (build 26R, Wylie:
+-- in time with the splat). Build 26S: Wylie heard it almost 1 s late, so
+-- it starts `squelchStart` seconds into the sound (skipping the quiet
+-- start; my guess, I couldn't listen to it) from a Sound made and loaded
+-- when the poo is first seen. It is heard up to `squelchHearing` studs.
+-- Not if this player first sees the splat later than `lateSoundSeconds`
+-- into it.
+CowPooModel.squelchAt = 0
+CowPooModel.squelchStart = 0.85
+CowPooModel.squelchHearing = 120
+-- Its sound is cleared up this long after it starts, if it hasn't ended.
+CowPooModel.squelchCleanupSeconds = 5
 CowPooModel.lateSoundSeconds = 0.3
 CowPooModel.moves = table.freeze({
 	table.freeze({
