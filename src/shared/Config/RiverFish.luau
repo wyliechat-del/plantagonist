@@ -116,7 +116,7 @@ RiverFish.driftSpeed = 0.8
 -- take spots in a ring outside the oval, out to `outerScale` times its
 -- size.
 RiverFish.outerFish = 2
-RiverFish.outerScale = 2
+RiverFish.outerScale = 3 -- 2 in build 26X; Wylie: stray further
 -- Fish closer than `gap` push apart (studs a second at zero distance).
 RiverFish.gap = 1.3 -- 1 until build 26W; grown with the fish
 RiverFish.gapPush = 5
