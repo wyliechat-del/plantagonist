@@ -87,6 +87,19 @@ return function(t)
 		end
 	end)
 
+	t.test("the River bat keeps to the marsh side, never over the river", function()
+		for _, info in BatPaths.paths do
+			if info.name ~= "River" then
+				continue
+			end
+			local path = BatFlight.sample(info.points, BatPaths.step)
+			for n = 0, path.count - 1 do
+				local x, z = BatFlight.at(path, n * path.step)
+				t.expect(not MapRules.inRiver(Map, x, z), `({x}, {z}) is over the river`)
+			end
+		end
+	end)
+
 	t.test("every bat path is a loop in its own quarter's part of the map", function()
 		t.expectEqual(#BatPaths.paths, 6)
 		local byTerritory = {}

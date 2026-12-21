@@ -37,8 +37,9 @@ BatModel.tag = "BatModel"
 -- above the ground. Low things on the way (hay, fences, rocks, grass
 -- clumps up to `obstacleReach` tall) are flown over with `obstacleGap`
 -- to spare; the height eases over `smoothStuds` either side, so it climbs
--- before it gets there.
-BatModel.speed = 12
+-- before it gets there. Speed 12 in build 27A; Wylie, build 27D:
+-- slightly slower.
+BatModel.speed = 10
 BatModel.height = 6
 BatModel.obstacleReach = 8
 BatModel.obstacleGap = 2.5

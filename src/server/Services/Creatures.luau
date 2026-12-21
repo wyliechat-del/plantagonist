@@ -32,6 +32,8 @@ local FlyModel = require(ReplicatedStorage.Shared.Config.FlyModel)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
+local SleepingBatModel = require(ReplicatedStorage.Shared.Config.SleepingBatModel)
+local SleepingBatMoves = require(ReplicatedStorage.Shared.Config.SleepingBatMoves)
 local SnailModel = require(ReplicatedStorage.Shared.Config.SnailModel)
 local SnakeModel = require(ReplicatedStorage.Shared.Config.SnakeModel)
 local ToadModel = require(ReplicatedStorage.Shared.Config.ToadModel)
@@ -265,12 +267,22 @@ local function randomFieldPoint(): (number, number)
 end
 
 -- Ground under a creature. In a tunnel it is under the rock, so the ray
--- (which stops on top of the rock) would put it on the roof.
-local function groundFor(area: string, x: number, z: number): number
+-- (which stops on top of the rock) would put it on the roof. Swimmers
+-- (eels, blowfish) look through the river's bridges, so a leap or bounce
+-- across one comes down in the water, not on the deck (Wylie, build 27D).
+local function groundFor(area: string, x: number, z: number, swimmer: boolean?): number
 	if area == "Tunnel" and MapRules.inTunnel(Map, HillsShape, x, z) then
 		return Map.groundY
 	end
+	if swimmer then
+		return MapBuilder.groundUnderBridgesY(x, z, false)
+	end
 	return MapBuilder.groundY(x, z)
+end
+
+-- Whether a creature swims (and so looks through the bridges).
+local function swims(id: string): boolean
+	return CreaturesConfig.leapSwim[id] ~= nil or CreaturesConfig.puffer[id] ~= nil
 end
 
 local flyWarned = false
@@ -1551,6 +1563,79 @@ local function dressBat(root: BasePart): number?
 	return (BatMoves.modelTop - c[2]) * scale
 end
 
+local sleepingBatWarned = false
+
+-- Dresses a sleeping bat's root part (the block that is caught and eaten)
+-- with a copy of the SleepingBat model from ServerStorage (build 27D), its
+-- feet at the top of the block (against the branch or roof it hangs from).
+-- Each part keeps its place from the root (`RestOffset`) and its size
+-- (`RestSize`); the client draws the rocking and the wing stretch. Returns
+-- the model's lowest point below the root's middle, or nil (with one
+-- warning) without the model.
+local function dressSleepingBat(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(SleepingBatModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not sleepingBatWarned then
+			sleepingBatWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {SleepingBatModel.model}; sleeping bats stay plain blocks. Import models/creatures/{SleepingBatModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "SleepingBatModel"
+	local scale = SleepingBatModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(SleepingBatModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = SleepingBatModel.importTurn,
+		frontPart = SleepingBatModel.frontPart,
+		rightPart = SleepingBatModel.rightPart,
+		bodyCentre = SleepingBatMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	local half = root.Size.Y / 2
+	local c = SleepingBatMoves.bodyCentre
+	-- The body's middle sits this far from the root's middle, so the feet
+	-- (the model's origin) are at the block's top.
+	local lift = CFrame.new(0, c[2] * scale + half, 0)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local colour = SleepingBatMoves.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
+			local rest = lift * origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	root:SetAttribute(
+		"SleepingBatOrigin",
+		lift.Position - Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale
+	)
+	root:SetAttribute("SleepingBatSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("SleepingBatScale", scale)
+	-- Its own clock, so the sleeping bats don't all rock together.
+	root:SetAttribute("SleepingBatPhase", Util.random() * SleepingBatMoves.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, SleepingBatModel.tag)
+	return -SleepingBatMoves.modelBottom * scale - half
+end
+
 -- Where a perched creature's block sits: its bottom on the perch, its top
 -- along the perch's `up`, facing `forward`.
 local function perchCFrame(position: Vector3, up: Vector3, forward: Vector3, half: number): CFrame
@@ -1606,7 +1691,7 @@ local function spawnCreature(id: string, territory: string, native: boolean)
 		Name = id,
 		Shape = if id == "fly" then Enum.PartType.Ball else Enum.PartType.Block,
 		Size = Vector3.one * size,
-		Position = Vector3.new(x, groundFor(area, x, z) + size / 2, z),
+		Position = Vector3.new(x, groundFor(area, x, z, swims(id)) + size / 2, z),
 		Color = colour,
 		CanCollide = false,
 		CanTouch = false,
@@ -1709,7 +1794,9 @@ function spawnRoosting(roost: any)
 	local part = Util.part({
 		Name = id,
 		Size = Vector3.one * size,
-		CFrame = CFrame.lookAt(position, facing) * CFrame.Angles(0, 0, math.pi),
+		-- Upright, facing out: the model hangs from the block's top
+		-- (build 27D; a plain block turned upside down before).
+		CFrame = CFrame.lookAt(position, facing),
 		Color = Util.colour(PowerUpsConfig.families[info.family].colour),
 		CanCollide = false,
 		CanTouch = false,
@@ -1717,7 +1804,8 @@ function spawnRoosting(roost: any)
 	})
 	part:SetAttribute("CreatureId", id)
 	part:SetAttribute("Sleeping", true)
-	Util.label(part, info.name, -(size / 2 + 1))
+	local bottom = dressSleepingBat(part)
+	Util.label(part, info.name, -((bottom or size / 2) + SleepingBatModel.labelGap))
 	local creature: Creature = {
 		id = id,
 		part = part,
@@ -2272,7 +2360,7 @@ function blowfishMiddle(
 	dt: number
 ): number
 	local scale = BlowfishModel.scale
-	local water = MapBuilder.groundOrWaterY(x, z)
+	local water = MapBuilder.groundUnderBridgesY(x, z, true)
 	local onGrass = MapBuilder.groundMaterial(x, z)
 		== (Enum.Material :: any)[EelModel.grassMaterial]
 	local land = ground + (if onGrass then EelModel.grassLift else 0)
@@ -2365,7 +2453,8 @@ local function moveTick(dt: number)
 		end
 		local isFly = creature.id == "fly"
 		local oldX, oldZ = creature.x, creature.z
-		local oldGround = groundFor(creature.area, oldX, oldZ)
+		local swimsHere = swims(creature.id)
+		local oldGround = groundFor(creature.area, oldX, oldZ, swimsHere)
 		local leapSwim = CreaturesConfig.leapSwim[creature.id]
 		local puffer = CreaturesConfig.puffer[creature.id]
 		-- Swimmers whose flee can carry them out of the water.
@@ -2575,7 +2664,7 @@ local function moveTick(dt: number)
 			endDodge(creature, now)
 			newTarget(creature)
 		end
-		local ground = groundFor(creature.area, nx, nz)
+		local ground = groundFor(creature.area, nx, nz, swimsHere)
 		if not isFly and ground - oldGround > CreaturesConfig.maxClimb then
 			-- Too steep (a hill or wall): stay put and head somewhere else.
 			nx, nz, ground = oldX, oldZ, oldGround
@@ -2620,7 +2709,8 @@ local function moveTick(dt: number)
 		if leapSwim then
 			-- Swims at the surface (its back out of the water), lies on the
 			-- ground on land, and eases between the two.
-			local surface = MapBuilder.groundOrWaterY(nx, nz) - EelModel.waterline * EelModel.scale
+			local surface = MapBuilder.groundUnderBridgesY(nx, nz, true)
+				- EelModel.waterline * EelModel.scale
 			local onGrass = MapBuilder.groundMaterial(nx, nz)
 				== (Enum.Material :: any)[EelModel.grassMaterial]
 			local land = ground + (if onGrass then EelModel.grassLift else 0)
@@ -2894,6 +2984,27 @@ function Creatures.start()
 	for index, info in BatPaths.paths do
 		batLoops[index] = batLoop(info.points)
 		spawnFlying(index)
+	end
+	-- Sleeping bats under the Hills cave's roof (build 27D): the block's
+	-- top against the roof over each spot.
+	local hills = Map.Hills
+	for _, spot in hills.caveBats do
+		local x, z = spot[1], spot[2]
+		local roof =
+			batRay(Vector3.new(x, Map.groundY + 2, z), Vector3.new(0, hills.caveRockTop, 0))
+		if roof == nil then
+			warn(`[Creatures] no cave roof found over ({x}, {z}); no sleeping bat there`)
+			continue
+		end
+		local face = hills.caveBatsFace
+		local out = Vector3.new(face[1] - x, 0, face[2] - z).Unit
+		spawnRoosting({
+			x = x,
+			y = roof.Y - batSize / 2,
+			z = z,
+			out = { out.X, out.Z },
+			respawnSeconds = hills.caveBatRespawnSeconds,
+		})
 	end
 	if chameleons.everyPerch then
 		local perches = MapBuilder.chameleonPerches()

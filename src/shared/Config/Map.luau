@@ -732,6 +732,13 @@ Map.Hills = table.freeze({
 	caveWallHeight = 9,
 	caveClearance = 14,
 	caveArchReach = 10,
+	-- Two sleeping bats hang from the cave's roof (Wylie, build 27D), at
+	-- these { x, z }: near its sides, clear of the flying bat's way through
+	-- the cave (Config/BatPaths "Cave"), facing the cave's middle
+	-- `caveBatsFace`. Back `caveBatRespawnSeconds` after being eaten.
+	caveBats = table.freeze({ table.freeze({ 100, -284 }), table.freeze({ 128, -251 }) }),
+	caveBatsFace = table.freeze({ 116, -267 }),
+	caveBatRespawnSeconds = 5,
 	caveRockBottom = 16,
 	-- Rock over the cave is at least this high.
 	caveRockTop = 20,

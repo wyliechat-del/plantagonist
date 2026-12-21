@@ -32,12 +32,15 @@ BatPaths.paths = table.freeze({
 		{ 312, -218 }, { 300, -192 }, { 295, -162 }, { 288, -135 }, { 274, -84 }, { 266, -55 },
 		{ 252, -26 }, { 290, -14 }, { 334, -16 }, { 318, -30 }, { 290, -40 }, { 276, -68 },
 	}) }),
-	-- A slalom between the path lamps, then back under the moon bridge.
+	-- A slalom between the path lamps, then back over the marsh about 10
+	-- studs in from the water's edge (Wylie, build 27D: down the middle of
+	-- the river it was too hard to catch; it no longer goes under the moon
+	-- bridge). Plan picture: art/creatures/bat/bat-river-path-27D.png.
 	table.freeze({ name = "River", territory = "River", points = table.freeze({
-		{ -160, -128 }, { -170.6, -155.2 }, { -206.8, -175.5 }, { -204.6, -213.3 },
+		{ -140, -172 }, { -170.6, -155.2 }, { -206.8, -175.5 }, { -204.6, -213.3 },
 		{ -232.7, -241.7 }, { -222.2, -279.7 }, { -245.9, -309.4 }, { -225, -334 },
-		{ -170, -330 }, { -110, -300 }, { -62, -250 }, { -40, -205 }, { -70, -160 },
-		{ -120, -116 }, { -160, -82 }, { -195, -70 }, { -195, -100 },
+		{ -170, -330 }, { -110, -305 }, { -70, -305 }, { -52, -285 }, { -52, -255 },
+		{ -58, -225 }, { -72, -197 }, { -90, -179 }, { -110, -165 },
 	}) }),
 	-- Round the big trees.
 	table.freeze({ name = "Forest", territory = "Forest", points = table.freeze({
