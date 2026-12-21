@@ -27,6 +27,8 @@ export type Fish = {
 	heading: number,
 	speed: number,
 	delay: number,
+	-- Swims round the edge of the school, further out than the rest.
+	outer: boolean,
 	-- Spot in the school, in the lead's frame: back (studs behind the
 	-- lead) and side (studs to its right), and where it is drifting to.
 	back: number,
@@ -132,12 +134,23 @@ function FishSchool.project(line: Line, x: number, z: number): (number, number)
 	return bestAlong, bestAcross
 end
 
-local function pickSpot(config: any, random: () -> number): (number, number)
-	-- Even spread over an oval behind the lead.
+-- A spot in the school: anywhere in an oval behind the lead, or for an
+-- `outer` fish (build 26X) in the ring round it, out to
+-- `config.outerScale` times its size, never ahead of the lead.
+-- Spots are measured from the oval's middle.
+local function pickSpot(config: any, random: () -> number, outer: boolean?): (number, number)
 	local r = math.sqrt(random())
+	if outer then
+		r = 1 + (config.outerScale - 1) * random()
+	end
 	local angle = random() * TAU
-	local back = config.schoolFront + config.schoolBack * (0.5 + 0.5 * r * math.cos(angle))
+	local middle = config.schoolFront + config.schoolBack * 0.5
+	local back = middle + config.schoolBack * 0.5 * r * math.cos(angle)
 	local side = config.schoolWide * 0.5 * r * math.sin(angle)
+	if back < config.schoolFront then
+		-- Ahead of the lead: take the same spot behind the middle instead.
+		back = 2 * middle - back
+	end
 	return back, side
 end
 
@@ -182,7 +195,7 @@ function FishSchool.new(
 	for i = 1, config.perSchool do
 		local back, side = 0, 0
 		if i > 1 then
-			back, side = pickSpot(config, random)
+			back, side = pickSpot(config, random, i > config.perSchool - config.outerFish)
 		end
 		local driftBack, driftSide = back, side
 		local c, s = math.cos(heading), math.sin(heading)
@@ -191,6 +204,7 @@ function FishSchool.new(
 			z = z - s * back + c * side,
 			heading = heading,
 			speed = config.cruiseSpeed,
+			outer = i > 1 and i > config.perSchool - config.outerFish,
 			delay = if i == 1 then 0 else between(random, config.delayMin, config.delayMax),
 			back = back,
 			side = side,
@@ -289,7 +303,7 @@ local function stepFollower(
 	-- Drift the spot.
 	fish.driftTimer -= dt
 	if fish.driftTimer <= 0 then
-		fish.driftBack, fish.driftSide = pickSpot(config, random)
+		fish.driftBack, fish.driftSide = pickSpot(config, random, fish.outer)
 		fish.driftTimer = between(random, config.driftMin, config.driftMax)
 	end
 	local db, ds = fish.driftBack - fish.back, fish.driftSide - fish.side

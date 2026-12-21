@@ -43,7 +43,7 @@ RiverFish.triangles = table.freeze({
 RiverFish.material = "SmoothPlastic"
 -- Test label above each lead fish (build 26Va), seen through the water.
 RiverFish.label = table.freeze({
-	show = true,
+	show = false, -- off from build 26X (Wylie)
 	text = "River Fish",
 	height = 2.5, -- studs above the lead fish
 	width = 120, -- pixels
@@ -112,6 +112,11 @@ RiverFish.schoolWide = 4.5
 RiverFish.driftMin = 1.5
 RiverFish.driftMax = 4
 RiverFish.driftSpeed = 0.8
+-- Build 26X (Wylie: less clumping): this many followers in each school
+-- take spots in a ring outside the oval, out to `outerScale` times its
+-- size.
+RiverFish.outerFish = 2
+RiverFish.outerScale = 2
 -- Fish closer than `gap` push apart (studs a second at zero distance).
 RiverFish.gap = 1.3 -- 1 until build 26W; grown with the fish
 RiverFish.gapPush = 5
