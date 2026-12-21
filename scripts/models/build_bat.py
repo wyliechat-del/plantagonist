@@ -25,13 +25,12 @@ membrane never tears open:
 
 Motion (keys: [time 0..1, offset, scale, quaternion [x, y, z, w]], each wing
 part turning about the shoulder):
-  Normal (always, LOOP_SECONDS): 4 flaps in about 1.9 s (the downstroke
-  sweeps the wings right down with the hands bending in under the body; the
-  upstroke lifts them up over the head with the hands folded), then a 2 s
-  glide with the wings held out and the hands drooping (tips below the
-  elbows), and repeat. The body bobs with each downstroke and
+  Normal (always, STROKE_SECONDS + GLIDE_SECONDS): one round stroke (down
+  and forward, fold in under the body, lift forward past the head folded,
+  stretch out wide), then a 1 s glide on the outstretched wings with the
+  hands drooping (tips below the elbows), and repeat. The body bobs with each downstroke and
   sinks a little in the glide.
-  "onEvent": "flee" (FLEE_SECONDS, Wylie): fast flaps while it climbs to
+  "onEvent": "flee" (Wylie): 3 quicker strokes while it climbs to
   twice its height (FLEE_RISE studs up, preview only: the game moves the
   bat), then a 2 s glide back down to its normal height. The game plays
   the screech at the start.
@@ -196,54 +195,62 @@ def head_parts():
 
 
 # ---- Motion ----
-# v2 (Wylie): bigger strokes like the clip: the downstroke sweeps the wings
-# right down with the hands bending in under the body, the upstroke lifts
-# them up over the head with the hands folded; slower flaps; the wing tips
-# hang lower than the elbows (the hand droops at the wrist).
-UP, DOWN, GLIDE = 75.0, -70.0, 4.0  # flap angles (degrees, + raises the wing)
-DROOP = -18.0                        # hand turn at rest: tips below the elbow
-FOLD_TOP, FOLD_BOTTOM = 20.0, -55.0  # hand turn at the top / bottom of a stroke (- bends under)
-FOLD_UP = 70.0                       # extra hand fold (tip up and back) mid upstroke
-DOWN_SECONDS, UP_SECONDS = 0.18, 0.22
-FLAPS = 4
-GLIDE_SECONDS = 2.0
+# v3 (Wylie, from the clip's 22 to 32 s): one round wing stroke, then a
+# glide. The wings sweep down and forward and fold in under the body, lift
+# forward past the head still folded, then stretch out wide, and the bat
+# glides on them held out for GLIDE_SECONDS. The wing tips hang lower than
+# the elbows (the hand droops at the wrist).
+# A stroke as keys: (share of the stroke, flap degrees (+ raises the wing),
+# sweep (share of the flap angle the wing also swings forward by, about the
+# line across the shoulders), hand degrees (- bends the tip down and in
+# under the body, + turns it up and back)). Eased round through the keys.
+STROKE = (
+    (0.0, 4.0, 0.0, -18.0),       # stretched out wide (the glide pose)
+    (0.28, -62.0, 0.4, -55.0),    # sweeping down and forward
+    (0.46, -58.0, 0.65, -120.0),  # folded in under the body
+    (0.72, 68.0, 0.85, -120.0),   # lifted forward past the head, still folded
+    (0.88, 45.0, 0.25, -45.0),    # opening out
+    (1.0, 4.0, 0.0, -18.0),       # stretched out wide again
+)
+STROKE_SECONDS = 0.8
+GLIDE_SECONDS = 1.0
 GLIDE_WOBBLE = 3.0
-BOB = 0.25                           # body lift per downstroke (studs)
-GLIDE_SINK = 0.2
-FLEE_FLAPS = 5
-FLEE_DOWN, FLEE_UP = 0.12, 0.14
-FLEE_RISE = 6.0                      # twice a 6 stud flying height
+BOB = 0.3                           # body lift on the downstroke (studs)
+DIP = 0.1                           # and drop while the wings lift
+FLEE_STROKES = 3
+FLEE_STROKE_SECONDS = 0.5
+FLEE_RISE = 6.0                     # twice a 6 stud flying height
 FLEE_GLIDE = 2.0
 FPS = 50
-# The wings also swing forward at both ends of the stroke (Wylie v2: up over
-# the head, forward and under the body at the bottom), by this share of the
-# flap angle, about the line across the shoulders.
-SWEEP_SHARE = 0.35
 
 
-def flap_segments(flaps, down_s, up_s, glide_s):
-    """(seconds, flap from, flap to, hand from, hand to, extra fold, kind) pieces of one loop."""
-    seg = [(0.25, GLIDE, UP, DROOP, FOLD_TOP, FOLD_UP * 0.7, "up")]
-    for i in range(flaps):
-        seg.append((down_s, UP, DOWN, FOLD_TOP, FOLD_BOTTOM, 0.0, "down"))
-        if i < flaps - 1:
-            seg.append((up_s, DOWN, UP, FOLD_BOTTOM, FOLD_TOP, FOLD_UP, "up"))
-        else:
-            seg.append((0.3, DOWN, GLIDE, FOLD_BOTTOM, DROOP, FOLD_UP * 0.7, "up"))
-    seg.append((glide_s, GLIDE, GLIDE, DROOP, DROOP, 0.0, "glide"))
-    return seg
+def timeline(strokes, stroke_s, glide_s):
+    return [("stroke", stroke_s)] * strokes + [("glide", glide_s)]
 
 
-def sample(segments, t):
-    """Flap angle, hand angle, piece kind and share through the piece at time t."""
-    for sg in segments:
-        secs, a, b, fa, fb, extra, kind = sg
-        if t <= secs or sg == segments[-1]:
+def smooth(keys, u, col):
+    """Catmull-Rom through the stroke keys (ends held), so the wing moves round."""
+    i = 0
+    while i < len(keys) - 2 and u > keys[i + 1][0]:
+        i += 1
+    p0, p1, p2 = keys[max(i - 1, 0)][col], keys[i][col], keys[i + 1][col]
+    p3_ = keys[min(i + 2, len(keys) - 1)][col]
+    f = (u - keys[i][0]) / (keys[i + 1][0] - keys[i][0])
+    f = min(1.0, max(0.0, f))
+    return 0.5 * ((2 * p1) + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3_) * f * f
+                  + (-p0 + 3 * p1 - 3 * p2 + p3_) * f ** 3)
+
+
+def sample(line, t):
+    """Flap, sweep share, hand angle, piece kind, share through the piece and
+    which piece, at time t."""
+    for k, (kind, secs) in enumerate(line):
+        if t <= secs or k == len(line) - 1:
             u = min(1.0, t / secs)
-            e = (1 - math.cos(math.pi * u)) / 2
             if kind == "glide":
-                return GLIDE + GLIDE_WOBBLE * math.sin(2 * math.pi * u), DROOP, kind, u
-            return a + (b - a) * e, fa + (fb - fa) * e + extra * math.sin(math.pi * u ** 0.75), kind, u
+                g = STROKE[0]
+                return g[1] + GLIDE_WOBBLE * math.sin(2 * math.pi * u), 0.0, g[3], kind, u, k
+            return smooth(STROKE, u, 1), smooth(STROKE, u, 2), smooth(STROKE, u, 3), kind, u, k
         t -= secs
     raise AssertionError
 
@@ -257,7 +264,12 @@ def quat(m):
     return [round(float(x), 5), round(float(y), 5), round(float(z), 5), round(float(w), 5)]
 
 
-def wing_keys(segments, total, side, outer):
+def frames(total):
+    n = int(round(total * FPS))
+    return [(i / n, total * i / n) for i in range(n + 1)]
+
+
+def wing_keys(line, total, side, outer):
     """Keys for one wing part (right side = 1), turning about the shoulder."""
     s = p3(S) * (side, 1, 1)
     a = p3(A) * (side, 1, 1)
@@ -265,57 +277,52 @@ def wing_keys(segments, total, side, outer):
     t5 = p3(T5) * (side, 1, 1)
     flap_axis = (a - s) / np.linalg.norm(a - s)
     fold_axis = (t5 - w) / np.linalg.norm(t5 - w)
-    # A positive hand angle turns the wing tip up and back (the upstroke
-    # fold), a negative one bends it down and in under the body.
+    # A positive hand angle turns the wing tip up and back, a negative one
+    # bends it down and in under the body.
     tip = p3(T3) * (side, 1, 1)
     fold_sign = 1 if (rot(10, fold_axis, w) @ np.r_[tip, 1])[1] > tip[1] else -1
     keys = []
-    n = int(round(total * FPS))
-    for i in range(n + 1):
-        t = total * i / n
-        flap, fold, _, _ = sample(segments, t)
-        m = rot(-SWEEP_SHARE * flap, (1, 0, 0), s) @ rot(flap * side, flap_axis, s)
+    for u, t in frames(total):
+        flap, sweep, fold, _, _, _ = sample(line, t)
+        m = rot(-sweep * flap, (1, 0, 0), s) @ rot(flap * side, flap_axis, s)
         if outer:
             m = m @ rot(fold * fold_sign, fold_axis, w)
         # Pivot at the shoulder: x' = R (x - s) + s + o.
         o = m[:3, :3] @ s + m[:3, 3] - s
-        keys.append([round(i / n, 5), [round(float(v), 4) for v in o], [1, 1, 1], quat(m)])
+        keys.append([round(u, 5), [round(float(v), 4) for v in o], [1, 1, 1], quat(m)])
     return keys
 
 
-def leg_keys(segments, total):
+def leg_keys(line, total):
     """The legs swing about the hips (turn about +x) so the ankle follows the
     wing's back corner as the wings swing forward and back."""
     s, a, hip = p3(S), p3(A), np.array(HIP)
     keys = []
-    n = int(round(total * FPS))
-    for i in range(n + 1):
-        flap, _, _, _ = sample(segments, total * i / n)
-        a2 = rot(-SWEEP_SHARE * flap, (1, 0, 0), s) @ np.r_[a, 1]
+    for u, t in frames(total):
+        flap, sweep, _, _, _, _ = sample(line, t)
+        a2 = rot(-sweep * flap, (1, 0, 0), s) @ np.r_[a, 1]
         d0, d1 = a - hip, a2[:3] - hip
         turn = math.degrees(math.atan2(d1[1], d1[2]) - math.atan2(d0[1], d0[2]))
-        keys.append([round(i / n, 5), [0, 0, 0], [1, 1, 1], round(-turn, 3)])
+        keys.append([round(u, 5), [0, 0, 0], [1, 1, 1], round(-turn, 3)])
     return keys
 
 
-def body_keys(segments, total, rise=0.0, rise_share=0.0):
+def body_keys(line, total, rise=0.0):
+    """Up on the downstroke, down a little while the wings lift; in the flee
+    it also climbs `rise` over the strokes and glides back down (preview
+    only: the game moves the bat)."""
     keys = []
-    n = int(round(total * FPS))
-    flap_time = sum(sg[0] for sg in segments[:-1])
-    for i in range(n + 1):
-        t = total * i / n
-        _, _, kind, u = sample(segments, t)
-        if t < flap_time:
-            # Bob up on each downstroke, climbing back from the glide's sink.
-            f = t / flap_time
-            y = -GLIDE_SINK * (1 - f)
-            if kind == "down":
-                y += BOB * math.sin(math.pi * u)
-            y += rise * (1 - math.cos(math.pi * f)) / 2
-        else:
-            g = (t - flap_time) / (total - flap_time)
-            y = -GLIDE_SINK * (1 - math.cos(math.pi * g)) / 2 if not rise else rise * (1 + math.cos(math.pi * g)) / 2
-        keys.append([round(i / n, 5), [0, round(y, 4), 0], [1, 1, 1], [0, 0, 0, 1]])
+    stroke_time = sum(secs for kind, secs in line if kind == "stroke")
+    for u, t in frames(total):
+        _, _, _, kind, v, _ = sample(line, t)
+        y = 0.0
+        if kind == "stroke":
+            y = BOB * math.sin(math.pi * min(1.0, v / 0.46)) - DIP * math.sin(math.pi * max(0.0, (v - 0.46) / 0.54))
+            y += rise * (1 - math.cos(math.pi * t / stroke_time)) / 2
+        elif rise:
+            g = (t - stroke_time) / (total - stroke_time)
+            y = rise * (1 + math.cos(math.pi * g)) / 2
+        keys.append([round(u, 5), [0, round(y, 4), 0], [1, 1, 1], [0, 0, 0, 1]])
     return keys
 
 
@@ -330,10 +337,10 @@ def build():
             parts[name + tag] = m if side == 1 else kit.mirror_x(m)
             colours[name + tag] = col
 
-    normal = flap_segments(FLAPS, DOWN_SECONDS, UP_SECONDS, GLIDE_SECONDS)
-    loop = sum(sg[0] for sg in normal)
-    flee = flap_segments(FLEE_FLAPS, FLEE_DOWN, FLEE_UP, FLEE_GLIDE)
-    flee_s = sum(sg[0] for sg in flee)
+    normal = timeline(1, STROKE_SECONDS, GLIDE_SECONDS)
+    loop = STROKE_SECONDS + GLIDE_SECONDS
+    flee = timeline(FLEE_STROKES, FLEE_STROKE_SECONDS, FLEE_GLIDE)
+    flee_s = FLEE_STROKES * FLEE_STROKE_SECONDS + FLEE_GLIDE
     moving = [
         {"parts": "all", "hinge": [0, 0, 0], "linear": True, "stillDuring": ["flee"],
          "keys": body_keys(normal, loop)},
@@ -354,7 +361,7 @@ def build():
             moving.append({"parts": group, "hinge": hinge, "linear": True, "onEvent": "flee",
                            "keys": wing_keys(flee, flee_s, side, is_outer)})
     extras = {"moving": moving, "loopSeconds": round(loop, 3), "eventSeconds": {"flee": round(flee_s, 3)},
-              "flapSeconds": round(loop - GLIDE_SECONDS, 3), "glideSeconds": GLIDE_SECONDS,
+              "strokeSeconds": STROKE_SECONDS, "glideSeconds": GLIDE_SECONDS,
               "fleeRise": FLEE_RISE, "motionFrames": int(round(loop * 25)), "eventFrames": {"flee": int(round(flee_s * 25))},
               "motionView": {"azimuth": -35, "elevation": 18}, "eventViews": {"flee": {"azimuth": -60, "elevation": 10, "zoom": 2.2}},
               "previewViews": {"three-quarter": {"azimuth": -35, "elevation": 22}},
