@@ -37,6 +37,7 @@ for _, name in
 		"Eels",
 		"Blowfish",
 		"CowPoo",
+		"RiverFish",
 	}
 do
 	local controller = require(Controllers:WaitForChild(name)) :: any
