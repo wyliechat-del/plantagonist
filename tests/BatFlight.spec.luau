@@ -87,16 +87,25 @@ return function(t)
 		end
 	end)
 
-	t.test("the River bat keeps to the marsh side, never over the river", function()
+	t.test("the River bat keeps to the marsh side, over the river only under the bridge", function()
 		for _, info in BatPaths.paths do
 			if info.name ~= "River" then
 				continue
 			end
 			local path = BatFlight.sample(info.points, BatPaths.step)
+			local x, z = BatFlight.at(path, 0)
+			local under = false
 			for n = 0, path.count - 1 do
-				local x, z = BatFlight.at(path, n * path.step)
-				t.expect(not MapRules.inRiver(Map, x, z), `({x}, {z}) is over the river`)
+				x, z = BatFlight.at(path, n * path.step)
+				local bridge = Map.MoonBridge
+				local nearBridge = math.sqrt((x - bridge.x) ^ 2 + (z - bridge.z) ^ 2) < 45
+				t.expect(
+					nearBridge or not MapRules.inRiver(Map, x, z),
+					`({x}, {z}) is over the river`
+				)
+				under = under or math.sqrt((x - bridge.x) ^ 2 + (z - bridge.z) ^ 2) < 2
 			end
+			t.expect(under, "goes under the moon bridge")
 		end
 	end)
 
