@@ -17,6 +17,7 @@ local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Flight = require(ReplicatedStorage.Shared.Rules.Flight)
+local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 
 local Hud = require(script.Parent.Hud)
@@ -198,6 +199,16 @@ local function spin(seconds: number, turns: number, frame: CFrame?)
 	end)
 end
 
+-- The tall tree (its layout), worked out once when first needed.
+local tallTreeLayout: any = nil
+local function tallTree(): any
+	if tallTreeLayout == nil then
+		local layout = MapRules.forestLayout(Map)
+		tallTreeLayout = layout.trees[Map.Forest.tallTree.tree] or false
+	end
+	return if tallTreeLayout and tallTreeLayout.tall then tallTreeLayout else nil
+end
+
 -- Bat flight: rise above the tallest plants, zoom around at speed for
 -- `seconds`, then glide down. A LinearVelocity sets the whole velocity, so
 -- gravity doesn't drag the plant down and the move keys steer it.
@@ -234,27 +245,47 @@ local function fly(seconds: number)
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character :: Instance }
 	local started = os.clock()
-	-- A take-off higher than the normal flight height (the tall tree's
-	-- top, build 26Y) keeps that height, then glides down until it lands.
-	-- Measured down to the ground (terrain), not to the platform it stands on.
-	local groundParams = RaycastParams.new()
-	groundParams.FilterType = Enum.RaycastFilterType.Include
-	groundParams.FilterDescendantsInstances = { workspace.Terrain }
-	local takeOff = workspace:Raycast(part.Position, Vector3.new(0, -500, 0), groundParams)
-	local groundY = if takeOff then takeOff.Position.Y else Map.groundY
-	local high = Flight.startsHigh(PlantsConfig, part.Position.Y - groundY)
-	local holdY = part.Position.Y
+	-- Fly used on the tall tree's top platform (build 26Z): level for a
+	-- moment, then a steady drop all the way to the ground (Rules/Flight).
+	local fromTop = false
+	local tree = tallTree()
+	if tree then
+		local at = part.Position
+		fromTop = MapRules.onTopPlatform(Map, tree, at.X, at.Y, at.Z)
+	end
+	local startY = part.Position.Y
+	local groundY = Map.groundY
+	if fromTop then
+		-- The ground under the take-off spot (terrain, not the platform).
+		local groundParams = RaycastParams.new()
+		groundParams.FilterType = Enum.RaycastFilterType.Include
+		groundParams.FilterDescendantsInstances = { workspace.Terrain }
+		local hit = workspace:Raycast(part.Position, Vector3.new(0, -500, 0), groundParams)
+		if hit then
+			groundY = hit.Position.Y
+		end
+		-- The drop ends with the root as high over the ground as it stood
+		-- over the platform.
+		groundY += startY - tree.tall.ringTop
+	end
+	local tall = Map.Forest.tallTree
 	local connection
 	connection = RunService.Heartbeat:Connect(function()
 		local elapsed = os.clock() - started
-		local gliding = elapsed >= seconds
-		local done = flightToken ~= token
-			or part.Parent == nil
-			or Flight.timeUp(PlantsConfig, high, elapsed, seconds)
 		local below = workspace:Raycast(part.Position, Vector3.new(0, -500, 0), params)
 		local height = if below then part.Position.Y - below.Position.Y else math.huge
-		if gliding and height < humanoid.HipHeight + part.Size.Y + PlantsConfig.flyLandingStuds then
-			done = true
+		local nearGround = height < humanoid.HipHeight + part.Size.Y + PlantsConfig.flyLandingStuds
+		local done = flightToken ~= token or part.Parent == nil
+		local vertical
+		if fromTop then
+			done = done
+				or Flight.topOver(PlantsConfig, tall, elapsed, startY, part.Position.Y, nearGround)
+			vertical =
+				Flight.topVertical(PlantsConfig, tall, elapsed, startY, groundY, part.Position.Y)
+		else
+			local gliding = elapsed >= seconds
+			done = done or Flight.timeUp(PlantsConfig, elapsed, seconds) or (gliding and nearGround)
+			vertical = Flight.vertical(PlantsConfig, gliding, height)
 		end
 		if done then
 			connection:Disconnect()
@@ -266,8 +297,6 @@ local function fly(seconds: number)
 			return
 		end
 		local move = humanoid.MoveDirection * speed
-		local vertical =
-			Flight.vertical(PlantsConfig, gliding, high, height, part.Position.Y, holdY)
 		wings.VectorVelocity = Vector3.new(move.X, vertical, move.Z)
 	end)
 end

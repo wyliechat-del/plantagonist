@@ -632,6 +632,15 @@ return function(t)
 		)
 		local _, yMid = MapRules.vinePullAt(start, landing, info.overshoot, 0.5)
 		t.expect(yMid > start[2] and yMid < landing[2] + info.overshoot * 2, "goes up")
+		-- Standing on the platform counts as on it; the deck below does not.
+		t.expect(
+			MapRules.onTopPlatform(Map, tree, landing[1], landing[2], landing[3]),
+			"on the platform"
+		)
+		t.expect(
+			not MapRules.onTopPlatform(Map, tree, start[1], start[2], start[3]),
+			"the deck is not the platform"
+		)
 		-- The deck is in the small trees' way, and fruit never lands under it.
 		t.expect(
 			not MapRules.forestTreeClear(Map, layout, tall.deck.x, tall.deck.z, 4),

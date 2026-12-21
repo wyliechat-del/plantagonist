@@ -1102,7 +1102,7 @@ Map.Forest = table.freeze({
 		-- high deck, its middle at `deck` ({ x, z } from the trunk), placed
 		-- clear of the first branch. `deckLeaves` autumn leaves lie on it
 		-- (the fallen leaves' sizes and colours).
-		deck = table.freeze({ 11.3, -4.1 }),
+		deck = table.freeze({ -14.8, -4.2 }),
 		deckTop = 30,
 		deckLeaves = 45,
 		-- The round platform round the new trunk piece: top `ringTop` studs
@@ -1176,6 +1176,16 @@ Map.Forest = table.freeze({
 		-- the deck, at most once per `pullCooldown` seconds.
 		checkMargin = 4,
 		pullCooldown = 2,
+		-- Fly used on the platform (build 26Z, any bat): level for
+		-- `flyLevelSeconds`, then a steady drop to the ground over
+		-- `flyDropSeconds`; it lands once `flyLandBelow` under the start
+		-- and near the ground. A plant counts as on the platform within
+		-- `platformMargin` of its edge and up to `platformCheckHeight` above it.
+		flyLevelSeconds = 1,
+		flyDropSeconds = 11,
+		flyLandBelow = 3,
+		platformMargin = 1,
+		platformCheckHeight = 30,
 	}),
 	-- Range fruit (build 16S): the power up each big tree's fruit carries,
 	-- in `bigTrees` order (top purple Wasp, left red Snake, bottom right

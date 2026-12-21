@@ -1776,6 +1776,20 @@ function MapRules.onTallDeck(map: any, tall: any, x: number, z: number, margin: 
 	)
 end
 
+-- Whether (x, y, z) (a plant's root) is on or just above the tall tree's
+-- round platform (build 26Z).
+function MapRules.onTopPlatform(map: any, tree: any, x: number, y: number, z: number): boolean
+	local info = map.Forest.tallTree
+	local tall = tree.tall
+	if tall == nil then
+		return false
+	end
+	local out = math.sqrt((x - tree.trunk[1]) ^ 2 + (z - tree.trunk[2]) ^ 2)
+	return out <= tall.ringRadius + info.platformMargin
+		and y >= tall.ringTop - info.platformMargin
+		and y <= tall.ringTop + info.platformCheckHeight
+end
+
 -- The vine pull from (x, z) (the plant's root, `rootLift` above the deck
 -- it stands on) up to the tall tree's round platform: returns the landing
 -- spot { x, y, z } for the root (`landOut` from the trunk on the plant's
