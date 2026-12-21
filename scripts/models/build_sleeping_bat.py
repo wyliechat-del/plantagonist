@@ -66,7 +66,7 @@ ROCK_FADE = 1.0                    # seconds for the swing to die to a third
 ROCK_SECONDS = 3.0
 OPEN_AT = 11.0                     # the wings' stretch, seconds into the loop
 OPEN_IN, OPEN_HOLD, OPEN_OUT = 0.8, 1.0, 1.0
-OPEN_OUT_DEG = 40.0                # front edge swings out (about up)
+OPEN_OUT_DEG = 32.0                # front edge swings out (about up)
 OPEN_LIFT_DEG = 20.0               # and out from the body (about front)
 FPS = 25
 
@@ -224,12 +224,13 @@ def build():
     all_keys = [[round(t / LOOP, 5), [0, 0, 0], [1, 1, 1], round(rock(t), 3)] for t in times]
     moving = [{"parts": "all", "hinge": [0, 0, 0], "axis": [0, 0, 1], "linear": True, "keys": all_keys}]
     for side, tag in ((1, "R"), (-1, "L")):
-        # Each wing opens about its back edge's line, at the shoulder.
-        hinge = [side * 0.45, HIP_Y + 0.1, 0.45]
+        # Each wing opens about a line down its back, behind the body, so no
+        # part of it swings in through the body.
+        hinge = [side * 0.05, HIP_Y, WRAP[2][2] * OVER + 0.05]
         keys = []
         for t in times:
             f = opened(t)
-            out = trimesh.transformations.rotation_matrix(math.radians(side * OPEN_OUT_DEG * f), (0, 1, 0))
+            out = trimesh.transformations.rotation_matrix(math.radians(-side * OPEN_OUT_DEG * f), (0, 1, 0))
             lift = trimesh.transformations.rotation_matrix(math.radians(side * OPEN_LIFT_DEG * f), (0, 0, 1))
             keys.append([round(t / LOOP, 5), [0, 0, 0], [1, 1, 1], quat(lift @ out)])
         moving.append({"parts": ["Wing" + tag, "Bone" + tag, "WingLine" + tag], "hinge": hinge, "linear": True,
