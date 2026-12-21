@@ -23,6 +23,35 @@ BatMoves.strokeSeconds = 0.9
 BatMoves.fleeSeconds = 3.65
 BatMoves.fleeStrokes = 3
 BatMoves.fleeClimbSeconds = 1.65
+-- Each part's colour (0-255), as in the previews (Studio's import
+-- leaves the parts grey).
+BatMoves.colours = table.freeze({
+	Body = table.freeze({ 244, 226, 96 }),
+	BoneInL = table.freeze({ 92, 84, 28 }),
+	BoneInR = table.freeze({ 92, 84, 28 }),
+	BoneOutL = table.freeze({ 92, 84, 28 }),
+	BoneOutR = table.freeze({ 92, 84, 28 }),
+	Ears = table.freeze({ 127, 117, 42 }),
+	EarsInner = table.freeze({ 92, 84, 28 }),
+	EarsLine = table.freeze({ 0, 0, 0 }),
+	Eyes = table.freeze({ 20, 20, 20 }),
+	Glints = table.freeze({ 255, 255, 255 }),
+	Head = table.freeze({ 244, 226, 96 }),
+	Legs = table.freeze({ 127, 117, 42 }),
+	LegsLine = table.freeze({ 0, 0, 0 }),
+	Line = table.freeze({ 0, 0, 0 }),
+	Mouth = table.freeze({ 20, 20, 20 }),
+	Nose = table.freeze({ 20, 20, 20 }),
+	Snout = table.freeze({ 127, 117, 42 }),
+	WingInL = table.freeze({ 127, 117, 42 }),
+	WingInR = table.freeze({ 127, 117, 42 }),
+	WingLineInL = table.freeze({ 0, 0, 0 }),
+	WingLineInR = table.freeze({ 0, 0, 0 }),
+	WingLineOutL = table.freeze({ 0, 0, 0 }),
+	WingLineOutR = table.freeze({ 0, 0, 0 }),
+	WingOutL = table.freeze({ 127, 117, 42 }),
+	WingOutR = table.freeze({ 127, 117, 42 }),
+})
 
 -- stylua: ignore start
 BatMoves.groups = {

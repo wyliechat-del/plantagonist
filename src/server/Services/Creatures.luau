@@ -1529,6 +1529,10 @@ local function dressBat(root: BasePart): number?
 			item.CanQuery = false
 			item.CanTouch = false
 			item.CastShadow = false
+			local colour = BatMoves.colours[item.Name]
+			if colour then
+				item.Color = Util.colour(colour)
+			end
 			local rest = origin:ToObjectSpace(item.CFrame)
 			item:SetAttribute("RestOffset", rest)
 			item:SetAttribute("RestSize", item.Size)
