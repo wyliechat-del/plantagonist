@@ -40,8 +40,8 @@ KEYLINE_W = bat.KEYLINE_W
 
 # ---- Shape (studs; y down from the feet at 0) ----
 FOOT_X = 0.26
-HIP_Y = -0.5
-BODY_C, BODY_R = (0.0, -1.55, 0.05), (0.6, 0.95, 0.56)
+HIP_Y = -0.85                      # inside the body's top, so the legs join it
+BODY_C, BODY_R = (0.0, -1.5, 0.05), (0.6, 1.0, 0.56)
 HEAD_AT = (0.0, -2.62, -0.2)       # where the head's middle goes
 HEAD_TILT = 12                     # degrees: the face turned up a little to look out
 # The wrap: rings from top to bottom, each (y, half width x, half depth z).
@@ -169,7 +169,7 @@ def legs():
     parts = []
     for side in (1, -1):
         foot = np.array([side * FOOT_X, 0.0, 0.05])
-        hip = np.array([side * FOOT_X * 1.2, HIP_Y, 0.12])
+        hip = np.array([side * FOOT_X * 0.85, HIP_Y, 0.08])
         knee = (foot + hip) / 2 + (side * 0.05, 0, 0.08)
         parts.append(kit.tube([hip, knee, foot], bat.LEG_R, sections=8))
         for k in (-1, 0, 1):   # toes hooked over the branch, front to back
@@ -226,7 +226,7 @@ def build():
     for side, tag in ((1, "R"), (-1, "L")):
         # Each wing opens about a line down its back, behind the body, so no
         # part of it swings in through the body.
-        hinge = [side * 0.05, HIP_Y, WRAP[2][2] * OVER + 0.05]
+        hinge = [side * 0.05, WRAP[0][0] - 0.15, WRAP[2][2] * OVER + 0.05]
         keys = []
         for t in times:
             f = opened(t)
