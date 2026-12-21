@@ -101,6 +101,31 @@ function RiverFish.start()
 	end
 	folder.Parent = workspace
 
+	-- Test label over each lead fish, on the lead's first part.
+	local label = config.label
+	if label.show then
+		local shapeCount = #shapes
+		for schoolIndex = 1, #schools do
+			local leadPart = parts[(schoolIndex - 1) * config.perSchool * shapeCount + 1]
+			local gui = Instance.new("BillboardGui")
+			gui.Name = "RiverFishLabel"
+			gui.Size = UDim2.fromOffset(label.width, label.tall)
+			gui.StudsOffsetWorldSpace = Vector3.new(0, label.height, 0)
+			gui.AlwaysOnTop = true
+			gui.Adornee = leadPart
+			local text = Instance.new("TextLabel")
+			text.Size = UDim2.fromScale(1, 1)
+			text.BackgroundTransparency = 1
+			text.Text = label.text
+			text.TextScaled = true
+			text.TextColor3 =
+				Color3.fromRGB(label.textColour[1], label.textColour[2], label.textColour[3])
+			text.TextStrokeTransparency = 0
+			text.Parent = gui
+			gui.Parent = leadPart
+		end
+	end
+
 	local cframes: { CFrame } = table.create(#parts)
 	RunService.Heartbeat:Connect(function(dt: number)
 		local step = math.min(dt, config.maxStep)

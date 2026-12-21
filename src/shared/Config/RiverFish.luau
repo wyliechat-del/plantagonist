@@ -15,7 +15,8 @@ local RiverFish = {}
 -- Look (Wylie's drawing, 2026-12-21): pointed nose, diamond body, forked
 -- tail. Points are { forward, up } in studs from the fish's middle, nose
 -- forward; the shape is cut into triangles, each built from two wedges.
-RiverFish.colour = table.freeze({ 102, 145, 170 }) -- 6691aa
+-- Build 26Va: half as bright as Wylie's 6691aa, to show up in the water.
+RiverFish.colour = table.freeze({ 51, 72, 85 }) -- 334855
 RiverFish.length = 1.5
 RiverFish.thickness = 0.1
 RiverFish.points = table.freeze({
@@ -37,6 +38,15 @@ RiverFish.triangles = table.freeze({
 	table.freeze({ "waistBottom", "notch", "tailBottom" }),
 })
 RiverFish.material = "SmoothPlastic"
+-- Test label above each lead fish (build 26Va), seen through the water.
+RiverFish.label = table.freeze({
+	show = true,
+	text = "River Fish",
+	height = 2.5, -- studs above the lead fish
+	width = 120, -- pixels
+	tall = 30,
+	textColour = table.freeze({ 255, 255, 255 }),
+})
 -- Thinnest a wedge may be (Roblox parts have a minimum size).
 RiverFish.minPartSize = 0.01
 
