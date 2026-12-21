@@ -39,11 +39,12 @@ part turning about the shoulder):
 
 Parts:
   Body, Head, Snout             f4e260 body and head; 7f752a snout
-  Ears, EarsInner               7f752a ears, darker inner ears
+  Ears, EarsInner, EarsLine     7f752a ears, darker inner ears, keyline; they tilt back
+                                in the wind while gliding
   Eyes, Glints, Nose, Mouth     black eyes, white glints, black nose and mouth
   Legs, LegsLine                7f752a legs and little feet trailing behind, their keyline;
                                 they swing a little with each stroke
-  Line                          keyline round body, head, snout, ears
+  Line                          keyline round body, head, snout
   WingInR/L, WingOutR/L         7f752a wing panels (inner, hand)
   BoneInR/L, BoneOutR/L         darker arm and finger bones
   WingLineInR/L, WingLineOutR/L black rims round the wing edges
@@ -188,16 +189,17 @@ def head_parts():
             legs.append(kit.tube([a, a + (0.07 * k * side, -0.05, 0.16), a + (0.09 * k * side, -0.14, 0.2)], 0.035, sections=5))
     legs = kit.util_concat(legs)
     ears = kit.util_concat(ears)
-    line = kit.util_concat([kit.outline_shell(m, KEYLINE_W) for m in (body, head, snout, ears)])
+    line = kit.util_concat([kit.outline_shell(m, KEYLINE_W) for m in (body, head, snout)])
     return {
         "Body": body, "Head": head, "Snout": snout, "Ears": ears, "EarsInner": kit.util_concat(inner),
+        "EarsLine": kit.outline_shell(ears, KEYLINE_W),
         "Eyes": kit.util_concat(eyes), "Glints": kit.util_concat(glints), "Nose": nose, "Mouth": mouth,
         "Legs": legs, "LegsLine": kit.outline_shell(legs, KEYLINE_W * 0.7), "Line": line,
     }
 
 
 # ---- Motion ----
-# v4 (Wylie, with a drawing): a round stroke. The arm bone spins round the
+# v4 (Wylie, with a drawing; v5: stretched out fully at 1 o'clock): a round stroke. The arm bone spins round the
 # shoulder in a circle seen from the side, and the folded wing follows it:
 # under the body, forward, up over the head, back, then it stretches out
 # wide and the bat glides on it for GLIDE_SECONDS. The wing tips hang lower
@@ -212,16 +214,19 @@ def head_parts():
 STROKE = (
     (0.0, 4.0, 0.0, -18.0, 1.0),       # stretched out wide (the glide pose)
     (0.16, -60.0, 15.0, -90.0, 0.6),   # folding, going under the body
-    (0.42, -60.0, 110.0, -120.0, 0.4), # forward, past the face
-    (0.64, -60.0, 200.0, -120.0, 0.4), # up over the head
-    (0.82, -45.0, 295.0, -80.0, 0.6),  # back
-    (1.0, 4.0, 360.0, -18.0, 1.0),     # stretched out wide again
+    (0.4, -60.0, 110.0, -120.0, 0.4),  # forward, past the face
+    (0.58, -60.0, 180.0, -80.0, 0.6),  # up over the head
+    (0.72, -55.0, 215.0, -18.0, 1.0),  # fully stretched out at 1 o'clock (Wylie v5)
+    (1.0, 4.0, 360.0, -18.0, 1.0),     # swept back and down, out wide
 )
 STROKE_SECONDS = 0.9
 GLIDE_SECONDS = 1.0
 GLIDE_WOBBLE = 3.0
 BOB = 0.3                           # body lift while the wing goes under and forward (studs)
 DIP = 0.12                          # and drop while it goes over and back
+EAR_BACK = 22.0                     # ears tilt back in the wind while gliding (degrees, Wylie v5)
+EAR_EASE = 0.3                      # seconds to tilt back and to come up again
+EAR_HINGE = (0.0, 0.75, -0.82)      # on the line across both ear roots
 LEG_SWING = 12.0                    # legs swing with the stroke (degrees)
 FLEE_STROKES = 3
 FLEE_STROKE_SECONDS = 0.55
@@ -255,7 +260,8 @@ def sample(line, t):
             if kind == "glide":
                 g = STROKE[0]
                 return (g[1] + GLIDE_WOBBLE * math.sin(2 * math.pi * u), 0.0, g[3], 1.0), kind, u
-            return tuple(smooth(STROKE, u, c) for c in (1, 2, 3, 4)), kind, u
+            flap, circle, hand, fold = (smooth(STROKE, u, c) for c in (1, 2, 3, 4))
+            return (flap, circle, hand, min(1.0, fold)), kind, u
         t -= secs
     raise AssertionError
 
@@ -312,6 +318,21 @@ def leg_keys(line, total):
     return keys
 
 
+def ear_keys(line, total):
+    """Ears tilt back (turn about +x at their roots) while gliding."""
+    keys = []
+    for u, t in frames(total):
+        _, kind, v = sample(line, t)
+        back = 0.0
+        if kind == "glide":
+            secs = line[-1][1]
+            g = v * secs
+            e = min(1.0, g / EAR_EASE, (secs - g) / EAR_EASE)
+            back = EAR_BACK * (1 - math.cos(math.pi * max(0.0, e))) / 2
+        keys.append([round(u, 5), [0, 0, 0], [1, 1, 1], round(back, 3)])
+    return keys
+
+
 def body_keys(line, total, rise=0.0):
     """Up while the wings go under and forward, down a little while they go
     over and back; in the flee it also climbs `rise` over the strokes and
@@ -333,7 +354,7 @@ def body_keys(line, total, rise=0.0):
 
 def build():
     parts = head_parts()
-    colours = {"Body": YELLOW, "Head": YELLOW, "Snout": OLIVE, "Ears": OLIVE, "EarsInner": BONE,
+    colours = {"Body": YELLOW, "Head": YELLOW, "Snout": OLIVE, "Ears": OLIVE, "EarsInner": BONE, "EarsLine": LINE,
                "Eyes": BLACK, "Glints": WHITE, "Nose": BLACK, "Mouth": BLACK, "Legs": OLIVE, "LegsLine": LINE, "Line": LINE}
     inner, outer, bones_in, bones_out, line_in, line_out = right_wing()
     for side, tag in ((1, "R"), (-1, "L")):
@@ -352,6 +373,11 @@ def build():
         {"parts": "all", "hinge": [0, 0, 0], "linear": True, "onEvent": "flee", "previewRise": FLEE_RISE,
          "keys": body_keys(flee, flee_s, rise=FLEE_RISE)},
     ]
+    ears = ["Ears", "EarsInner", "EarsLine"]
+    moving.append({"parts": ears, "hinge": list(EAR_HINGE), "axis": [1, 0, 0], "linear": True, "stillDuring": ["flee"],
+                   "keys": ear_keys(normal, loop)})
+    moving.append({"parts": ears, "hinge": list(EAR_HINGE), "axis": [1, 0, 0], "linear": True, "onEvent": "flee",
+                   "keys": ear_keys(flee, flee_s)})
     legs = ["Legs", "LegsLine"]
     moving.append({"parts": legs, "hinge": list(HIP), "axis": [1, 0, 0], "linear": True, "stillDuring": ["flee"],
                    "keys": leg_keys(normal, loop)})
