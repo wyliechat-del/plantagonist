@@ -117,7 +117,8 @@ Sounds.creatureStartWithin = 26
 Sounds.creatureStopBeyond = 30
 Sounds.creatureCheckSeconds = 0.25
 
--- The sound each creature loops while moving (sleeping bats don't).
+-- The sound each creature loops while moving (sleeping bats don't; flying
+-- bats only while they flap, build 27A).
 Sounds.creatureLoops = table.freeze({
 	fly = "fly",
 	spider = "crawler",

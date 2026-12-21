@@ -131,6 +131,9 @@ local function check()
 			local distance = (part.Position - here).Magnitude
 			local wanted = loopName ~= nil
 				and part:GetAttribute("Sleeping") ~= true
+				-- Flying bats only make the flap sound while they flap
+				-- (Wylie, build 27A; Controllers/Bats sets Gliding).
+				and part:GetAttribute("Gliding") ~= true
 				and now >= state.quietUntil
 				and distance
 					<= (if state.loop then Sounds.creatureStopBeyond else Sounds.creatureStartWithin)

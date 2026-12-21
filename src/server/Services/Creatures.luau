@@ -8,6 +8,10 @@
 	Sleeping bats hang under the forest big trees' branches. They don't
 	move, don't count toward the forest's creatures, and a new one hangs in
 	the same spot a few seconds after one is eaten.
+
+	Flying bats (build 27A) each fly their own loop (Config/BatPaths), one
+	a loop, and don't count toward any quarter's creatures either. An eaten
+	one is back at its loop's start a few seconds later.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -15,6 +19,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local BatModel = require(ReplicatedStorage.Shared.Config.BatModel)
+local BatMoves = require(ReplicatedStorage.Shared.Config.BatMoves)
+local BatPaths = require(ReplicatedStorage.Shared.Config.BatPaths)
 local BeeModel = require(ReplicatedStorage.Shared.Config.BeeModel)
 local BlowfishModel = require(ReplicatedStorage.Shared.Config.BlowfishModel)
 local BlowfishMoves = require(ReplicatedStorage.Shared.Config.BlowfishMoves)
@@ -47,6 +54,7 @@ local ChameleonMoves = require(ReplicatedStorage.Shared.Config.ChameleonMoves)
 local CentipedeMoves = require(ReplicatedStorage.Shared.Config.CentipedeMoves)
 local SpiderModel = require(ReplicatedStorage.Shared.Config.SpiderModel)
 local WaspModel = require(ReplicatedStorage.Shared.Config.WaspModel)
+local BatFlight = require(ReplicatedStorage.Shared.Rules.BatFlight)
 local CowRules = require(ReplicatedStorage.Shared.Rules.Cows)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local Steering = require(ReplicatedStorage.Shared.Rules.Steering)
@@ -103,6 +111,20 @@ export type Creature = {
 	perchFrame: CFrame?,
 	turnFrom: CFrame?,
 	turnTo: CFrame?,
+	-- Flying bats (build 27A): which loop of BatPaths it flies, and the
+	-- server time it was `flightFrom` studs round it (it flies on at
+	-- BatModel.speed from there).
+	flightPath: number?,
+	flightStart: number?,
+	flightFrom: number?,
+}
+
+-- A flying bat's loop, cut into points a step apart, with the height to
+-- fly at by each point and the highest a fright may take it there.
+type BatLoop = {
+	path: BatFlight.Path,
+	cruise: { number },
+	top: { number },
 }
 
 type Cow = {
@@ -143,6 +165,7 @@ local creatures: { Creature } = {}
 local byPart: { [BasePart]: Creature } = {}
 local cows: { Cow } = {}
 local idsByTerritory: { [string]: { string } } = {}
+local batLoops: { BatLoop } = {}
 
 function Creatures.fromInstance(instance: Instance?): Creature?
 	if instance == nil or not instance:IsA("BasePart") then
@@ -195,6 +218,7 @@ end
 
 local spawnRoosting: (roost: any) -> ()
 local spawnPerched: (perch: any, label: string, territory: string?) -> ()
+local spawnFlying: (index: number) -> ()
 local turnAtDive: (creature: Creature) -> ()
 local blowfishMiddle: (
 	creature: Creature,
@@ -221,6 +245,9 @@ function Creatures.eat(creature: Creature)
 			creature.perch,
 			creature.perchLabel
 		)
+	end
+	if creature.flightPath and creature.alive then
+		task.delay(BatModel.respawnSeconds, spawnFlying, creature.flightPath)
 	end
 	creature.alive = false
 	byPart[creature.part] = nil
@@ -1459,6 +1486,67 @@ local function dressChameleon(root: BasePart): number?
 	return ChameleonMoves.modelTop * scale - half
 end
 
+local batWarned = false
+
+-- Dresses a flying bat's root part (the block that is caught and eaten)
+-- with a copy of the Bat model from ServerStorage (build 27A), its body's
+-- middle at the block's middle. Each part keeps its place from the root
+-- (`RestOffset`) and its size (`RestSize`); the client flies the model
+-- along the bat's loop and draws the wing strokes. Returns the model's
+-- top above the root's middle, or nil (with one warning) without the model.
+local function dressBat(root: BasePart): number?
+	local source = ServerStorage:FindFirstChild(BatModel.model, true)
+	if source == nil or not source:IsA("Model") then
+		if not batWarned then
+			batWarned = true
+			warn(
+				`[Creatures] ServerStorage has no model named {BatModel.model}; flying bats stay plain blocks. Import models/creatures/{BatModel.model}.glb.`
+			)
+		end
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = "BatModel"
+	local scale = BatModel.scale
+	model:ScaleTo(model:GetScale() * scale)
+	local body = model:FindFirstChild(BatModel.body, true)
+	local centre = if body and body:IsA("BasePart")
+		then body.Position
+		else (model:GetBoundingBox()).Position
+	local info = {
+		importTurn = BatModel.importTurn,
+		frontPart = BatModel.frontPart,
+		rightPart = BatModel.rightPart,
+		bodyCentre = BatMoves.bodyCentre,
+	}
+	local origin, signX, signZ = importFrame(model, centre, info)
+	for _, item in model:GetDescendants() do
+		if item:IsA("LuaSourceContainer") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = true
+			item.CanCollide = false
+			item.CanQuery = false
+			item.CanTouch = false
+			item.CastShadow = false
+			local rest = origin:ToObjectSpace(item.CFrame)
+			item:SetAttribute("RestOffset", rest)
+			item:SetAttribute("RestSize", item.Size)
+			item.CFrame = root.CFrame * rest
+		end
+	end
+	local c = BatMoves.bodyCentre
+	root:SetAttribute("BatOrigin", -Vector3.new(signX * c[1], c[2], signZ * c[3]) * scale)
+	root:SetAttribute("BatSigns", Vector3.new(signX, 1, signZ))
+	root:SetAttribute("BatScale", scale)
+	-- Its own stroke clock, so the bats don't all flap together.
+	root:SetAttribute("BatPhase", Util.random() * BatMoves.loopSeconds)
+	root.Transparency = 1
+	model.Parent = root
+	CollectionService:AddTag(root, BatModel.tag)
+	return (BatMoves.modelTop - c[2]) * scale
+end
+
 -- Where a perched creature's block sits: its bottom on the perch, its top
 -- along the perch's `up`, facing `forward`.
 local function perchCFrame(position: Vector3, up: Vector3, forward: Vector3, half: number): CFrame
@@ -1697,6 +1785,145 @@ function spawnPerched(perch: any, label: string, territory: string?)
 	byPart[part] = creature
 end
 
+-- Things a flying bat's height rays look past: the creatures, players'
+-- plants, and see-through parts the rays have met (invisible walls).
+local batRayParams = RaycastParams.new()
+batRayParams.FilterType = Enum.RaycastFilterType.Exclude
+batRayParams.IgnoreWater = true
+
+-- The first solid thing a ray from `from` along `direction` meets, looking
+-- past see-through parts. Returns where, or nil.
+local function batRay(from: Vector3, direction: Vector3): Vector3?
+	for _ = 1, 8 do
+		local result = workspace:Raycast(from, direction, batRayParams)
+		if result == nil then
+			return nil
+		end
+		local hit = result.Instance
+		if hit:IsA("BasePart") and hit.Transparency >= 0.9 then
+			batRayParams:AddToFilter(hit)
+			continue
+		end
+		return result.Position
+	end
+	return nil
+end
+
+-- A flying bat's loop (build 27A): its points, and by each point the
+-- height to fly at (BatModel.height above the ground, or over anything
+-- low on the way) and the highest a fright may take it (BatModel.fleeHeight
+-- above the ground, kept under roofs, tunnels, decks and bridges). The
+-- ground in a tunnel is its floor, not the rock over it; over the river
+-- it is the water.
+local function batLoop(points: { { number } }): BatLoop
+	local path = BatFlight.sample(points, BatPaths.step)
+	local cruise, tops = {}, {}
+	local reach = BatModel.obstacleReach
+	for n = 1, path.count do
+		local x, z = path.x[n], path.z[n]
+		local ground = if MapRules.inTunnel(Map, HillsShape, x, z)
+			then Map.groundY
+			else MapBuilder.groundOrWaterY(x, z)
+		local height = ground + BatModel.height
+		local low = batRay(Vector3.new(x, ground + reach, z), Vector3.new(0, -reach - 0.5, 0))
+		if low then
+			height = math.max(height, low.Y + BatModel.obstacleGap)
+		end
+		cruise[n] = height
+		local top = ground + BatModel.fleeHeight
+		local roof = batRay(Vector3.new(x, height, z), Vector3.new(0, BatModel.fleeHeight, 0))
+		if roof then
+			top = math.min(top, roof.Y - BatModel.ceilingGap)
+		end
+		tops[n] = -top
+	end
+	local smooth = math.max(1, math.round(BatModel.smoothStuds / path.step))
+	cruise = BatFlight.ease(cruise, smooth)
+	-- Eased the other way: lowest nearby, so it stays under a roof edge.
+	tops = BatFlight.ease(tops, smooth)
+	for n = 1, path.count do
+		tops[n] = math.max(cruise[n], -tops[n])
+	end
+	return { path = path, cruise = cruise, top = tops }
+end
+
+-- Where a flying bat is at server time `now`: its block's frame, and how
+-- far round its loop it is.
+local function batFrame(creature: Creature, now: number): (CFrame, number)
+	local loop = batLoops[creature.flightPath :: number]
+	local distance = (now - (creature.flightStart :: number)) * BatModel.speed
+		+ creature.flightFrom :: number
+	local x, z, dx, dz = BatFlight.at(loop.path, distance)
+	local y = BatFlight.valueAt(loop.path, loop.cruise, distance)
+	local start = creature.part:GetAttribute("FleeStart")
+	if type(start) == "number" then
+		local lift = BatFlight.lift(
+			now - start,
+			BatMoves.fleeClimbSeconds,
+			BatMoves.fleeSeconds - BatMoves.fleeClimbSeconds
+		)
+		if lift > 0 then
+			local top = BatFlight.valueAt(loop.path, loop.top, distance)
+			y += (top - y) * lift
+		end
+	end
+	local position = Vector3.new(x, y, z)
+	return CFrame.lookAt(position, position + Vector3.new(dx, 0, dz)), distance
+end
+
+-- A flying bat at the start of loop `index` of BatPaths (build 27A).
+function spawnFlying(index: number)
+	local loop = batLoops[index]
+	if loop == nil then
+		return
+	end
+	local id = "bat"
+	local info = PowerUpsConfig.creatures[id]
+	local size = CreaturesConfig.bodySize[info.size]
+	local part = Util.part({
+		Name = id,
+		Size = Vector3.one * size,
+		Color = Util.colour(PowerUpsConfig.families[info.family].colour),
+		CanCollide = false,
+		CanTouch = false,
+		Parent = folder,
+	})
+	part:SetAttribute("CreatureId", id)
+	local now = workspace:GetServerTimeNow()
+	local creature: Creature = {
+		id = id,
+		part = part,
+		territory = "Flight",
+		area = "Flight",
+		x = 0,
+		z = 0,
+		targetX = 0,
+		targetZ = 0,
+		phase = 0,
+		radius = size / 2,
+		alive = true,
+		dodgeStart = -math.huge,
+		dodgeUntil = 0,
+		dodgeReadyAt = 0,
+		dodgeSide = 1,
+		dodgeX = 0,
+		dodgeZ = 0,
+		flightPath = index,
+		flightStart = now,
+		flightFrom = 0,
+	}
+	local frame = batFrame(creature, now)
+	part.CFrame = frame
+	creature.x, creature.z = frame.Position.X, frame.Position.Z
+	part:SetAttribute("BatPath", index)
+	part:SetAttribute("BatStart", now)
+	part:SetAttribute("BatFrom", 0)
+	local top = dressBat(part)
+	Util.label(part, info.name, if top then top + BatModel.labelGap else size / 2 + 1)
+	table.insert(creatures, creature)
+	byPart[part] = creature
+end
+
 -- A perched chameleon's tick: when a plant comes close it gets a fright
 -- (the client turns it orange and spits the tongue), turning on its perch
 -- to face the plant over `turnSeconds`.
@@ -1746,6 +1973,38 @@ local function perchTick(
 		table.insert(parts, creature.part)
 		table.insert(frames, frame)
 	end
+end
+
+-- A flying bat's tick (build 27A): on round its loop at BatModel.speed.
+-- When a plant comes close it screeches and climbs (the client draws the
+-- quick strokes; the height is in batFrame), carrying on round the loop.
+local function flightTick(
+	creature: Creature,
+	threats: { any },
+	now: number,
+	parts: { BasePart },
+	frames: { CFrame }
+)
+	local serverNow = workspace:GetServerTimeNow()
+	if now >= creature.dodgeUntil and now >= creature.dodgeReadyAt then
+		for _, threat in threats do
+			local distance = math.sqrt((threat.x - creature.x) ^ 2 + (threat.z - creature.z) ^ 2)
+			if distance < CreaturesConfig.dodgeDistance then
+				local seconds = BatMoves.fleeSeconds
+				creature.fleeFrom = threat.root
+				creature.dodgeStart = now
+				creature.dodgeUntil = now + seconds
+				creature.dodgeReadyAt = creature.dodgeUntil + CreaturesConfig.dodgeCooldown
+				creature.part:SetAttribute("FleeStart", serverNow)
+				creature.part:SetAttribute("FleeSeconds", seconds)
+				break
+			end
+		end
+	end
+	local frame = batFrame(creature, serverNow)
+	creature.x, creature.z = frame.Position.X, frame.Position.Z
+	table.insert(parts, creature.part)
+	table.insert(frames, frame)
 end
 
 -- At least one of each of a territory's own creatures (Wylie, build 26I):
@@ -2094,6 +2353,10 @@ local function moveTick(dt: number)
 		end
 		if creature.perch then
 			perchTick(creature, threats, now, parts, frames)
+			continue
+		end
+		if creature.flightPath then
+			flightTick(creature, threats, now, parts, frames)
 			continue
 		end
 		local isFly = creature.id == "fly"
@@ -2601,6 +2864,14 @@ function Creatures.start()
 			end
 		end
 	end
+	-- Bats fly their own loops instead (build 27A), not from the quarters'
+	-- spawning.
+	for _, ids in idsByTerritory do
+		local index = table.find(ids, "bat")
+		if index then
+			table.remove(ids, index)
+		end
+	end
 	for _, ids in idsByTerritory do
 		table.sort(ids)
 	end
@@ -2609,6 +2880,16 @@ function Creatures.start()
 	local batSize = CreaturesConfig.bodySize[PowerUpsConfig.creatures.bat.size]
 	for _, roost in MapRules.forestRoosts(Map, layout, batSize) do
 		spawnRoosting(roost)
+	end
+	batRayParams.FilterDescendantsInstances = { folder }
+	for _, plant in Plants.all() do
+		if plant.root.Parent then
+			batRayParams:AddToFilter(plant.root.Parent)
+		end
+	end
+	for index, info in BatPaths.paths do
+		batLoops[index] = batLoop(info.points)
+		spawnFlying(index)
 	end
 	if chameleons.everyPerch then
 		local perches = MapBuilder.chameleonPerches()
