@@ -25,9 +25,11 @@ membrane never tears open:
 
 Motion (keys: [time 0..1, offset, scale, quaternion [x, y, z, w]], each wing
 part turning about the shoulder):
-  Normal (always, LOOP_SECONDS): 4 flaps in about 1.2 s (downstroke with the
-  wing wide open, upstroke with the hand folded), then a 2 s glide with the
-  wings held out flat, and repeat. The body bobs with each downstroke and
+  Normal (always, LOOP_SECONDS): 4 flaps in about 1.9 s (the downstroke
+  sweeps the wings right down with the hands bending in under the body; the
+  upstroke lifts them up over the head with the hands folded), then a 2 s
+  glide with the wings held out and the hands drooping (tips below the
+  elbows), and repeat. The body bobs with each downstroke and
   sinks a little in the glide.
   "onEvent": "flee" (FLEE_SECONDS, Wylie): fast flaps while it climbs to
   twice its height (FLEE_RISE studs up, preview only: the game moves the
@@ -38,8 +40,9 @@ Parts:
   Body, Head, Snout             f4e260 body and head; 7f752a snout
   Ears, EarsInner               7f752a ears, darker inner ears
   Eyes, Glints, Nose, Mouth     black eyes, white glints, black nose and mouth
-  Legs                          7f752a legs and little feet trailing behind
-  Line                          keyline round body, head, snout, ears, legs
+  Legs, LegsLine                7f752a legs and little feet trailing behind, their keyline;
+                                they swing with the wings so the ankles stay on the wing edge
+  Line                          keyline round body, head, snout, ears
   WingInR/L, WingOutR/L         7f752a wing panels (inner, hand)
   BoneInR/L, BoneOutR/L         darker arm and finger bones
   WingLineInR/L, WingLineOutR/L black rims round the wing edges
@@ -184,53 +187,63 @@ def head_parts():
             legs.append(kit.tube([a, a + (0.07 * k * side, -0.05, 0.16), a + (0.09 * k * side, -0.14, 0.2)], 0.035, sections=5))
     legs = kit.util_concat(legs)
     ears = kit.util_concat(ears)
-    line = kit.util_concat([kit.outline_shell(m, KEYLINE_W) for m in (body, head, snout, ears)]
-                           + [kit.outline_shell(legs, KEYLINE_W * 0.7)])
+    line = kit.util_concat([kit.outline_shell(m, KEYLINE_W) for m in (body, head, snout, ears)])
     return {
         "Body": body, "Head": head, "Snout": snout, "Ears": ears, "EarsInner": kit.util_concat(inner),
         "Eyes": kit.util_concat(eyes), "Glints": kit.util_concat(glints), "Nose": nose, "Mouth": mouth,
-        "Legs": legs, "Line": line,
+        "Legs": legs, "LegsLine": kit.outline_shell(legs, KEYLINE_W * 0.7), "Line": line,
     }
 
 
 # ---- Motion ----
-UP, DOWN, GLIDE = 52.0, -42.0, 6.0  # flap angles (degrees, + raises the wing)
-FOLD = 65.0                          # hand fold early in the upstroke (degrees)
-DOWN_SECONDS, UP_SECONDS = 0.12, 0.13
+# v2 (Wylie): bigger strokes like the clip: the downstroke sweeps the wings
+# right down with the hands bending in under the body, the upstroke lifts
+# them up over the head with the hands folded; slower flaps; the wing tips
+# hang lower than the elbows (the hand droops at the wrist).
+UP, DOWN, GLIDE = 75.0, -70.0, 4.0  # flap angles (degrees, + raises the wing)
+DROOP = -18.0                        # hand turn at rest: tips below the elbow
+FOLD_TOP, FOLD_BOTTOM = 20.0, -55.0  # hand turn at the top / bottom of a stroke (- bends under)
+FOLD_UP = 70.0                       # extra hand fold (tip up and back) mid upstroke
+DOWN_SECONDS, UP_SECONDS = 0.18, 0.22
 FLAPS = 4
 GLIDE_SECONDS = 2.0
 GLIDE_WOBBLE = 3.0
-BOB = 0.12                           # body lift per downstroke (studs)
-GLIDE_SINK = 0.18
+BOB = 0.25                           # body lift per downstroke (studs)
+GLIDE_SINK = 0.2
 FLEE_FLAPS = 5
-FLEE_DOWN, FLEE_UP = 0.09, 0.1
+FLEE_DOWN, FLEE_UP = 0.12, 0.14
 FLEE_RISE = 6.0                      # twice a 6 stud flying height
 FLEE_GLIDE = 2.0
 FPS = 50
+# The wings also swing forward at both ends of the stroke (Wylie v2: up over
+# the head, forward and under the body at the bottom), by this share of the
+# flap angle, about the line across the shoulders.
+SWEEP_SHARE = 0.35
 
 
 def flap_segments(flaps, down_s, up_s, glide_s):
-    """(seconds, from, to, fold peak, kind) pieces of one loop."""
-    seg = [(0.15, GLIDE, UP, FOLD * 0.8, "up")]
+    """(seconds, flap from, flap to, hand from, hand to, extra fold, kind) pieces of one loop."""
+    seg = [(0.25, GLIDE, UP, DROOP, FOLD_TOP, FOLD_UP * 0.7, "up")]
     for i in range(flaps):
-        seg.append((down_s, UP, DOWN, 0.0, "down"))
+        seg.append((down_s, UP, DOWN, FOLD_TOP, FOLD_BOTTOM, 0.0, "down"))
         if i < flaps - 1:
-            seg.append((up_s, DOWN, UP, FOLD, "up"))
+            seg.append((up_s, DOWN, UP, FOLD_BOTTOM, FOLD_TOP, FOLD_UP, "up"))
         else:
-            seg.append((0.18, DOWN, GLIDE, FOLD * 0.6, "up"))
-    seg.append((glide_s, GLIDE, GLIDE, 0.0, "glide"))
+            seg.append((0.3, DOWN, GLIDE, FOLD_BOTTOM, DROOP, FOLD_UP * 0.7, "up"))
+    seg.append((glide_s, GLIDE, GLIDE, DROOP, DROOP, 0.0, "glide"))
     return seg
 
 
 def sample(segments, t):
-    """Flap angle, fold angle and piece kind at time t."""
-    for secs, a, b, fold, kind in segments:
-        if t <= secs or (secs, a, b, fold, kind) == segments[-1]:
+    """Flap angle, hand angle, piece kind and share through the piece at time t."""
+    for sg in segments:
+        secs, a, b, fa, fb, extra, kind = sg
+        if t <= secs or sg == segments[-1]:
             u = min(1.0, t / secs)
             e = (1 - math.cos(math.pi * u)) / 2
             if kind == "glide":
-                return GLIDE + GLIDE_WOBBLE * math.sin(2 * math.pi * u), 0.0, kind, u
-            return a + (b - a) * e, fold * math.sin(math.pi * u ** 0.75), kind, u
+                return GLIDE + GLIDE_WOBBLE * math.sin(2 * math.pi * u), DROOP, kind, u
+            return a + (b - a) * e, fa + (fb - fa) * e + extra * math.sin(math.pi * u ** 0.75), kind, u
         t -= secs
     raise AssertionError
 
@@ -252,8 +265,8 @@ def wing_keys(segments, total, side, outer):
     t5 = p3(T5) * (side, 1, 1)
     flap_axis = (a - s) / np.linalg.norm(a - s)
     fold_axis = (t5 - w) / np.linalg.norm(t5 - w)
-    # Fold so the wing tip goes up and back over the inner panel, as in the
-    # slow motion clip's upstroke.
+    # A positive hand angle turns the wing tip up and back (the upstroke
+    # fold), a negative one bends it down and in under the body.
     tip = p3(T3) * (side, 1, 1)
     fold_sign = 1 if (rot(10, fold_axis, w) @ np.r_[tip, 1])[1] > tip[1] else -1
     keys = []
@@ -261,12 +274,27 @@ def wing_keys(segments, total, side, outer):
     for i in range(n + 1):
         t = total * i / n
         flap, fold, _, _ = sample(segments, t)
-        m = rot(flap * side, flap_axis, s)
+        m = rot(-SWEEP_SHARE * flap, (1, 0, 0), s) @ rot(flap * side, flap_axis, s)
         if outer:
             m = m @ rot(fold * fold_sign, fold_axis, w)
         # Pivot at the shoulder: x' = R (x - s) + s + o.
         o = m[:3, :3] @ s + m[:3, 3] - s
         keys.append([round(i / n, 5), [round(float(v), 4) for v in o], [1, 1, 1], quat(m)])
+    return keys
+
+
+def leg_keys(segments, total):
+    """The legs swing about the hips (turn about +x) so the ankle follows the
+    wing's back corner as the wings swing forward and back."""
+    s, a, hip = p3(S), p3(A), np.array(HIP)
+    keys = []
+    n = int(round(total * FPS))
+    for i in range(n + 1):
+        flap, _, _, _ = sample(segments, total * i / n)
+        a2 = rot(-SWEEP_SHARE * flap, (1, 0, 0), s) @ np.r_[a, 1]
+        d0, d1 = a - hip, a2[:3] - hip
+        turn = math.degrees(math.atan2(d1[1], d1[2]) - math.atan2(d0[1], d0[2]))
+        keys.append([round(i / n, 5), [0, 0, 0], [1, 1, 1], round(-turn, 3)])
     return keys
 
 
@@ -294,7 +322,7 @@ def body_keys(segments, total, rise=0.0, rise_share=0.0):
 def build():
     parts = head_parts()
     colours = {"Body": YELLOW, "Head": YELLOW, "Snout": OLIVE, "Ears": OLIVE, "EarsInner": BONE,
-               "Eyes": BLACK, "Glints": WHITE, "Nose": BLACK, "Mouth": BLACK, "Legs": OLIVE, "Line": LINE}
+               "Eyes": BLACK, "Glints": WHITE, "Nose": BLACK, "Mouth": BLACK, "Legs": OLIVE, "LegsLine": LINE, "Line": LINE}
     inner, outer, bones_in, bones_out, line_in, line_out = right_wing()
     for side, tag in ((1, "R"), (-1, "L")):
         for name, m, col in (("WingIn", inner, OLIVE), ("WingOut", outer, OLIVE), ("BoneIn", bones_in, BONE),
@@ -312,6 +340,11 @@ def build():
         {"parts": "all", "hinge": [0, 0, 0], "linear": True, "onEvent": "flee", "previewRise": FLEE_RISE,
          "keys": body_keys(flee, flee_s, rise=FLEE_RISE)},
     ]
+    legs = ["Legs", "LegsLine"]
+    moving.append({"parts": legs, "hinge": list(HIP), "axis": [1, 0, 0], "linear": True, "stillDuring": ["flee"],
+                   "keys": leg_keys(normal, loop)})
+    moving.append({"parts": legs, "hinge": list(HIP), "axis": [1, 0, 0], "linear": True, "onEvent": "flee",
+                   "keys": leg_keys(flee, flee_s)})
     for side, tag in ((1, "R"), (-1, "L")):
         hinge = [round(float(v), 4) for v in p3(S) * (side, 1, 1)]
         for is_outer, names in ((False, ["WingIn", "BoneIn", "WingLineIn"]), (True, ["WingOut", "BoneOut", "WingLineOut"])):
