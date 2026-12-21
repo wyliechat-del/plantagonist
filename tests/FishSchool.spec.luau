@@ -102,17 +102,15 @@ return function(t)
 		school.targetX = lead.x - math.cos(lead.heading) * 20
 		school.targetZ = lead.z - math.sin(lead.heading) * 20
 		school.retarget = 5
-		local before = {}
-		for i, fish in school.fish do
-			before[i] = fish.heading
-		end
+		-- A fish has turned once it faces within 60 degrees of the way back.
+		local back = lead.heading + math.pi
 		local turnedAt = {}
 		for frame = 1, 60 * 2 do
 			FishSchool.step(school, RiverFish, 1 / 60, random)
 			for i, fish in school.fish do
 				if
 					not turnedAt[i]
-					and math.abs(FishSchool.angleTo(before[i], fish.heading)) > math.rad(45)
+					and math.abs(FishSchool.angleTo(back, fish.heading)) < math.rad(60)
 				then
 					turnedAt[i] = frame
 				end

@@ -24,7 +24,7 @@ local function wedgeShapes(): { { offset: CFrame, size: Vector3 } }
 	local config = RiverFishConfig
 	-- A { forward, up } point to the fish's own space (forward is -Z).
 	local function at(point: { number }): Vector3
-		return Vector3.new(0, point[2], -point[1])
+		return Vector3.new(0, point[2], -point[1]) * config.size
 	end
 	local shapes = {}
 	for _, corners in config.triangles do
@@ -46,7 +46,7 @@ local function wedgeShapes(): { { offset: CFrame, size: Vector3 } }
 			table.insert(shapes, {
 				offset = CFrame.fromMatrix(middle, right, up, back),
 				size = Vector3.new(
-					config.thickness,
+					config.thickness * config.size,
 					math.max(height, config.minPartSize),
 					math.max(length, config.minPartSize)
 				),

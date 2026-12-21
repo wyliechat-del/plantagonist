@@ -19,6 +19,9 @@ local RiverFish = {}
 RiverFish.colour = table.freeze({ 51, 72, 85 }) -- 334855
 RiverFish.length = 1.5
 RiverFish.thickness = 0.1
+-- Every fish is drawn this many times the size above (build 26W: 130%,
+-- so 1.95 long). `points` and `thickness` are at size 1.
+RiverFish.size = 1.3
 RiverFish.points = table.freeze({
 	nose = table.freeze({ 0.75, -0.044 }),
 	top = table.freeze({ 0.143, 0.207 }),
@@ -56,10 +59,14 @@ RiverFish.swimHeight = 0.4
 
 -- The schools: each roams its stretch of Map.River.centreLine, given as
 -- studs along the line from its first point (the top edge). The moon
--- bridge is about 279 along and the ford about 499.
+-- bridge is about 279 along and the ford about 499 (its loose rocks
+-- from about 477).
 RiverFish.schools = table.freeze({
 	table.freeze({ from = 10, to = 266 }),
-	table.freeze({ from = 293, to = 465 }),
+	table.freeze({ from = 293, to = 390 }),
+	-- Build 26W: a third school by the ford (upstream side; downstream of
+	-- the ford there are only about 35 studs before the map edge).
+	table.freeze({ from = 400, to = 470 }),
 })
 RiverFish.perSchool = 12
 
@@ -106,7 +113,7 @@ RiverFish.driftMin = 1.5
 RiverFish.driftMax = 4
 RiverFish.driftSpeed = 0.8
 -- Fish closer than `gap` push apart (studs a second at zero distance).
-RiverFish.gap = 1
+RiverFish.gap = 1.3 -- 1 until build 26W; grown with the fish
 RiverFish.gapPush = 5
 -- How much lead history is kept (seconds); must cover delayMax.
 RiverFish.historyTime = 0.6
