@@ -1712,7 +1712,123 @@ function MapRules.forestLayout(map: any): any
 			table.insert(tree.puffs, { x = tip[1], y = tip[2], z = tip[3], size = branch.puff })
 		end
 	end
+	-- The tall tree (build 26Y): its extra trunk piece, branch, tuft,
+	-- fourth deck and round platform, in `tree.tall`.
+	local tallInfo = forest.tallTree
+	local tallTree = trees[tallInfo.tree]
+	if tallTree then
+		local trunkX, trunkZ = tallTree.trunk[1], tallTree.trunk[2]
+		local base = ground + forest.trunkTop + forest.upperTrunkLength
+		local top = base + forest.upperTrunkLength
+		local first = tallTree.branches[1]
+		local firstAngle = math.atan2(first.out[2], first.out[1])
+		local angle = firstAngle + math.rad(tallInfo.branchTurnDegrees)
+		local ux, uz = math.cos(angle), math.sin(angle)
+		local branch = tallInfo.branch
+		local baseY = ground + branch.height
+		local tip = {
+			trunkX + ux * branch.reach,
+			baseY + branch.reach * math.tan(math.rad(branch.riseDegrees)),
+			trunkZ + uz * branch.reach,
+		}
+		local tuft =
+			{ x = trunkX, y = top + tallInfo.tuftLift, z = trunkZ, size = tallInfo.tuftSize }
+		table.insert(tallTree.puffs, { x = tip[1], y = tip[2], z = tip[3], size = branch.puff })
+		table.insert(tallTree.puffs, tuft)
+		local dx, dz = unit(tallInfo.deck[1], tallInfo.deck[2])
+		tallTree.tall = {
+			base = base,
+			top = top,
+			branch = {
+				base = { trunkX, baseY, trunkZ },
+				tip = tip,
+				out = { ux, uz },
+				thickness = branch.thickness,
+				puff = branch.puff,
+			},
+			tuft = tuft,
+			deck = {
+				x = trunkX + tallInfo.deck[1],
+				z = trunkZ + tallInfo.deck[2],
+				top = ground + tallInfo.deckTop,
+				out = { dx, dz },
+			},
+			ringTop = ground + tallInfo.ringTop,
+			ringRadius = tallInfo.ringDiameter / 2,
+		}
+	end
 	return { trees = trees, bridges = bridges }
+end
+
+-- Whether (x, z) is on the tall tree's fourth deck (`tall` from
+-- forestLayout's tree.tall). `margin` shrinks the deck (negative grows it).
+function MapRules.onTallDeck(map: any, tall: any, x: number, z: number, margin: number?): boolean
+	local deck = tall.deck
+	return MapRules.inOctagon(
+		deck.x,
+		deck.z,
+		deck.out[1],
+		deck.out[2],
+		map.Forest.deckSize,
+		x,
+		z,
+		margin
+	)
+end
+
+-- The vine pull from (x, z) (the plant's root, `rootLift` above the deck
+-- it stands on) up to the tall tree's round platform: returns the landing
+-- spot { x, y, z } for the root (`landOut` from the trunk on the plant's
+-- side) and the vine's anchor { x, y, z } under the tuft on that side.
+function MapRules.vinePullEnds(
+	map: any,
+	tree: any,
+	x: number,
+	z: number,
+	rootLift: number
+): ({ number }, { number })
+	local info = map.Forest.tallTree
+	local tall = tree.tall
+	local trunkX, trunkZ = tree.trunk[1], tree.trunk[2]
+	local dx, dz = x - trunkX, z - trunkZ
+	if dx * dx + dz * dz < 0.01 then
+		dx, dz = tall.deck.out[1], tall.deck.out[2]
+	end
+	local ux, uz = unit(dx, dz)
+	local landing =
+		{ trunkX + ux * info.landOut, tall.ringTop + rootLift, trunkZ + uz * info.landOut }
+	local tuft = tall.tuft
+	local radius = tuft.size / 2
+	local out = math.min(info.anchorOut, radius * 0.9)
+	local anchor = {
+		trunkX + ux * out,
+		tuft.y - math.sqrt(radius * radius - out * out),
+		trunkZ + uz * out,
+	}
+	return landing, anchor
+end
+
+-- Where the pulled plant's root is `share` (0 to 1) of the way through the
+-- pull from `start` to `landing` ({ x, y, z }): eased, up past the trunk
+-- and dropping onto the platform from `overshoot` above it.
+function MapRules.vinePullAt(
+	start: { number },
+	landing: { number },
+	overshoot: number,
+	share: number
+): (number, number, number)
+	local t = math.clamp(share, 0, 1)
+	t = t * t * (3 - 2 * t)
+	local rise = landing[2] - start[2]
+	-- A cubic curve: straight up from the start, then down onto the landing.
+	local p0 = start
+	local p1 = { start[1], start[2] + rise * 0.6, start[3] }
+	local p2 = { landing[1], landing[2] + overshoot * 2, landing[3] }
+	local p3 = landing
+	local a, b, c, d = (1 - t) ^ 3, 3 * (1 - t) ^ 2 * t, 3 * (1 - t) * t * t, t ^ 3
+	return a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1],
+		a * p0[2] + b * p1[2] + c * p2[2] + d * p3[2],
+		a * p0[3] + b * p1[3] + c * p2[3] + d * p3[3]
 end
 
 -- Where the sleeping bats hang (map.Forest.roosts on every big tree): the
@@ -1732,6 +1848,28 @@ function MapRules.forestRoosts(map: any, layout: any, batSize: number): { any }
 				y = base[2] + (tip[2] - base[2]) * share - branch.thickness / 2 - batSize / 2,
 				z = base[3] + (tip[3] - base[3]) * share,
 				out = branch.out,
+			})
+		end
+	end
+	-- The tall tree's bat under its tuft (build 26Y), with its own
+	-- respawn time, after all the others.
+	for index, tree in layout.trees do
+		local tall = tree.tall
+		if tall then
+			local info = map.Forest.tallTree
+			local deckAngle = math.atan2(tall.deck.out[2], tall.deck.out[1])
+			local angle = deckAngle + math.rad(info.batTurnDegrees)
+			local ux, uz = math.cos(angle), math.sin(angle)
+			local tuft = tall.tuft
+			local radius = tuft.size / 2
+			local out = math.min(info.batOut, radius * 0.9)
+			table.insert(roosts, {
+				tree = index,
+				x = tree.trunk[1] + ux * out,
+				y = tuft.y - math.sqrt(radius * radius - out * out) - batSize / 2,
+				z = tree.trunk[2] + uz * out,
+				out = { ux, uz },
+				respawnSeconds = info.batRespawnSeconds,
 			})
 		end
 	end
@@ -1806,6 +1944,10 @@ function MapRules.forestFruitSpot(
 			then
 				covered = true
 			end
+		end
+		-- The tall tree's fourth deck (build 26Y) covers the decks under it.
+		if tree.tall and MapRules.onTallDeck(map, tree.tall, x, z, -forest.fruitDeckInset) then
+			covered = true
 		end
 		if onDeck and trunkDistance > trunkClear and not covered then
 			return x, deck.top, z
@@ -1893,7 +2035,11 @@ function MapRules.forestTreeClear(
 	local forest = map.Forest
 	local reach = crown / 2 + forest.treeClearance
 	for _, tree in layout.trees do
-		for _, deck in tree.decks do
+		local decks = table.clone(tree.decks)
+		if tree.tall then
+			table.insert(decks, tree.tall.deck)
+		end
+		for _, deck in decks do
 			if math.sqrt((x - deck.x) ^ 2 + (z - deck.z) ^ 2) < reach + forest.deckSize * 0.55 then
 				return false
 			end

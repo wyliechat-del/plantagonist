@@ -92,6 +92,18 @@ local function ensureCollisionGroups()
 			PhysicsService:CollisionGroupSetCollidable(wall[1], group, level > wall[2])
 		end
 	end
+	-- A plant being pulled up the tall tree by its vine (build 26Y) passes
+	-- through everything; its own client puts it in this group.
+	local pull = Map.Forest.tallTree.pullGroup
+	PhysicsService:RegisterCollisionGroup(pull)
+	PhysicsService:CollisionGroupSetCollidable(pull, "Default", false)
+	PhysicsService:CollisionGroupSetCollidable(pull, pull, false)
+	for _, wall in walls do
+		PhysicsService:CollisionGroupSetCollidable(pull, wall[1], false)
+	end
+	for level = 1, #Levels.list do
+		PhysicsService:CollisionGroupSetCollidable(pull, plantGroup(level), false)
+	end
 end
 
 local BARK = Color3.fromRGB(110, 75, 45)
@@ -3861,6 +3873,132 @@ local function leafBall(parent: Instance, name: string, position: Vector3, size:
 	})
 end
 
+-- The tall tree's extra parts (build 26Y, Map.Forest.tallTree): one more
+-- trunk piece as big as the upper trunk, a branch with its puff, a leaf
+-- tuft on top with still fruit balls, a fourth deck with autumn leaves
+-- lying on it, and a round platform round the new trunk piece.
+local function buildTallTree(
+	model: Model,
+	bigTree: any,
+	fruitColour: Color3,
+	fruitSize: number,
+	deckColour: Color3
+)
+	local forest = Map.Forest
+	local info = forest.tallTree
+	local tall = bigTree.tall
+	local trunkX, trunkZ = bigTree.trunk[1], bigTree.trunk[2]
+	beam(
+		model,
+		"TopTrunk",
+		Vector3.new(trunkX, tall.base, trunkZ),
+		Vector3.new(trunkX, tall.top, trunkZ),
+		forest.upperTrunkDiameter,
+		BARK,
+		Enum.Material.Wood
+	)
+	local branch = tall.branch
+	local tip = Vector3.new(branch.tip[1], branch.tip[2], branch.tip[3])
+	beam(
+		model,
+		"Branch",
+		Vector3.new(branch.base[1], branch.base[2], branch.base[3]),
+		tip,
+		branch.thickness,
+		BARK,
+		Enum.Material.Wood
+	)
+	leafBall(model, "BranchLeaves", tip, branch.puff)
+	local tuft = tall.tuft
+	local tuftAt = Vector3.new(tuft.x, tuft.y, tuft.z)
+	leafBall(model, "Tuft", tuftAt, tuft.size)
+	-- Still fruit balls round the tuft's sides and underside, like the
+	-- tree's other fruit for looks.
+	for i = 1, info.tuftFruit do
+		local angle = (i + Util.between(-0.3, 0.3)) / info.tuftFruit * math.pi * 2
+		local up = Util.between(forest.decorFruitLowest, forest.decorFruitHighest)
+		local across = math.sqrt(1 - up * up)
+		local direction = Vector3.new(math.cos(angle) * across, up, math.sin(angle) * across)
+		local distance = tuft.size / 2 + fruitSize / 2 - fruitSize * forest.decorFruitSink
+		Util.part({
+			Name = "LeafFruit",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * fruitSize,
+			Position = tuftAt + direction * distance,
+			Color = fruitColour,
+			Material = Enum.Material.SmoothPlastic,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			Parent = model,
+		})
+	end
+	-- The fourth deck, with a scattering of autumn leaves on it.
+	local deck = tall.deck
+	local centre = Vector3.new(deck.x, 0, deck.z)
+	octagonDeck(
+		model,
+		centre,
+		Vector3.new(deck.out[1], 0, deck.out[2]),
+		forest.deckSize,
+		forest.deckThickness,
+		deck.top,
+		deckColour
+	)
+	local leaves = Instance.new("Model")
+	leaves.Name = "DeckLeaves"
+	local half = forest.deckSize / 2
+	local placed = 0
+	for i = 1, info.deckLeaves * 20 do
+		if placed >= info.deckLeaves then
+			break
+		end
+		local lx = deck.x + Util.between(-half, half)
+		local lz = deck.z + Util.between(-half, half)
+		local fromTrunk = math.sqrt((lx - trunkX) ^ 2 + (lz - trunkZ) ^ 2)
+		if
+			MapRules.onTallDeck(Map, tall, lx, lz, 1)
+			and fromTrunk > forest.trunkDiameter / 2 + 0.5
+		then
+			placed += 1
+			local length = if Util.random() < forest.bigLeafShare
+				then Util.between(forest.leafMaxLength, forest.bigLeafMaxLength)
+				else Util.between(forest.leafMinLength, forest.leafMaxLength)
+			local tilt = math.rad(forest.leafTiltDegrees)
+			local leaf = Util.part({
+				Name = "Leaf",
+				Size = Vector3.new(0.1, length, length * forest.leafWidthShare),
+				-- Each a hair above the last, so overlapping leaves don't flicker.
+				CFrame = CFrame.new(lx, deck.top + forest.leafLift + 0.002 * i, lz)
+					* CFrame.Angles(0, Util.random() * math.pi * 2, 0)
+					* CFrame.Angles(Util.between(-tilt, tilt), 0, math.rad(90)),
+				Color = Util.colour(Util.pick(forest.leafColours)),
+				Material = Enum.Material.SmoothPlastic,
+				CastShadow = false,
+				CanCollide = false,
+				CanQuery = false,
+				CanTouch = false,
+				Parent = leaves,
+			})
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Cylinder
+			mesh.Parent = leaf
+		end
+	end
+	leaves.Parent = model
+	-- The round platform: a flat disc round the new trunk piece.
+	Util.part({
+		Name = "TopPlatform",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(info.ringThickness, info.ringDiameter, info.ringDiameter),
+		CFrame = CFrame.new(trunkX, tall.ringTop - info.ringThickness / 2, trunkZ)
+			* CFrame.Angles(0, 0, math.rad(90)),
+		Color = deckColour,
+		Material = Enum.Material.WoodPlanks,
+		Parent = model,
+	})
+end
+
 -- The forest's three big trees: trunk and crown, a branch and a deck for
 -- each level with leaves under it, and a rock to climb up to the low deck.
 local function buildBigTrees(parent: Instance, layout: any)
@@ -3953,6 +4091,10 @@ local function buildBigTrees(parent: Instance, layout: any)
 				deck.top,
 				deckColour
 			)
+		end
+		local tall = bigTree.tall
+		if tall then
+			buildTallTree(model, bigTree, fruitColour, fruitSize, deckColour)
 		end
 		-- The rock pile beside the low deck, running out from it.
 		local rocks = bigTree.rocks

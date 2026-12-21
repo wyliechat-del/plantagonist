@@ -1077,6 +1077,106 @@ Map.Forest = table.freeze({
 		table.freeze({ branch = 2, along = 0.75 }),
 	}),
 	batRespawnSeconds = 5,
+	-- The tall tree (build 26Y, Wylie): one big tree (`tree`, its place in
+	-- `bigTrees`: the top one, nearest the conservatory) grows one more
+	-- trunk piece as big as the upper trunk (`upperTrunkDiameter` by
+	-- `upperTrunkLength`) on top of it, with one branch (turned
+	-- `branchTurnDegrees` round from the first branch) under a round
+	-- platform, and a leaf tuft on top (`tuftSize` across, its middle
+	-- `tuftLift` above the new top) with `tuftFruit` still fruit balls.
+	-- The puff that was on top stays, at the join.
+	tallTree = table.freeze({
+		tree = 1,
+		branch = table.freeze({
+			height = 70,
+			thickness = 1.7,
+			reach = 15,
+			riseDegrees = 15,
+			puff = 8,
+		}),
+		branchTurnDegrees = 60,
+		tuftSize = 15,
+		tuftLift = 4,
+		tuftFruit = 6,
+		-- A fourth deck (same octagon as the others) one jump above the
+		-- high deck, its middle at `deck` ({ x, z } from the trunk), placed
+		-- clear of the first branch. `deckLeaves` autumn leaves lie on it
+		-- (the fallen leaves' sizes and colours).
+		deck = table.freeze({ 11.3, -4.1 }),
+		deckTop = 30,
+		deckLeaves = 45,
+		-- The round platform round the new trunk piece: top `ringTop` studs
+		-- above the ground, `ringDiameter` across, `ringThickness` thick.
+		ringTop = 77,
+		ringDiameter = 20,
+		ringThickness = 1,
+		-- The sleeping bat under the tuft: `batOut` from the trunk's middle,
+		-- turned `batTurnDegrees` round from the fourth deck's way. Back
+		-- `batRespawnSeconds` after being eaten.
+		batOut = 6.5,
+		batTurnDegrees = 90,
+		batRespawnSeconds = 3,
+		-- The vine pull: landing on the fourth deck, a vine reaches down
+		-- from the tuft (`reachSeconds`), pulls the plant up to the platform
+		-- (`pullSeconds`), landing `landOut` from the trunk's middle on the
+		-- plant's side and dropping onto it from `overshoot` above, then lets
+		-- go and pulls back up (`letGoSeconds`). While pulled the plant
+		-- passes through everything (collision group `pullGroup`).
+		reachSeconds = 0.4,
+		pullSeconds = 2,
+		letGoSeconds = 0.3,
+		landOut = 7,
+		overshoot = 6,
+		pullGroup = "VinePull",
+		-- The vine: `vineThickness` across, `vineColour`, holding from
+		-- `anchorOut` from the trunk's middle under the tuft; it wraps the
+		-- plant's middle in a loop of `wrapSegments` pieces.
+		vineThickness = 0.6,
+		vineColour = table.freeze({ 60, 140, 50 }),
+		anchorOut = 5,
+		wrapSegments = 10,
+		-- The camera while pulled: `cameraDistance` from the plant, turned
+		-- `cameraTurnDegrees` from straight out from the trunk, `cameraLift`
+		-- above it, moving there over `cameraEaseSeconds`.
+		cameraDistance = 40,
+		cameraTurnDegrees = 70,
+		cameraLift = 4,
+		cameraEaseSeconds = 0.4,
+		-- Leaves that burst out each time the plant enters a leaf puff:
+		-- how many, their length, colours, how fast they fly out and up,
+		-- how fast they fall, and how long they last (fading at the end).
+		burstLeaves = 5,
+		burstLeafLength = 1.2,
+		burstLeafColours = table.freeze({
+			table.freeze({ 50, 130, 55 }),
+			table.freeze({ 70, 155, 60 }),
+			table.freeze({ 40, 110, 45 }),
+		}),
+		burstMinSpeed = 8,
+		burstMaxSpeed = 14,
+		burstUpSpeed = 5,
+		burstGravity = 20,
+		burstSeconds = 1.5,
+		-- Each burst leaf is up to `burstLeafSpread` longer or shorter, its
+		-- sideways speed drops by `burstDrag` of itself a second, it falls
+		-- no faster than `burstFallSpeed` and fades over the last
+		-- `burstFadeShare` of its time.
+		burstLeafSpread = 0.3,
+		burstDrag = 2,
+		burstFallSpeed = 8,
+		burstFadeShare = 0.3,
+		-- The wrap's loop is `wrapShare` of the plant's width out from its
+		-- middle. The pulled plant is steered back onto the path at
+		-- `followGain` studs a second per stud off it. A plant counts as on
+		-- the fourth deck when the deck top is within `deckSnap` under it.
+		wrapShare = 0.3,
+		followGain = 10,
+		deckSnap = 0.6,
+		-- The server takes a pull only from a plant within `checkMargin` of
+		-- the deck, at most once per `pullCooldown` seconds.
+		checkMargin = 4,
+		pullCooldown = 2,
+	}),
 	-- Range fruit (build 16S): the power up each big tree's fruit carries,
 	-- in `bigTrees` order (top purple Wasp, left red Snake, bottom right
 	-- orange Chameleon). Each tree keeps `fruitWaiting` fruit on its decks;

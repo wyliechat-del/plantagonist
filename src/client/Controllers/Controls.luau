@@ -423,6 +423,9 @@ local function updateHighlight()
 end
 
 -- After rooting, the camera circles the new tree until the player respawns.
+-- Only hands the camera back if it was this that took it (build 26Y: the
+-- vine pull camera is Scriptable too).
+local treeCameraOn = false
 local function updateTreeCamera(started: number)
 	local camera = workspace.CurrentCamera
 	local tree = player:GetAttribute("WatchTree")
@@ -430,7 +433,8 @@ local function updateTreeCamera(started: number)
 		return
 	end
 	if typeof(tree) ~= "Vector3" then
-		if camera.CameraType == Enum.CameraType.Scriptable then
+		if treeCameraOn then
+			treeCameraOn = false
 			camera.CameraType = Enum.CameraType.Custom
 			local character = player.Character
 			camera.CameraSubject = character and character:FindFirstChildOfClass("Humanoid")
@@ -438,6 +442,7 @@ local function updateTreeCamera(started: number)
 		return
 	end
 	local rule = Environment.Rooting
+	treeCameraOn = true
 	camera.CameraType = Enum.CameraType.Scriptable
 	local angle = math.rad((os.clock() - started) * rule.cameraDegreesPerSecond)
 	local offset = Vector3.new(math.cos(angle), 0, math.sin(angle)) * rule.cameraDistance

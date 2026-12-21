@@ -17,6 +17,7 @@ Remotes.Events = table.freeze({
 	"Respawn", -- client to server: () stop watching your new tree and start again
 	"Notify", -- server to client: (text: string, kind: string?) pop-up message
 	"Effect", -- server to client: (kind: string, data: table?) sounds, flashes, pushes
+	"VinePull", -- client to server: () my plant landed on the tall tree's fourth deck; the vine pulls it up
 } :: { string })
 
 -- RemoteFunctions (request and reply). Use sparingly.

@@ -14,6 +14,7 @@ local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local Effects = require(script.Parent.Effects)
 local MapBuilder = require(script.Parent.MapBuilder)
@@ -128,7 +129,46 @@ local function step()
 	end
 end
 
+-- The tall tree's vine pull (build 26Y): a player's own client moves the
+-- plant up; the server checks it stood on the fourth deck and tells the
+-- other players, so they see the vine too.
+local function listenForVinePulls()
+	local info = Map.Forest.tallTree
+	local layout = MapRules.forestLayout(Map)
+	local tree = layout.trees[info.tree]
+	if tree == nil or tree.tall == nil then
+		return
+	end
+	local tall = tree.tall
+	local lastPull: { [Player]: number } = {}
+	Remotes.event("VinePull").OnServerEvent:Connect(function(player)
+		local plant = Plants.forPlayer(player)
+		if plant == nil then
+			return
+		end
+		local now = os.clock()
+		if now - (lastPull[player] or -math.huge) < info.pullCooldown then
+			return
+		end
+		local position = plant.root.Position
+		local above = position.Y - tall.deck.top
+		if
+			not MapRules.onTallDeck(Map, tall, position.X, position.Z, -info.checkMargin)
+			or above < -info.checkMargin
+			or above > info.checkMargin + plant.model:GetExtentsSize().Y
+		then
+			return
+		end
+		lastPull[player] = now
+		Effects.sendOthers(player, "vinePull", { model = plant.model, start = position })
+	end)
+	game:GetService("Players").PlayerRemoving:Connect(function(player)
+		lastPull[player] = nil
+	end)
+end
+
 function Zones.start()
+	listenForVinePulls()
 	task.spawn(function()
 		while true do
 			task.wait(TICK)

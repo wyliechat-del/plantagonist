@@ -208,7 +208,11 @@ local blowfishMiddle: (
 -- Removes an eaten creature and returns it.
 function Creatures.eat(creature: Creature)
 	if creature.roost and creature.alive then
-		task.delay(Map.Forest.batRespawnSeconds, spawnRoosting, creature.roost)
+		task.delay(
+			creature.roost.respawnSeconds or Map.Forest.batRespawnSeconds,
+			spawnRoosting,
+			creature.roost
+		)
 	end
 	if creature.perch and creature.alive and CreaturesConfig.chameleon.everyPerch then
 		task.delay(

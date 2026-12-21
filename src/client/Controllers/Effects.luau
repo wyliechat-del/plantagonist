@@ -16,6 +16,7 @@ local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local Flight = require(ReplicatedStorage.Shared.Rules.Flight)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 
 local Hud = require(script.Parent.Hud)
@@ -233,13 +234,23 @@ local function fly(seconds: number)
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character :: Instance }
 	local started = os.clock()
+	-- A take-off higher than the normal flight height (the tall tree's
+	-- top, build 26Y) keeps that height, then glides down until it lands.
+	-- Measured down to the ground (terrain), not to the platform it stands on.
+	local groundParams = RaycastParams.new()
+	groundParams.FilterType = Enum.RaycastFilterType.Include
+	groundParams.FilterDescendantsInstances = { workspace.Terrain }
+	local takeOff = workspace:Raycast(part.Position, Vector3.new(0, -500, 0), groundParams)
+	local groundY = if takeOff then takeOff.Position.Y else Map.groundY
+	local high = Flight.startsHigh(PlantsConfig, part.Position.Y - groundY)
+	local holdY = part.Position.Y
 	local connection
 	connection = RunService.Heartbeat:Connect(function()
 		local elapsed = os.clock() - started
 		local gliding = elapsed >= seconds
 		local done = flightToken ~= token
 			or part.Parent == nil
-			or elapsed >= seconds + PlantsConfig.flyGlideMaxSeconds
+			or Flight.timeUp(PlantsConfig, high, elapsed, seconds)
 		local below = workspace:Raycast(part.Position, Vector3.new(0, -500, 0), params)
 		local height = if below then part.Position.Y - below.Position.Y else math.huge
 		if gliding and height < humanoid.HipHeight + part.Size.Y + PlantsConfig.flyLandingStuds then
@@ -255,17 +266,8 @@ local function fly(seconds: number)
 			return
 		end
 		local move = humanoid.MoveDirection * speed
-		local vertical
-		if gliding then
-			vertical = -PlantsConfig.flyGlideSpeed
-		else
-			local gap = PlantsConfig.flyHeight - height
-			vertical = math.clamp(
-				gap * PlantsConfig.flyHeightGain,
-				-PlantsConfig.flyLiftSpeed,
-				PlantsConfig.flyLiftSpeed
-			)
-		end
+		local vertical =
+			Flight.vertical(PlantsConfig, gliding, high, height, part.Position.Y, holdY)
 		wings.VectorVelocity = Vector3.new(move.X, vertical, move.Z)
 	end)
 end

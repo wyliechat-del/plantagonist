@@ -488,15 +488,16 @@ return function(t)
 		local layout = MapRules.forestLayout(Map)
 		local batSize = 3.5
 		local roosts = MapRules.forestRoosts(Map, layout, batSize)
-		t.expectEqual(#roosts, #layout.trees * #forest.roosts)
-		for _, roost in roosts do
+		t.expectEqual(#roosts, #layout.trees * #forest.roosts + 1)
+		for index = 1, #layout.trees * #forest.roosts do
+			local roost = roosts[index]
 			local tree = layout.trees[roost.tree]
 			local out = math.sqrt((roost.x - tree.trunk[1]) ^ 2 + (roost.z - tree.trunk[2]) ^ 2)
 			t.expect(out > forest.trunkDiameter / 2 + batSize / 2, "bat clear of the trunk")
 		end
 		-- The long branch bat (first roost of each tree) hangs over a deck,
 		-- within a level 1 plant's jump and bite.
-		for index = 1, #roosts, #forest.roosts do
+		for index = 1, #layout.trees * #forest.roosts, #forest.roosts do
 			local roost = roosts[index]
 			local tree = layout.trees[roost.tree]
 			local level = MapRules.forestDeckAt(Map, tree, roost.x, roost.z)
@@ -509,6 +510,133 @@ return function(t)
 			)
 			t.expect(bottom - deck.top > plantHeight(3), "level 3 fits under it")
 		end
+	end)
+
+	t.test("tall tree: fourth deck, platform, bat and vine pull", function()
+		local forest = Map.Forest
+		local info = forest.tallTree
+		local layout = MapRules.forestLayout(Map)
+		local tree = layout.trees[info.tree]
+		local tall = tree.tall
+		t.expect(tall ~= nil, "the tall tree has its extra parts")
+		for index, other in layout.trees do
+			if index ~= info.tree then
+				t.expect(other.tall == nil, "only one tall tree")
+			end
+		end
+		-- The tall tree is the big tree nearest the middle.
+		local function fromMiddle(other)
+			return math.sqrt(other.trunk[1] ^ 2 + other.trunk[2] ^ 2)
+		end
+		for _, other in layout.trees do
+			t.expect(fromMiddle(tree) <= fromMiddle(other), "nearest the conservatory")
+		end
+		-- The extra trunk piece is as big as the upper trunk.
+		t.expectEqual(tall.top - tall.base, forest.upperTrunkLength)
+		-- The fourth deck is one deck step above the high deck.
+		local high = tree.decks[3]
+		t.expectEqual(tall.deck.top - high.top, forest.deckTops[3] - forest.deckTops[2])
+		-- Part of the high deck is out from under it, to jump up from.
+		local open = 0
+		for dx = -12, 12, 1 do
+			for dz = -12, 12, 1 do
+				local x, z = high.x + dx, high.z + dz
+				if
+					MapRules.inOctagon(
+						high.x,
+						high.z,
+						high.out[1],
+						high.out[2],
+						forest.deckSize,
+						x,
+						z,
+						1
+					) and not MapRules.onTallDeck(Map, tall, x, z, -2)
+				then
+					open += 1
+				end
+			end
+		end
+		t.expect(open > 80, "room on the high deck to jump up from")
+		-- No branch lies across the fourth deck within a tall plant's height.
+		local branches = table.clone(tree.branches)
+		table.insert(branches, tall.branch)
+		for _, branch in branches do
+			for share = 0, 1, 0.02 do
+				local x = branch.base[1] + (branch.tip[1] - branch.base[1]) * share
+				local y = branch.base[2] + (branch.tip[2] - branch.base[2]) * share
+				local z = branch.base[3] + (branch.tip[3] - branch.base[3]) * share
+				local fromTrunk = math.sqrt((x - tree.trunk[1]) ^ 2 + (z - tree.trunk[2]) ^ 2)
+				if
+					fromTrunk > forest.trunkDiameter / 2
+					and MapRules.onTallDeck(Map, tall, x, z, -branch.thickness / 2)
+				then
+					t.expect(
+						y - branch.thickness / 2 > tall.deck.top + plantHeight(3),
+						"branch clear of the deck"
+					)
+				end
+			end
+		end
+		-- The platform sits above the old top puff, on the new trunk piece,
+		-- with the new branch and its puff under it.
+		local oldTop = tree.puffs[2]
+		t.expect(
+			tall.ringTop - info.ringThickness > oldTop.y + oldTop.size / 2,
+			"platform above the old top puff"
+		)
+		t.expect(tall.ringTop < tall.top, "platform on the new trunk piece")
+		local tip = tall.branch.tip
+		local tipOut = math.sqrt((tip[1] - tree.trunk[1]) ^ 2 + (tip[3] - tree.trunk[2]) ^ 2)
+		t.expect(
+			tipOut - tall.branch.puff / 2 > tall.ringRadius
+				or tip[2] + tall.branch.puff / 2 < tall.ringTop - info.ringThickness,
+			"new branch puff clear of the platform"
+		)
+		-- The bat hangs over the platform, within reach of a level 1 plant.
+		local batSize = 3.5
+		local roosts = MapRules.forestRoosts(Map, layout, batSize)
+		local bat = roosts[#roosts]
+		t.expectEqual(bat.tree, info.tree)
+		t.expectEqual(bat.respawnSeconds, info.batRespawnSeconds)
+		local batOut = math.sqrt((bat.x - tree.trunk[1]) ^ 2 + (bat.z - tree.trunk[2]) ^ 2)
+		t.expect(batOut < tall.ringRadius, "bat over the platform")
+		t.expect(batOut > forest.upperTrunkDiameter / 2 + batSize / 2, "bat clear of the trunk")
+		local bottom = bat.y - batSize / 2
+		t.expect(bottom > tall.ringTop + plantHeight(1), "level 1 fits under the bat")
+		t.expect(
+			bottom < tall.ringTop + plantHeight(1) + Plants.jumpHeight + 9,
+			"level 1 reaches the bat"
+		)
+		-- The pull starts at the plant and ends on the platform, rising
+		-- all the way up first.
+		local lift = 3
+		local startX, startZ =
+			tall.deck.x + tall.deck.out[1] * 6, tall.deck.z + tall.deck.out[2] * 6
+		local start = { startX, tall.deck.top + lift, startZ }
+		local landing, anchor = MapRules.vinePullEnds(Map, tree, startX, startZ, lift)
+		t.expectEqual(landing[2], tall.ringTop + lift)
+		local landOut =
+			math.sqrt((landing[1] - tree.trunk[1]) ^ 2 + (landing[3] - tree.trunk[2]) ^ 2)
+		t.expect(landOut < tall.ringRadius, "lands on the platform")
+		t.expect(anchor[2] > tall.ringTop, "the vine holds on above the platform")
+		local x0, y0, z0 = MapRules.vinePullAt(start, landing, info.overshoot, 0)
+		t.expect(
+			math.abs(x0 - start[1]) + math.abs(y0 - start[2]) + math.abs(z0 - start[3]) < 1e-6,
+			"starts at the plant"
+		)
+		local x1, y1, z1 = MapRules.vinePullAt(start, landing, info.overshoot, 1)
+		t.expect(
+			math.abs(x1 - landing[1]) + math.abs(y1 - landing[2]) + math.abs(z1 - landing[3]) < 1e-6,
+			"ends on the platform"
+		)
+		local _, yMid = MapRules.vinePullAt(start, landing, info.overshoot, 0.5)
+		t.expect(yMid > start[2] and yMid < landing[2] + info.overshoot * 2, "goes up")
+		-- The deck is in the small trees' way, and fruit never lands under it.
+		t.expect(
+			not MapRules.forestTreeClear(Map, layout, tall.deck.x, tall.deck.z, 4),
+			"no small tree in the deck"
+		)
 	end)
 
 	t.test("forest fruit: lands on a deck, off the trunk, not under another deck", function()
