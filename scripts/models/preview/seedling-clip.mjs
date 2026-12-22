@@ -51,6 +51,6 @@ if (process.env.AT) {
     "-frames:v", "1", join(outDir, `${name}.png`)]);
 } else {
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", join(dir, "%03d.jpg"), "-filter_complex",
-    "split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle", "-loop", "0", join(outDir, `${name}.gif`)]);
+    "split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle", "-loop", "0", join(outDir, `${name}.gif`)]);
 }
 console.log(files.length, "frames");
