@@ -117,10 +117,14 @@ class Model:
         first = self.bone_at[f"{name}1"]
         return np.c_[first + i, first + i + 1], np.c_[1 - (q - i), q - i]
 
-    def add(self, mesh_name, mesh, cell, uv, skin, line=0.0, angle=40):
-        """line: thickness of the black keyline round this piece (0 = none)."""
+    def add(self, mesh_name, mesh, cell, uv, skin, line=0.0, angle=40, face=None):
+        """line: thickness of the black keyline round this piece (0 = none).
+        face: lean the shading this way, so thin parts stay bright all round."""
         joints, weights = skin
         idx, normals, faces = smooth_corners(mesh, angle)
+        if face is not None:
+            normals = normals * 0.35 + np.asarray(face)
+            normals /= np.linalg.norm(normals, axis=1, keepdims=True)
         self._put(mesh_name, mesh.vertices[idx], normals, faces, self.atlas.uv(cell, uv)[idx],
                   joints[idx], weights[idx])
         if line:

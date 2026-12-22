@@ -3,7 +3,9 @@ sketches and brief, 2026-12-22; models/plants/art/).
 
 Wylie: a terracotta pot with soil, a few light green leaves, a long stem
 neck, a small light yellow flower collar, a green mouth full of long white
-teeth that show when the mouth is closed. Loose and flexible: leaf legs that
+teeth that show when the mouth is closed. Head, draft 2: a Venus flytrap,
+wider than long, with needle teeth, and eyes set wide apart into bulges of
+the head like a frog's (but a predator's stare). Loose and flexible: leaf legs that
 move like tentacles, not joints; arms that wave, and stretch out like wings
 in a jump. Cheeky and hungry, with hooded eyes rather than goggly ones.
 
@@ -42,8 +44,8 @@ TERRACOTTA, TERRACOTTA_DARK, TERRACOTTA_LIGHT = (205, 104, 58), (160, 72, 40), (
 SOIL, SOIL_LIGHT = (74, 47, 32), (104, 69, 46)
 HEAD_TOP, HEAD_SIDE, HEAD_LOW = (58, 142, 52), (98, 184, 66), (168, 216, 98)
 LEAF, LEAF_TIP, LEAF_VEIN = (142, 208, 78), (190, 232, 112), (98, 168, 60)
-MOUTH, THROAT, LIP = (206, 48, 84), (84, 10, 34), (44, 104, 44)
-TOOTH, TOOTH_ROOT = (255, 255, 250), (240, 232, 196)
+MOUTH, THROAT, LIP = (214, 44, 74), (96, 10, 34), (196, 226, 88)
+TOOTH, TOOTH_ROOT = (255, 255, 250), (214, 234, 130)
 PETAL, PETAL_ROOT = (255, 242, 150), (246, 206, 78)
 
 # Pot -------------------------------------------------------------------
@@ -59,14 +61,14 @@ CRUMBS = 12
 NECK_LEN, NECK_N = 2.1, 13
 LEG_LEN, LEG_N, LEG_X, LEG_Y = 2.15, 14, 0.32, 0.56
 LEAF_LEN, LEAF_N = 1.85, 11
-TONGUE_LEN, TONGUE_N = 1.05, 6
+TONGUE_LEN, TONGUE_N = 0.78, 6
 PETALS = 8
 
-# Head, in its own space: the neck joins at the origin, snout at -Z ------
+# Head, in its own space: the neck joins at the origin, front at -Z ------
 HEAD_AT = np.array([0.0, 4.6, 0.0])      # rest place (well clear of the pot)
 JAW_HINGE = np.array([0.0, 0.1, -0.2])
-EYE_AT = np.array([0.35, 0.60, -0.74])
-EYE_R = 0.27
+EYE_AT = np.array([0.62, 0.50, -0.68])
+EYE_R = 0.28
 TEETH_UP, TEETH_DOWN = 15, 14
 
 
@@ -86,16 +88,18 @@ def paint(atlas):
 
     def skin(top):
         def fn(u, v):
-            # u: along the head (0 snout, 1 back). v: 0 at the crown (or under
-            # the chin) to 0.3 at the lip, then the lip, and over 0.5 the
-            # mouth's lining. Veins like a leaf's run from the middle line.
+            # u: round the head (0.5 the front). v: 0 high on the head (or low
+            # under the chin) to 0.3 at the lip, then the lip, and over 0.5
+            # the mouth's lining. Faint veins run down to the lip, which has
+            # a pale edge, like a flytrap's.
             q = np.clip(v / 0.3, 0, 1)
             stops = (HEAD_TOP, HEAD_TOP, HEAD_SIDE, HEAD_SIDE) if top else (HEAD_LOW, HEAD_LOW, HEAD_LOW, HEAD_SIDE)
             c = np.array(ramp(*stops)(u, q))
-            line = np.abs(((u * 7.5 - q * 1.9) % 1) - 0.5)
-            vein = (line < 0.035 * (1.2 - q)) & (q < 0.86) | (q < 0.035)
-            c = np.where(vein, c * 0.80 if top else c * 0.86, c)
-            c = np.where(v > 0.34, np.array(LIP)[:, None, None], c)
+            vein = (np.abs(((u * 17) % 1) - 0.5) < 0.05) & (q > 0.25) & (q < 0.8)
+            c = np.where(vein, c * 0.86, c)
+            edge = np.clip((q - 0.74) / 0.14, 0, 1)
+            c = c + (np.array(LIP, float)[:, None, None] - c) * edge
+            c = np.where(v > 0.34, np.array(LIP, float)[:, None, None], c)
             lining = np.array(mix(MOUTH, THROAT, np.clip((v - 0.5) / 0.5, 0, 1)))
             return np.where(v > 0.5, lining, c)
         return fn
@@ -141,7 +145,7 @@ def paint(atlas):
     atlas.paint("soil", soil)
     atlas.paint("neck", ramp(LEAF_VEIN, HEAD_SIDE, LEAF))
     atlas.paint("petal", ramp(PETAL_ROOT, PETAL, PETAL))
-    atlas.paint("tooth", ramp(TOOTH_ROOT, TOOTH, TOOTH))
+    atlas.paint("tooth", ramp(TOOTH_ROOT, *[TOOTH] * 6))
     atlas.paint("tongue", ramp((150, 24, 60), (236, 96, 120), (244, 120, 138)))
     atlas.paint("dark", ramp((38, 16, 10), (38, 16, 10)))
     atlas.paint("lid", ramp(HEAD_TOP, HEAD_SIDE))
@@ -150,8 +154,10 @@ def paint(atlas):
 # ---- Head ----
 
 def ellipsoid(x, y, z, c, r):
-    d = np.sqrt(((x - c[0]) / r[0]) ** 2 + ((y - c[1]) / r[1]) ** 2 + ((z - c[2]) / r[2]) ** 2)
-    return (d - 1) * min(r)
+    q = [(x - c[0]) / r[0], (y - c[1]) / r[1], (z - c[2]) / r[2]]
+    k0 = np.sqrt(sum(v * v for v in q))
+    k1 = np.sqrt(sum((v / w) ** 2 for v, w in zip(q, r)))
+    return np.where(k0 < 0.05, -min(r), k0 * (k0 - 1) / np.maximum(k1, 1e-6))
 
 
 def join(a, b, k):
@@ -164,24 +170,18 @@ def meet(a, b, k):
 
 
 def head_field(x, y, z):
-    """The whole head with the mouth shut: round cheeks at the back, a long
-    snout that tips up at the end."""
+    """The whole head with the mouth shut: two wide lobes like a flytrap's,
+    a lip that flares where they meet, and a bulge round each eye."""
     ax = np.abs(x)
-    lift = 0.13 * np.clip((-z - 1.1) / 0.9, 0, 1.3) ** 2     # the snout tips up
-    y = y - lift
-    d = ellipsoid(x, y, z, (0, 0.18, -0.56), (0.62, 0.52, 0.62))
-    d = join(d, ellipsoid(x, y, z, (0, 0.10, -1.22), (0.47, 0.30, 0.86)), 0.22)
-    d = join(d, ellipsoid(x, y, z, (0, 0.12, -1.70), (0.29, 0.19, 0.50)), 0.14)
-    d = join(d, ellipsoid(x, y, z, (0, -0.10, -1.0), (0.50, 0.36, 0.95)), 0.16)
-    d = join(d, ellipsoid(ax, y, z, (0.50, 0.12, -0.48), (0.25, 0.27, 0.30)), 0.14)   # cheeks
-    d = join(d, ellipsoid(ax, y, z, (0.33, 0.52, -0.66), (0.27, 0.26, 0.28)), 0.10)   # eye bumps
-    return d
+    d = ellipsoid(x, y, z, (0, 0.12, -0.55), (1.0, 0.44, 0.72))
+    d = join(d, ellipsoid(x, y, z, (0, -0.08, -0.56), (0.90, 0.44, 0.68)), 0.12)
+    d = join(d, ellipsoid(ax, y, z, (0.60, 0.46, -0.50), (0.38, 0.37, 0.38)), 0.26)
+    return d - 0.085 * np.exp(-((y - mouth_y(x)) / 0.075) ** 2)
 
 
-def mouth_y(z):
-    """Height of the mouth line: a grin, up at the cheeks and at the snout."""
-    q = np.clip(-np.asarray(z, float), 0, 2.2)
-    return 0.46 * np.clip(1 - q / 0.98, 0, 1) ** 1.7 + 0.16 * np.clip((q - 1.0) / 1.1, 0, 1) ** 2 + 0.02
+def mouth_y(x):
+    """Height of the mouth line: a wide grin, up at the corners."""
+    return 0.34 * np.clip(np.abs(np.asarray(x, float)) / 0.98, 0, 1.1) ** 2.4 - 0.02
 
 
 def half_head(upper):
@@ -189,66 +189,62 @@ def half_head(upper):
 
     def field(x, y, z):
         d = head_field(x, y, z)
-        m = mouth_y(z)
+        m = mouth_y(x)
         side = meet(d, -sign * (y - m) + 0.005, 0.06)
         # Hollow it: the inside of the mouth, away from the skin.
-        roof = (0.24 if upper else 0.26) * np.clip(1 - (x / 0.55) ** 2, 0, 1)
+        roof = (0.28 if upper else 0.30) * np.clip(1 - (x / 0.98) ** 2, 0, 1)
         hollow = np.maximum(d + 0.13, sign * (y - m) - roof)
+        # Leave the head solid round the eyes and their lids.
+        eye = np.sqrt((np.abs(x) - EYE_AT[0]) ** 2 + (y - EYE_AT[1]) ** 2 + (z - EYE_AT[2]) ** 2)
+        hollow = np.maximum(hollow, EYE_R * 1.15 + 0.05 - eye)
         return meet(side, -hollow, 0.05)
 
-    m = blob(field, (-0.95, -0.7, -2.35), (0.95, 1.05, 0.25), 0.032, 3400 if upper else 2300)
+    m = blob(field, (-1.2, -0.75, -1.5), (1.2, 1.05, 0.35), 0.032, 3900 if upper else 2700)
     x, y, z = m.vertices.T
     inside = np.maximum(-head_field(x, y, z), 0)
     # How far from the lip towards the crown (or chin), as a share.
-    zs = np.linspace(-2.4, 0.3, 80)
-    ys = np.linspace(-0.8, 1.1, 191)
-    g = head_field(np.zeros((80, 191)), ys[None, :], zs[:, None])
-    solid = np.where(g < 0, ys[None, :], np.nan)
-    solid[np.all(g >= 0, axis=1), 0] = 0
-    edge = np.nanmax(solid, axis=1) if upper else np.nanmin(solid, axis=1)
-    edge = np.interp(z, zs, edge)
-    m0 = mouth_y(z)
-    share = np.clip((y - m0) / np.where(np.abs(edge - m0) < 0.05, 0.05 * sign, edge - m0), 0, 1)
+    share = np.clip(np.abs(y - mouth_y(x)) / 0.45, 0, 1)
     v = np.where(inside < 0.012, 0.3 * (1 - share), 0.34 + (inside - 0.012) * 2.2)
-    deep = np.clip((z + 1.7) / 1.6, 0, 1)
+    deep = np.clip((z + 1.15) / 1.0, 0, 1)
     v = np.where(v > 0.5, 0.52 + 0.45 * deep, v)
-    u = np.clip((z + 2.25) / 2.4, 0, 1)
+    u = np.clip(0.5 + np.arctan2(x, 0.25 - z) / math.pi, 0, 1)
     return m, np.c_[u, v]
 
 
 def lip_line():
-    """The edge of the mouth seen from above, corner to snout to corner."""
+    """The edge of the mouth seen from above, corner to front to corner."""
     from skimage.measure import find_contours
-    xs, zs = np.arange(-0.9, 0.9, 0.01), np.arange(-2.3, 0.1, 0.01)
+    xs, zs = np.arange(-1.3, 1.3, 0.01), np.arange(-1.6, 0.4, 0.01)
     x, z = np.meshgrid(xs, zs, indexing="ij")
-    c = max(find_contours(head_field(x, mouth_y(z), z), -0.045), key=len)
-    p = np.c_[-0.9 + c[:, 0] * 0.01, -2.3 + c[:, 1] * 0.01]
+    c = max(find_contours(head_field(x, mouth_y(x), z), -0.045), key=len)
+    p = np.c_[-1.3 + c[:, 0] * 0.01, -1.6 + c[:, 1] * 0.01]
     p = p[:-1]
     k = int(np.argmax(p[:, 1]))              # start at the back
     p = np.roll(p, -k, axis=0)
     s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
     # Drop the part behind the mouth's corners.
-    keep = p[:, 1] < -0.36
+    keep = p[:, 1] < -0.30
     p, s = p[keep], s[keep]
     return p, (s - s[0]) / (s[-1] - s[0])
 
 
 def tooth(at, out, down, length, radius):
-    """A long curved tooth: root at `at`, pointing up or down (`down` -1 or
+    """A long needle of a tooth, wide only where it grows from the lip: root at `at`, pointing up or down (`down` -1 or
     1), leaning along `out`."""
-    n, sides = 5, 6
+    n, sides = 7, 6
+    lean = lambda f: 0.25 * math.sin(f * 2.3)
     v, share = [], []
     dirn = np.array([0, down, 0.0])
     side = np.cross(out, dirn)
     for k in range(n):
-        f = k / n
-        c = at + dirn * length * f + out * (0.30 * length * math.sin(f * 2.2) * 0.62)
-        r = radius * (1 - f ** 1.7)
+        f = (k / n) ** 1.5
+        c = at + dirn * length * f + out * length * lean(f)
+        r = radius * (1 - f ** 1.4) * (1 + 1.5 * math.exp(-f / 0.08))
         for j in range(sides):
             a = 2 * math.pi * j / sides
             v.append(c + side * r * math.cos(a) + out * r * 0.8 * math.sin(a))
             share.append(f)
-    v += [at + dirn * length + out * 0.30 * length * math.sin(2.2) * 0.62, at]
+    v += [at + dirn * length + out * length * lean(1), at]
     share += [1, 0]
     f = []
     for k in range(n - 1):
@@ -274,16 +270,16 @@ def teeth(upper):
         a, b = line[max(i - 6, 0)], line[min(i + 6, len(line) - 1)]
         t = (b - a) / np.linalg.norm(b - a)
         n = np.array([t[1], 0, -t[0]])
-        centre = np.array([0, 0, -1.0])
-        at = np.array([p[0], mouth_y(p[1]), p[1]])
+        centre = np.array([0, 0, -0.5])
+        at = np.array([p[0], float(mouth_y(p[0])), p[1]])
         if n @ (at - centre) < 0:
             n = -n
-        front = 1 - abs(q - 0.5) * 2                 # 0 at the corners, 1 at the snout
-        big = 1.22 if k % 3 == 1 else 1.0
-        length = (0.19 + 0.17 * front ** 0.7) * big * (1 if upper else 0.9 - 0.32 * front ** 2)
+        front = 1 - abs(q - 0.5) * 2                 # 0 at the corners, 1 at the front
+        big = 1.12 if k % 2 == 1 else 0.95
+        length = (0.18 + 0.34 * front ** 0.6) * big * (1 if upper else 0.78)
         sign = -1 if upper else 1
         at = at - np.array([0, sign * 0.05, 0])
-        out.append(tooth(at, n, sign, length + 0.05, 0.076 + 0.016 * front))
+        out.append(tooth(at, n, sign, length + 0.05, 0.036 + 0.012 * front))
     return out
 
 
@@ -458,7 +454,7 @@ def build():
         out = np.array([math.sin(a), math.cos(a), 0])
         m[:3, 1], m[:3, 2] = out, (0, 0, 1)
         m[:3, 0] = np.cross(m[:3, 1], m[:3, 2])
-        m[:3, 3] = HEAD_AT + (0, 0.08, 0.02) + out * 0.10
+        m[:3, 3] = HEAD_AT + (0, 0.08, 0.15) + out * 0.10
         petal_rest.append(m)
         M.bone(f"Petal{k + 1}", m)
 
@@ -476,11 +472,18 @@ def build():
         M.add("Plant", m, "skin" if upper else "chin", uv, M.rigid(bone, len(m.vertices)), LINE, angle=55)
         for t, share in teeth(upper):
             t.apply_translation(HEAD_AT)
-            M.add("Plant", t, "tooth", np.c_[share * 0 + 0.5, share], M.rigid(bone, len(t.vertices)), 0.009, angle=80)
+            M.add("Plant", t, "tooth", np.c_[share * 0 + 0.5, share], M.rigid(bone, len(t.vertices)), 0.008, angle=80,
+                  face=(0, 0.6, -0.8))
+    # The back of the mouth: a roll round the jaw's hinge, so the neck never
+    # shows through however wide it opens.
+    m = trimesh.creation.uv_sphere(radius=1, count=[12, 20])
+    m.merge_vertices()
+    m.vertices = m.vertices * (0.76, 0.27, 0.27) + JAW_HINGE + HEAD_AT
+    M.add("Plant", m, "chin", np.full((len(m.vertices), 2), (0.5, 0.96)), M.rigid("Head", len(m.vertices)))
     # Tongue: a flat strip that thins to a rounded tip.
     s = np.linspace(0, 1, 13)
-    w = 0.24 * np.sqrt(np.clip(1 - np.clip((s - 0.72) / 0.29, 0, 1) ** 2, 0.02, 1)) * (0.85 + 0.15 * s)
-    m, across = bent_strip(s * TONGUE_LEN, w, 0.055 * np.sqrt(w / 0.24), -0.12)
+    w = 0.32 * np.sqrt(np.clip(1 - np.clip((s - 0.72) / 0.29, 0, 1) ** 2, 0.02, 1)) * (0.85 + 0.15 * s)
+    m, across = bent_strip(s * TONGUE_LEN, w, 0.055 * np.sqrt(w / 0.32), -0.12)
     share = m.vertices[:, 1] / TONGUE_LEN
     put_chain(m, "Tongue", TONGUE_N, share, "tongue", np.c_[share, np.clip(np.abs(across) * 1.2, 0, 1)], 0.014)
 
@@ -511,7 +514,7 @@ def build():
     # Collar: rounded petals, cupped forward a little.
     for k in range(PETALS):
         s = np.linspace(0, 1, 9)
-        length = 0.62 + 0.05 * (-1) ** k
+        length = 0.68 + 0.05 * (-1) ** k
         w = 0.045 + 0.205 * np.sin(np.clip(s * 1.02, 0, 1) ** 1.25 * math.pi * 0.93) ** 0.75
         w[-1] = 0.07
         m, across = bent_strip(s * length, w, np.full(9, 0.032), 0.22, sections=8)

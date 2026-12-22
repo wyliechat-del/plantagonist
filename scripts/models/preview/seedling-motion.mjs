@@ -199,11 +199,11 @@ class Plant {
     }
     lay(bones, "Tongue", count.tongue, tp, h.x);
 
-    // Collar.
+    // Collar. It never folds forward into the wide head.
     for (let k = 1; k <= count.petal; k++) {
       const r = restFrame(this.info.rest[`Petal${k}`]), at = sub(r.p, restFrame(this.info.rest.Head).p);
       const f = child(h, at, { p: [0, 0, 0], x: r.x, y: r.y, z: r.z });
-      bones[`Petal${k}`] = matrix(spin(f, f.x, (petal + 5 * sway * sin(t * 3.3 + k * 1.9) + 9 * c.tremble * sin(t * 60 + k * 2)) * rad));
+      bones[`Petal${k}`] = matrix(spin(f, f.x, Math.max(petal + 5 * sway * sin(t * 3.3 + k * 1.9) + 9 * c.tremble * sin(t * 60 + k * 2), -3) * rad));
     }
 
     // Leaf arms: each bends along its length, with a wave running to the tip.
