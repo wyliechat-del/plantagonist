@@ -233,6 +233,14 @@ Sounds.places = table.freeze({
 	bridge = table.freeze({ sound = "woodenBridge", full = 6, silent = 20, spacing = 20 }),
 })
 
+-- Sounds that start part way in, by name: this many seconds are skipped, but
+-- never more than `skipShare` of the sound. The bite sounds play at the click
+-- and skip 0.3 s, so they are heard about 0.5 s sooner than in build 29,
+-- which waited for the jaws to shut (build 29A, Wylie). The skip is a guess:
+-- lower it if the start of a sound is cut off.
+Sounds.skip = table.freeze({ munch = 0.3, miss = 0.3 })
+Sounds.skipShare = 0.4
+
 -- Small changes in pitch so repeated sounds don't get boring.
 Sounds.pitchMin = 0.9
 Sounds.pitchMax = 1.15

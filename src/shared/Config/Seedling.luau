@@ -63,19 +63,20 @@ Seedling.wake = table.freeze({
 	-- The whole of it plays the first time a player joins. After being
 	-- eaten or becoming a tree only the part from `shortFrom` to `shortStop`
 	-- plays: the pot shakes, breaks and the legs land (Wylie, build 28).
-	shortFrom = 1.6,
+	shortFrom = 1.45,
 	shortStop = 3.1,
 	-- The player is held still until `free`, when the legs are down. Moving
 	-- or biting after that ends the animation (eased over `easeSeconds`).
 	free = 3.0,
 	easeSeconds = 0.25,
 	-- The pottery smash (Sounds.ids.start) plays this long before the pot
-	-- breaks. Raise it if the smash is heard late.
-	smashLead = 0,
+	-- breaks (build 29A, Wylie: 1 s earlier). Raise it if it is heard late.
+	-- The short animation starts early enough to fit it.
+	smashLead = 1,
 	-- The roar (Sounds.ids.seedlingRoar) plays this long before the mouth
-	-- opens, and fades out over `roarFade` once the mouth snaps shut or the
+	-- opens (build 29A, Wylie: 0.5 s earlier), and fades out over `roarFade` once the mouth snaps shut or the
 	-- player moves.
-	roarLead = 0,
+	roarLead = 0.5,
 	roarFade = 0.2,
 	-- It waits up to this long for the model to load before it starts.
 	loadSeconds = 6,
@@ -164,6 +165,9 @@ Seedling.bored = table.freeze({
 -- this rate (higher is quicker).
 Seedling.footSearch = 1
 Seedling.footRate = 18
+-- On terrain they stand this many studs over it, so grass blades, its bumps
+-- and the thin mud stains on it don't cover them.
+Seedling.terrainLift = 0.25
 
 -- Springs are worked out in steps no longer than this (seconds).
 Seedling.springStep = 1 / 120

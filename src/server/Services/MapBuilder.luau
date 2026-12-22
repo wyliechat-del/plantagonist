@@ -182,16 +182,18 @@ local function buildField()
 	field.Name = "Field"
 	field.Parent = folder
 	local radius = Map.Field.radius
-	Util.part({
+	-- Plants stand on it (build 29A: they used to sink through to the ground
+	-- under it, which hid the Seedling's feet).
+	local lawn = Util.part({
 		Name = "Lawn",
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(0.2, radius * 2, radius * 2),
 		CFrame = CFrame.new(0, GROUND + 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)),
 		Color = Color3.fromRGB(140, 210, 110),
 		Material = Enum.Material.Grass,
-		CanCollide = false,
 		Parent = field,
 	})
+	lawn:SetAttribute("StepGround", true)
 	-- Ring of trees with 12 gaps.
 	local angle = 0
 	while angle < 360 do
@@ -1757,16 +1759,16 @@ local function buildMarsh(parent: Instance)
 			if inside and runStart == nil then
 				runStart = x
 			elseif not inside and runStart ~= nil then
-				Util.part({
+				-- Plants stand on it, not on the ground under it.
+				local mud = Util.part({
 					Name = "Mud",
 					Size = Vector3.new(x - runStart, 0.2, row),
 					Position = Vector3.new((x + runStart) / 2, GROUND + 0.1, z),
 					Color = Util.colour(marsh.colour),
 					Material = Enum.Material.Mud,
-					CanCollide = false,
-					CanQuery = false,
 					Parent = model,
 				})
+				mud:SetAttribute("StepGround", true)
 				runStart = nil
 			end
 			x += 1

@@ -84,7 +84,8 @@ local function outOfReach(
 		or rockBetween(attacker.root.Position, position, forShot)
 end
 
--- A sound of a bite, heard as the biter's jaws shut (its model says when).
+-- A sound of a bite. A Seedling's own player hears it at the click instead
+-- (Controllers/Effects), so the sound says whose bite it is.
 local function biteSound(name: string, attacker: Plant, position: Vector3)
 	Effects.sendAll("sound", { name = name, position = position, biter = attacker.model })
 end

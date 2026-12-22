@@ -107,3 +107,8 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   Seedling's feet at `HipHeight` under its root, 0.8 studs too low at
   scale 0.6, so its legs sank into the grass. Use `Plants.rootHeight` times
   the scale, and a ray for the real surface.
+- A thin ground covering made with `CanCollide = false` (the conservatory
+  lawn, the marsh mud) lets plants sink to the ground under it, and a ray
+  that respects CanCollide misses it too, so the feet stayed hidden in
+  build 29. Ground that plants stand on must collide and be queryable, with
+  the `StepGround` attribute.

@@ -296,11 +296,15 @@ local function offGround(state: State, root: BasePart, units: number, dt: number
 	local usual = PlantsConfig.rootHeight * units / Seedling.studsPerUnit
 	local depth = usual + math.max(GAIT.airGap, Seedling.footSearch) * units
 	local hit = workspace:Raycast(root.Position, Vector3.new(0, -depth, 0), state.params)
+	local under = nil
+	if hit then
+		under = hit.Distance - (if hit.Instance:IsA("Terrain") then Seedling.terrainLift else 0)
+	end
 	state.legs = SeedlingMotion.legs(
 		Seedling,
 		if state.legs > 0 then state.legs else usual,
 		usual,
-		if hit then hit.Distance else nil,
+		under,
 		state.speed.Y > GAIT.airGap * 4,
 		units,
 		dt
@@ -653,21 +657,21 @@ end
 --[[
 	A plant bites: its neck shoots out to `target` (a creature part, a cow or
 	a plant), or for a snap at the air to `point`, pulled in to its reach.
-	Does nothing for plants without this look.
+	Does nothing for plants without this look. Returns whether it bit.
 ]]
-function Seedlings.bite(model: Instance?, target: Instance?, point: Vector3?)
+function Seedlings.bite(model: Instance?, target: Instance?, point: Vector3?): boolean
 	if
 		model == nil
 		or not model:IsA("Model")
 		or not CollectionService:HasTag(model, Seedling.tag)
 	then
-		return
+		return false
 	end
 	local state = stateOf(model)
 	local root = state.root
 	local now = os.clock()
 	if root == nil or (state.bite and now - state.bite.start < Seedling.bite.stop) then
-		return
+		return false
 	end
 	local radius = 0
 	local at = point or (root.Position + root.CFrame.LookVector * 100)
@@ -692,17 +696,7 @@ function Seedlings.bite(model: Instance?, target: Instance?, point: Vector3?)
 		at = Vector3.new(spot.x, spot.y, spot.z)
 	end
 	state.bite = { start = now, target = target, point = at, radius = radius }
-end
-
--- Seconds until the jaws of a biting plant shut; 0 if it isn't biting (or
--- they are shut already).
-function Seedlings.untilShut(model: Instance): number
-	local state = states[model :: Model]
-	local bite = state and state.bite
-	if bite == nil then
-		return 0
-	end
-	return math.max(0, Seedling.bite.shut - (os.clock() - bite.start))
+	return true
 end
 
 -- The plant did something else (used a power up), so it isn't bored.

@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
+local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
 local ControlsConfig = require(ReplicatedStorage.Shared.Config.Controls)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
@@ -33,6 +34,16 @@ local HEARING_DISTANCE = 120
 local function root(): BasePart?
 	local character = player.Character
 	return character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+-- One of each sound that skips its start, loaded and ready to play.
+local ready: { [string]: Sound } = {}
+
+local function readySound(name: string): Sound
+	local sound = Instance.new("Sound")
+	sound.SoundId = Sounds.ids[name]
+	sound.Parent = SoundService
+	return sound
 end
 
 local function playSound(name: string, position: Vector3?)
@@ -63,8 +74,16 @@ local function playSound(name: string, position: Vector3?)
 			volume *= 1 - distance / HEARING_DISTANCE * 0.7
 		end
 	end
-	local sound = Instance.new("Sound")
-	sound.SoundId = id
+	local skip = Sounds.skip[name]
+	local sound
+	if skip then
+		sound = ready[name] or readySound(name)
+		ready[name] = readySound(name)
+		sound.TimePosition = math.min(skip, sound.TimeLength * Sounds.skipShare)
+	else
+		sound = Instance.new("Sound")
+		sound.SoundId = id
+	end
 	sound.Volume = volume
 	sound.PlaybackSpeed = (Sounds.pitchMin + math.random() * (Sounds.pitchMax - Sounds.pitchMin))
 		* (Sounds.pitchBy[name] or 1)
@@ -403,17 +422,34 @@ function Effects.playSound(name: string, position: Vector3?)
 	playSound(name, position)
 end
 
+-- When your own bite last sounded at the click (its game doesn't wait for the
+-- server), and whether the server's sound for it is still to come.
+local bitAt = -math.huge
+local bitHeard = false
+
+-- Your plant's bite, heard at the click: a munch, or a miss.
+function Effects.biteSound(landed: boolean, position: Vector3)
+	local now = os.clock()
+	if now - bitAt < CombatConfig.biteCooldown then
+		-- Too soon after the last bite: the server won't count it.
+		return
+	end
+	bitAt, bitHeard = now, true
+	playSound(if landed then "munch" else "miss", position)
+end
+
 function Effects.start()
+	for name in Sounds.skip :: any do
+		ready[name] = readySound(name)
+	end
 	Remotes.event("Effect").OnClientEvent:Connect(function(kind, data)
 		local info = if type(data) == "table" then data else {}
 		if kind == "sound" and type(info.name) == "string" then
 			local at = if typeof(info.position) == "Vector3" then info.position else nil
-			-- A bite is heard as the jaws shut.
-			local wait = if typeof(info.biter) == "Instance"
-				then Seedlings.untilShut(info.biter)
-				else 0
-			if wait > 0 then
-				task.delay(wait, playSound, info.name, at)
+			local isMine = info.biter ~= nil and info.biter == player.Character
+			if isMine and bitHeard and os.clock() - bitAt < CombatConfig.biteCooldown then
+				-- Already heard at the click.
+				bitHeard = false
 			else
 				playSound(info.name, at)
 			end

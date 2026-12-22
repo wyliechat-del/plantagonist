@@ -22,15 +22,18 @@ local UserInputService = game:GetService("UserInputService")
 
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
 local ControlsConfig = require(ReplicatedStorage.Shared.Config.Controls)
+local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
 local Environment = require(ReplicatedStorage.Shared.Config.Environment)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
+local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
 local Bite = require(ReplicatedStorage.Shared.Rules.Bite)
 local PowerUps = require(ReplicatedStorage.Shared.Rules.PowerUps)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
+local Effects = require(script.Parent.Effects)
 local Hud = require(script.Parent.Hud)
 local Seedlings = require(script.Parent.Seedlings)
 local Ui = require(script.Parent.Ui)
@@ -202,7 +205,16 @@ local function clickAt(ray: Ray, isTouch: boolean)
 	local target, outOfReach, worldPoint = pickAt(ray, false, biteReach(), slack)
 	if target or not outOfReach then
 		-- The neck goes out at once; the server checks the bite itself.
-		Seedlings.bite(player.Character, target, worldPoint)
+		if Seedlings.bite(player.Character, target, worldPoint) then
+			-- And is heard at once. A cow too big to pick up is a miss.
+			local tooBig = target ~= nil
+				and target.Name == Sounds.cowPartName
+				and myLevel() < CreaturesConfig.cows.pickUpLevel
+			local at = if target and target:IsA("PVInstance")
+				then target:GetPivot().Position
+				else worldPoint
+			Effects.biteSound(target ~= nil and not tooBig, at)
+		end
 	end
 	if target then
 		Remotes.event("Bite"):FireServer(target, worldPoint)
