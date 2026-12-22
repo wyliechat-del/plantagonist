@@ -69,6 +69,13 @@ OPEN_IN, OPEN_HOLD, OPEN_OUT = 0.8, 1.0, 1.0
 OPEN_OUT_DEG = 32.0                # front edge swings out (about up)
 OPEN_LIFT_DEG = 20.0               # and out from the body (about front)
 FPS = 25
+# Closed eyes: "U" lines (studs on the face), and the peek: during the
+# wing stretch the eyes open a crack (to PEEK_OPEN of their height) and the
+# lines go, then they close again.
+LID_HALF_WIDTH, LID_RISE, LID_DROP, LID_LIFT, LID_R = 0.2, 0.16, 0.06, 0.01, 0.035
+PEEK_FROM, PEEK_TO = OPEN_AT + 0.4, OPEN_AT + OPEN_IN + OPEN_HOLD + 0.4
+PEEK_EASE = 0.15
+PEEK_OPEN = 0.3
 
 
 def wrap_ring(y_share):
@@ -154,6 +161,19 @@ def head_parts():
     src = bat.head_parts()
     names = ["Head", "Snout", "Ears", "EarsInner", "EarsLine", "Eyes", "Glints", "Nose", "Mouth"]
     centre = np.array(bat.HEAD_C)
+    # Closed eyes (Wylie, build 27F): a "U" line where each eye is, the right
+    # way up on screen, so drawn upside down (a hump) on the upright head.
+    lids = []
+    for side in (1, -1):
+        ex, ey = bat.EYE[0] * side, bat.EYE[1]
+        pts = []
+        for u in np.linspace(-1, 1, 9):
+            x = ex + u * LID_HALF_WIDTH
+            y = ey - LID_DROP + LID_RISE * (1 - u * u)
+            pts.append(bat.on_surface(bat.HEAD_C, bat.HEAD_R, x, y, LID_LIFT))
+        lids.append(kit.tube(pts, LID_R, sections=5))
+    src["EyeLines"] = kit.util_concat(lids)
+    names.append("EyeLines")
     out = {}
     for n in names:
         m = src[n].copy()
@@ -186,7 +206,7 @@ def build():
     parts["Line"] = kit.util_concat([kit.outline_shell(m, KEYLINE_W) for m in (body, parts["Head"], parts["Snout"])])
     colours = {"Body": YELLOW, "Head": YELLOW, "Snout": OLIVE, "Ears": OLIVE, "EarsInner": BONE, "EarsLine": LINE,
                "Eyes": BLACK, "Glints": WHITE, "Nose": BLACK, "Mouth": BLACK, "Legs": OLIVE, "LegsLine": LINE,
-               "Line": LINE}
+               "Line": LINE, "EyeLines": BLACK}
     for side, tag, front, scale in ((1, "R", FRONT_R, OVER), (-1, "L", FRONT_L, 1.0)):
         parts["Wing" + tag] = wing_shell(side, front, scale)
         bones, rim = wing_bones_and_rim(side, front, scale)
@@ -235,6 +255,21 @@ def build():
             keys.append([round(t / LOOP, 5), [0, 0, 0], [1, 1, 1], quat(lift @ out)])
         moving.append({"parts": ["Wing" + tag, "Bone" + tag, "WingLine" + tag], "hinge": hinge, "linear": True,
                        "keys": keys})
+    # The eyes' peek: shown (opacity) and squashed to a crack about their
+    # middle line, the U lines hidden while they are open.
+    eye_mid = [round(float(v), 4) for v in parts["Eyes"].bounds.mean(axis=0)]
+
+    def peek(t):
+        if t <= PEEK_FROM or t >= PEEK_TO:
+            return 0.0
+        return min(1.0, (t - PEEK_FROM) / PEEK_EASE, (PEEK_TO - t) / PEEK_EASE)
+    eye_keys, lid_keys = [], []
+    for t in times:
+        f = peek(t)
+        eye_keys.append([round(t / LOOP, 5), [0, 0, 0], [1, round(PEEK_OPEN * max(f, 0.05), 4), 1], 0, round(f, 3)])
+        lid_keys.append([round(t / LOOP, 5), [0, 0, 0], [1, 1, 1], 0, round(1 - f, 3)])
+    moving.append({"parts": ["Eyes", "Glints"], "hinge": eye_mid, "linear": True, "keys": eye_keys})
+    moving.append({"parts": ["EyeLines"], "hinge": eye_mid, "linear": True, "keys": lid_keys})
     extras = {"moving": moving, "loopSeconds": LOOP, "rockEvery": ROCK_EVERY, "openAt": OPEN_AT,
               "openSeconds": OPEN_IN + OPEN_HOLD + OPEN_OUT, "motionFrames": n,
               "motionView": {"azimuth": -30, "elevation": 8}, "previewViews": {"three-quarter": {"azimuth": -30, "elevation": 8}},

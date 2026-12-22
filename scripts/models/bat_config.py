@@ -64,6 +64,8 @@ def keys_text(mv, seconds, indent):
     out = []
     for k in thin(mv["keys"], seconds):
         values = [k[0], *k[1], *k[2], *quat(k, axis)]
+        if len(k) > 4:
+            values.append(k[4])  # opacity
         out.append(indent + "{" + ", ".join(num(v) for v in values) + "},")
     return out
 

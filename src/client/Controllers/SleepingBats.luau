@@ -1,12 +1,15 @@
 --[[
 	Animates the sleeping bats' models (tagged SleepingBatModel.tag, build
 	27D): each rocks a little from its feet every few seconds and stretches
-	its wings out a little once a loop (Config/SleepingBatMoves), on its own
+	its wings out a little once a loop, its closed eyes peeking open a
+	crack meanwhile (Config/SleepingBatMoves), on its own
 	clock (`SleepingBatPhase` on the root). The bats don't move: the server
 	puts each root under its branch or the cave's roof.
 
 	Moves are in model space; `SleepingBatOrigin`, `SleepingBatSigns` and
-	`SleepingBatScale` on the root turn them into the root's space.
+	`SleepingBatScale` on the root turn them into the root's space. The
+	eyes open by stretching, so the client also sets their Size (from
+	`RestSize`), and they and the closed eye lines fade in and out.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -23,6 +26,8 @@ type PartState = {
 	part: BasePart,
 	-- Indexes into SleepingBatMoves.groups, inner groups first.
 	groups: { number },
+	size: Vector3,
+	transparency: number,
 }
 
 type State = {
@@ -33,6 +38,8 @@ type State = {
 }
 
 local states: { [BasePart]: State } = {}
+
+local AXES = { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis }
 
 -- Which groups move each part, by name ("all" groups move every part).
 local groupsFor: { [string]: { number } } = {}
@@ -55,12 +62,21 @@ local function collect(state: State, root: BasePart)
 	state.dirty = false
 	state.parts = {}
 	for _, part in root:GetDescendants() do
-		if part:IsA("BasePart") and typeof(part:GetAttribute("RestOffset")) == "CFrame" then
+		if
+			part:IsA("BasePart")
+			and typeof(part:GetAttribute("RestOffset")) == "CFrame"
+			and typeof(part:GetAttribute("RestSize")) == "Vector3"
+		then
 			local groups = table.clone(groupsFor[part.Name] or {})
 			for _, index in allGroups do
 				table.insert(groups, index)
 			end
-			table.insert(state.parts, { part = part, groups = groups })
+			table.insert(state.parts, {
+				part = part,
+				groups = groups,
+				size = part.Size,
+				transparency = part.Transparency,
+			})
 		end
 	end
 end
@@ -105,7 +121,8 @@ local function step()
 		local mirror = signs.X * signs.Y * signs.Z
 		local turns = {}
 		for index, group in SleepingBatMoves.groups do
-			local offset, _, q = Motion.pose(group.loop, share, true)
+			local offset, size, q, opacity = Motion.pose(group.loop, share, true)
+			local stretch = Vector3.new(size[1], size[2], size[3])
 			turns[index] = {
 				hinge = origin
 					+ Vector3.new(group.hinge[1], group.hinge[2], group.hinge[3])
@@ -121,17 +138,44 @@ local function step()
 					q[3] * mirror * signs.Z,
 					q[4]
 				),
+				scale = if stretch:FuzzyEq(Vector3.one, 1e-4) then nil else stretch,
+				opacity = if #group.loop[1] >= 12 then opacity else nil,
 			}
 		end
 
 		for _, item in state.parts do
-			local cf = item.part:GetAttribute("RestOffset") :: CFrame
+			local part = item.part
+			local cf = part:GetAttribute("RestOffset") :: CFrame
+			local grow = Vector3.one
+			local transparency = 0
 			for _, index in item.groups do
 				local turn = turns[index]
-				local placed = turn.hinge
-					+ turn.move
-					+ turn.rotation:VectorToWorldSpace(cf.Position - turn.hinge)
+				local offset = cf.Position - turn.hinge
+				local stretch = turn.scale
+				if stretch then
+					-- Stretch along the root's axes: the part's own axes
+					-- grow by how far each now lies along them.
+					local factors = {}
+					for a, axis in AXES do
+						factors[a] = (cf:VectorToWorldSpace(axis) * stretch).Magnitude
+					end
+					grow *= Vector3.new(factors[1], factors[2], factors[3])
+					offset *= stretch
+				end
+				local placed = turn.hinge + turn.move + turn.rotation:VectorToWorldSpace(offset)
 				cf = CFrame.new(placed) * turn.rotation * cf.Rotation
+				if turn.opacity then
+					transparency = 1 - turn.opacity
+				end
+			end
+			if transparency ~= item.transparency then
+				item.transparency = transparency
+				part.Transparency = transparency
+			end
+			local size = (part:GetAttribute("RestSize") :: Vector3) * grow
+			if not size:FuzzyEq(item.size, 1e-3) then
+				item.size = size
+				part.Size = size
 			end
 			table.insert(parts, item.part)
 			table.insert(frames, root.CFrame * cf)

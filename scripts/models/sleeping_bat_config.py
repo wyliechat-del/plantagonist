@@ -8,7 +8,8 @@ Usage (from the repo root):
 Run it again whenever SleepingBat.json changes.
 
 Each move becomes { parts (or all = true), hinge, keys } with flat keys
-{ share, ox, oy, oz, sx, sy, sz, qx, qy, qz, qw } (see Rules/Motion.pose);
+{ share, ox, oy, oz, sx, sy, sz, qx, qy, qz, qw, opacity? } (see
+Rules/Motion.pose);
 turns in degrees about an axis become quaternions. Keys are kept at about
 KEYS_PER_SECOND.
 """
@@ -40,7 +41,7 @@ def main():
         "",
         "\tThe sleeping bat's moves, outermost first (see Config/SleepingBatModel).",
         "\tModel space: the feet at the origin, the bat hanging below. Keys:",
-        "\t{ share, offset x, y, z, scale x, y, z, quaternion x, y, z, w }.",
+        "\t{ share, offset x, y, z, scale x, y, z, quaternion x, y, z, w, opacity? }.",
         "]]",
         "",
         "local SleepingBatMoves = {}",
