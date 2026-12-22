@@ -59,6 +59,16 @@ Environment.Rain = table.freeze({
 		lift = 0.2,
 		maxSlope = 1,
 		tries = 400,
+		-- Lots of smaller ones between them (build 27K, Wylie), popping up
+		-- one by one over the first `overShare` of the rain.
+		small = table.freeze({
+			count = 45,
+			minRadius = 1,
+			maxRadius = 3,
+			gap = 0.5,
+			tries = 600,
+			overShare = 0.75,
+		}),
 		colour = table.freeze({ 96, 150, 190 }),
 		transparency = 0.35,
 		reflectance = 0.2,

@@ -194,6 +194,10 @@ Sounds.stepRayDepth = 100
 -- A plant going in and out along the river's edge splashes (`riverEnter`)
 -- at most once in this many seconds.
 Sounds.riverEnterCooldown = 1
+-- The splash starts this many seconds before the plant reaches the water,
+-- going by its speed, and is checked every frame (build 27K, Wylie: 0.5 s
+-- sooner; the check used to run every 0.25 s, so this is the rest).
+Sounds.riverEnterLead = 0.4
 
 -- Looped place sounds built with the map (MapBuilder): full volume within
 -- `full` studs, silent at `silent`. The river has one every `spacing`

@@ -25,9 +25,12 @@ type State = {
 	-- The step loop playing, and which sound it is.
 	step: Sound?,
 	stepName: string?,
-	-- Whether it is in the river; nil until seen near, so a plant already
-	-- wading when you come near doesn't splash.
+	near: boolean,
+	-- Whether it is in the river or about to be; nil until seen near, so a
+	-- plant already wading when you come near doesn't splash.
 	wet: boolean?,
+	-- Its splash, made ahead so it is loaded when it is needed.
+	splash: Sound?,
 	splashedAt: number,
 }
 local states: { [BasePart]: State } = {}
@@ -39,9 +42,8 @@ groundParams.FilterType = Enum.RaycastFilterType.Include
 groundParams.IgnoreWater = true
 groundParams.RespectCanCollide = true
 
--- What `root` is over (MapRules.stepGround).
-local function groundUnder(root: BasePart): string
-	local position = root.Position
+-- What is under `position` (MapRules.stepGround).
+local function groundUnder(position: Vector3): string
 	local hit = workspace:Raycast(position, Vector3.new(0, -Sounds.stepRayDepth, 0), groundParams)
 	local under = "other"
 	if hit then
@@ -55,11 +57,23 @@ local function groundUnder(root: BasePart): string
 	return MapRules.stepGround(Map, position.X, position.Z, under)
 end
 
--- Whether the plant's feet are under the river's surface (not mid jump).
-local function feetInWater(root: BasePart): boolean
+-- Whether the plant is in the river, or will be `lead` seconds from now at
+-- its speed: over the river with its feet under the surface (not over it
+-- mid jump).
+local function inWater(root: BasePart, lead: number): boolean
+	local position = root.Position + root.AssemblyLinearVelocity * lead
+	if not MapRules.inRiver(Map, position.X, position.Z) then
+		return false
+	end
 	local humanoid = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
 	local hip = if humanoid then humanoid.HipHeight else 0
-	return root.Position.Y - root.Size.Y / 2 - hip <= Map.groundY + Map.River.depth
+	local feet = position.Y - root.Size.Y / 2 - hip
+	if feet > Map.groundY + Map.River.depth then
+		return false
+	end
+	-- From the plant's height now, so a fall can't start the ray underground.
+	local from = Vector3.new(position.X, math.max(position.Y, root.Position.Y), position.Z)
+	return groundUnder(from) == "river"
 end
 
 local function newSound(name: string, parent: BasePart, looped: boolean): Sound?
@@ -113,13 +127,30 @@ local function muteRoblox(root: BasePart)
 	end
 end
 
-local function splash(root: BasePart)
-	local sound = newSound("riverEnter", root, false)
-	if sound then
-		sound.Ended:Once(function()
-			sound:Destroy()
-		end)
-		sound:Play()
+-- Every frame: a splash as a near plant goes into the river.
+local function checkSplashes()
+	local now = os.clock()
+	for root, state in states do
+		if not state.near or root.Parent == nil then
+			state.wet = nil
+			continue
+		end
+		if state.splash == nil then
+			state.splash = newSound("riverEnter", root, false)
+		end
+		if inWater(root, Sounds.riverEnterLead) then
+			if state.wet == false and now - state.splashedAt >= Sounds.riverEnterCooldown then
+				state.splashedAt = now
+				if state.splash then
+					state.splash:Play()
+				end
+			end
+			state.wet = true
+		elseif state.wet == nil then
+			state.wet = groundUnder(root.Position) == "river"
+		elseif groundUnder(root.Position) ~= "river" then
+			state.wet = false
+		end
 	end
 end
 
@@ -133,7 +164,6 @@ local function check(dt: number)
 	groundParams.FilterDescendantsInstances = if map
 		then { workspace.Terrain, map }
 		else { workspace.Terrain }
-	local now = os.clock()
 	local seen: { [BasePart]: boolean } = {}
 	for _, root in plantRoots() do
 		seen[root] = true
@@ -141,28 +171,15 @@ local function check(dt: number)
 		local state = states[root]
 		local position = root.Position
 		if state == nil then
-			states[root] = { last = position, splashedAt = -math.huge }
+			states[root] = { last = position, near = false, splashedAt = -math.huge }
 			continue
 		end
 		local moved = Vector3.new(position.X - state.last.X, 0, position.Z - state.last.Z).Magnitude
 		state.last = position
 		local near = here ~= nil and (position - here).Magnitude <= Sounds.creatureStartWithin
 		local walking = near and moved / dt >= Sounds.stepMinSpeed
-		local surface = "step"
-		if near then
-			surface = groundUnder(root)
-			if surface ~= "river" then
-				state.wet = false
-			elseif state.wet ~= true and feetInWater(root) then
-				if state.wet == false and now - state.splashedAt >= Sounds.riverEnterCooldown then
-					state.splashedAt = now
-					splash(root)
-				end
-				state.wet = true
-			end
-		else
-			state.wet = nil
-		end
+		state.near = near
+		local surface = if near then groundUnder(root.Position) else "step"
 		local wanted = if walking and surface ~= "river" then surface else nil
 		if wanted ~= state.stepName then
 			if state.step then
@@ -209,6 +226,7 @@ function PlantSounds.start()
 	end
 	local waited = 0
 	RunService.Heartbeat:Connect(function(dt)
+		checkSplashes()
 		waited += dt
 		if waited < Sounds.creatureCheckSeconds then
 			return

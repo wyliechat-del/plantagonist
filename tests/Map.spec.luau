@@ -1642,7 +1642,7 @@ return function(t)
 		end
 	end)
 
-	t.test("puddles: 8 sizes inside the rain, apart, on level ground only", function()
+	t.test("puddles: big and small, inside the rain, apart, on level ground only", function()
 		local rain = Environment.Rain
 		local seed = 5
 		local function random(): number
@@ -1653,14 +1653,20 @@ return function(t)
 			local spots = MapRules.puddleSpots(rain, 100, -50, random, function()
 				return true
 			end)
-			t.expectEqual(#spots, rain.puddles.count)
+			t.expect(#spots >= rain.puddles.count + 35, `lots of puddles ({#spots})`)
+			for i, spot in spots do
+				local small = i > rain.puddles.count
+				t.expect((spot[3] <= rain.puddles.small.maxRadius) == small, "big ones first")
+				t.expect(spot[6] == 0 or small, "big ones start with the rain")
+				t.expect(spot[6] < rain.rainSeconds, "appears while it rains")
+			end
 			for i, spot in spots do
 				local out = math.sqrt((spot[1] - 100) ^ 2 + (spot[2] + 50) ^ 2)
 				t.expect(out + spot[3] <= rain.cloudRadius + 1e-6, "under the cloud")
 				for j = i + 1, #spots do
 					local other = spots[j]
 					local gap = math.sqrt((spot[1] - other[1]) ^ 2 + (spot[2] - other[2]) ^ 2)
-					t.expect(gap >= spot[3] + other[3] + rain.puddles.gap - 1e-6, "apart")
+					t.expect(gap >= spot[3] + other[3] + rain.puddles.small.gap - 1e-6, "apart")
 				end
 			end
 		end

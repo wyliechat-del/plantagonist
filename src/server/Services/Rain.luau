@@ -91,8 +91,8 @@ local function startEvent(cloud: BasePart, event: string, seconds: number)
 	cloud:SetAttribute("CloudEventSeconds", seconds)
 end
 
--- Puddles under the rain at (x, z): each grows through the rain, then
--- fades and goes, on its own.
+-- Puddles under the rain at (x, z), big ones at once and small ones popping
+-- up as it goes: each grows until the rain stops, then fades and goes.
 local function growPuddles(x: number, z: number)
 	local puddles = Rule.puddles
 	-- The lowest and highest ground under a puddle.
@@ -114,7 +114,8 @@ local function growPuddles(x: number, z: number)
 		local low, high = levels(px, pz, radius)
 		return high - low <= puddles.maxSlope
 	end)
-	for _, spot in spots do
+	local function grow(spot: { number })
+		local raining = Rule.rainSeconds - spot[6]
 		local _, high = levels(spot[1], spot[2], spot[3])
 		local full = Vector3.new(puddles.thickness, spot[3] * 2, spot[3] * 2 * spot[4])
 		local puddle = Util.part({
@@ -139,10 +140,10 @@ local function growPuddles(x: number, z: number)
 		mesh.Parent = puddle
 		TweenService:Create(
 			puddle,
-			TweenInfo.new(Rule.rainSeconds, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+			TweenInfo.new(raining, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
 			{ Size = full }
 		):Play()
-		task.delay(Rule.rainSeconds, function()
+		task.delay(raining, function()
 			local fade = TweenService:Create(
 				puddle,
 				TweenInfo.new(puddles.fadeSeconds, Enum.EasingStyle.Linear),
@@ -153,6 +154,9 @@ local function growPuddles(x: number, z: number)
 			end)
 			fade:Play()
 		end)
+	end
+	for _, spot in spots do
+		task.delay(spot[6], grow, spot)
 	end
 end
 
