@@ -261,7 +261,14 @@ function SeedlingMotion.rest(): Controls
 		wave = 13,
 		waveRate = 3.4,
 		stretch = 1,
+		-- Wing beats: how far (degrees) and where in the beat (radians).
+		beat = 0,
+		beatAt = 0,
+		-- How much rising and sinking push the leaves down and up.
+		pull = 1,
 		legOut = 1,
+		-- Legs: 0 hang down, 1 stream out behind.
+		trail = 0,
 		ripple = 0.035,
 		footR = v3(0.5, 0.03, -0.02),
 		footL = v3(-0.5, 0.03, -0.02),
@@ -411,7 +418,7 @@ function SeedlingMotion.step(
 	local jaw = max(chase(sim.jaw, c.jaw, dt), 2)
 	local petal = chase(sim.petal, c.petals + 6 * sway * sin(t * 2.9) - rise * 5, dt)
 	local sprig = chase(sim.sprig, -rise * 14 + 7 * sway * sin(t * 2.1), dt)
-	local pull = clamp(rise * 9, -22, 14)
+	local pull = clamp(rise * 9, -22, 14) * c.pull
 	local arms = {
 		R = chase3(sim.leafR, v3(c.upR - pull, c.curlR - pull * 0.8, c.sweepR), dt),
 		L = chase3(sim.leafL, v3(c.upL - pull, c.curlL - pull * 0.8, c.sweepL), dt),
@@ -519,6 +526,8 @@ function SeedlingMotion.step(
 					+ 26 * (1 - f) ^ 2
 					+ curl * (2.6 * f * f - 1.2 * f)
 					+ wave * (0.25 + 0.9 * f) * sin(ph - f * 3.4)
+					-- The tips follow the beat late.
+					+ c.beat * (0.75 + 0.25 * f) * sin(c.beatAt - f * 1.3)
 			)
 			local a = rad(sweep + wave * 0.6 * f * sin(ph * 0.63 - f * 2.4))
 			p += dir(body, v3(s * cos(e) * cos(a), sin(e), -cos(e) * sin(a))) * (size.leafLength * c.stretch / steps)
@@ -553,8 +562,14 @@ function SeedlingMotion.step(
 		if c.legOut < 1 then
 			heel = hip + (heel - hip) * c.legOut
 		end
-		local down = unit(dir(body, v3(s * c.bow, -1, -0.15)))
-		local into = unit(toe - UP * 0.35)
+		local trail = c.trail
+		local down = unit(
+			dir(
+				body,
+				v3(s * lerp(c.bow, 0.15, trail), lerp(-1, -0.5, trail), lerp(-0.15, 1, trail))
+			)
+		)
+		local into = unit(toe * lerp(1, -1, trail) - UP * lerp(0.35, 0.1, trail))
 		local points = bend(hip, down, heel, into, length * 0.70, 1, 14)
 		local p = heel
 		for i = 1, 8 do
@@ -951,14 +966,65 @@ end
 
 -- What the plant is doing, kept between frames for `game`.
 function SeedlingMotion.newState(): { [string]: any }
-	return { t = 0, phase = 0, move = 0, run = 0, air = 0, landed = 9, wasInAir = false }
+	return {
+		t = 0,
+		phase = 0,
+		move = 0,
+		run = 0,
+		air = 0,
+		landed = 9,
+		wasInAir = false,
+		-- Flying (the bat power up): how much it flaps, glides, and runs
+		-- just over the ground; seconds since it last wasn't sinking.
+		flap = 0,
+		glide = 0,
+		dash = 0,
+		beatAt = 0,
+		sinking = 0,
+		-- The last take-off seen, whether it is still on that flight, and
+		-- whether it has left the ground on it.
+		flewAt = 0,
+		flying = false,
+		off = false,
+	}
+end
+
+--[[
+	Whether the plant is on a flight. `flewAt` is when it last took off (nil
+	if it hasn't), `now` the time on the same clock and `near` whether there
+	is ground right under its feet. `F` is Config/Seedling.flight.
+]]
+function SeedlingMotion.flying(
+	F: any,
+	state: { [string]: any },
+	flewAt: number?,
+	now: number,
+	near: boolean
+): boolean
+	local at = flewAt or 0
+	if at ~= state.flewAt then
+		state.flewAt = at
+		state.flying = at > 0 and now - at < F.longest
+		state.off = false
+	end
+	if state.flying then
+		if not near then
+			state.off = true
+		elseif state.off or now - at > F.leaveWithin then
+			state.flying = false
+		end
+	end
+	return state.flying
 end
 
 --[[
 	The controls for standing, walking, running, jumping and flying. `speed`
 	is over the ground in model units a second, `ahead` that speed's share
 	forwards (1) or backwards (-1), `inAir` whether its feet are off the
-	ground, `rise` its speed upwards. `config` is Config/Seedling.
+	ground, `rise` its speed upwards. `config` is Config/Seedling. On a flight
+	`height` is how far its feet are over the ground, nil otherwise: the
+	leaves flap, then the legs stream behind as it glides down, then they run
+	just over the ground.
 ]]
 function SeedlingMotion.game(
 	config: any,
@@ -967,9 +1033,10 @@ function SeedlingMotion.game(
 	speed: number,
 	ahead: number,
 	inAir: boolean,
-	rise: number
+	rise: number,
+	height: number?
 ): Controls
-	local gait = config.gait
+	local gait, F = config.gait, config.flight
 	state.t += dt
 	local t = state.t
 	local function towards(key: string, to: number, seconds: number)
@@ -984,18 +1051,35 @@ function SeedlingMotion.game(
 		gait.startSeconds
 	)
 	towards("air", if inAir then 1 else 0, if inAir then gait.airSeconds else gait.landSeconds)
+	local flying = height ~= nil and inAir
+	state.sinking = if flying and rise < -F.glideSink then state.sinking + dt else 0
+	local gliding = state.sinking > F.glideAfter
+	local low = gliding and (height :: number) < F.runHeight
+	towards("flap", if flying and not gliding then 1 else 0, F.easeSeconds)
+	towards("glide", if gliding and not low then 1 else 0, F.easeSeconds)
 	if state.wasInAir and not inAir then
 		state.landed = 0
+		-- It lands already running.
+		state.move = max(state.move, state.dash)
+		state.air *= 1 - state.dash
+		state.dash = 0
 	end
+	towards("dash", if low then 1 else 0, F.runEase)
 	state.wasInAir = inAir
 	state.landed += dt
 	local move, run, air = smooth(state.move), smooth(state.run), smooth(state.air)
+	local flapping, glide, dash = smooth(state.flap), smooth(state.glide), smooth(state.dash)
+	state.beatAt = (state.beatAt + 2 * pi * F.beats * dt) % (2 * pi)
+	-- How much the legs step, on the ground or over it.
+	local stepping = max(move, dash)
+	run = max(run, dash)
 
 	-- A planted foot slides back as fast as the plant goes forwards, so it
 	-- stays put on the ground, up to `maxSteps` steps a second.
 	local reach = lerp(gait.walkReach, gait.runReach, run)
 	local planted = lerp(0.5, gait.runPlanted, run)
 	local steps = min(speed * planted / (2 * reach), gait.maxSteps)
+	steps = lerp(steps, max(steps, F.runSteps), dash)
 	state.phase = (state.phase + steps * dt * (if ahead < -0.3 then -1 else 1)) % 1
 	local w = 2 * pi * state.phase
 
@@ -1032,6 +1116,13 @@ function SeedlingMotion.game(
 	)
 	c.gazeYaw = 20 * glance
 	c.gazePitch = -8 * air * (if rise < 0 then 1 else 0)
+	-- On a flight: the pot leans into it, and lifts on each beat down.
+	local lean = min(speed / gait.runSpeed, 1) * ahead
+	c.pitch += lerp(0, F.flapLean * lean, flapping) + F.glideLean * glide + F.runLean * dash
+	c.at += v3(0, -F.beatBob * sin(state.beatAt) * flapping, 0)
+	c.beat, c.beatAt = F.beat * flapping, state.beatAt
+	c.trail = glide
+	c.pull = 1 - max(flapping, glide, dash)
 	c.jaw = lerp(5, 6 + lerp(5, 8, run) * (1 + sin(2 * w)), move) + 28 * air
 	local sly = 0.38 + 0.06 * sin(t * 1.3)
 	c.openR = (sly + 0.12 + 0.33 * air) * blink
@@ -1039,7 +1130,7 @@ function SeedlingMotion.game(
 	c.slantR, c.slantL = 7, 13
 	c.petals = 6 * move + 20 * air
 	-- Arms wave as it walks; in the air they go out flat as wings and flap.
-	local flap = air * 10 * sin(t * gait.flapRate)
+	local flap = air * lerp(10, 0, max(flapping, glide)) * sin(t * gait.flapRate)
 	local swing = 20 * move * sin(w)
 	local up = lerp(18, 20, move)
 	c.upR = lerp(up + 10 * move * sin(w * 2 + 1) + swing * 0.4, 15 + flap, air)
@@ -1052,7 +1143,7 @@ function SeedlingMotion.game(
 	c.sweepL = lerp(12 - swing + back, 4, air)
 	c.wave = lerp(lerp(13, 12, move), 3, air)
 	c.waveRate = 3.4
-	c.stretch = lerp(1, 1.18, air)
+	c.stretch = lerp(1, 1.18, air) + F.wingStretch * max(flapping, glide, dash)
 	c.ripple = lerp(0.035, 0.055, max(move, air))
 	c.floor = -9 * air
 	c.splay = lerp(lerp(24, 8, move), 14, air)
@@ -1080,12 +1171,18 @@ function SeedlingMotion.game(
 			toe = track(f, { { 0, 0 }, { 0.35, -40 }, { 0.7, 50 }, { 1, 26 } })
 		end
 		-- Standing.
-		at = v3(s * 0.5, 0.03, -0.02) * (1 - move) + at * move
-		lift, toe = lift * move, lerp(16, toe, move)
-		-- In the air: trailing behind.
-		at += (v3(s * 0.4, -0.05, 0.36 + s * 0.12) - at) * air
-		lift = lerp(lift, -78, air)
-		toe = lerp(toe, -14 + 26 * sin(t * 9 + s), air)
+		at = v3(s * 0.5, 0.03, -0.02) * (1 - stepping) + at * stepping
+		lift, toe = lift * stepping, lerp(16, toe, stepping)
+		-- In the air: trailing behind. Not while running over the ground.
+		local loose = air * (1 - dash)
+		at += (v3(s * 0.4, -0.05, 0.36 + s * 0.12) - at) * loose
+		lift = lerp(lift, -78, loose)
+		toe = lerp(toe, -14 + 26 * sin(t * 9 + s), loose)
+		-- Gliding: dragged along behind, waving.
+		local drift = sin(t * F.trailRate + s * 0.8)
+		at += (v3(s * 0.3, F.trailHeight + 0.1 * drift, F.trailBack) - at) * glide
+		lift = lerp(lift, -172 - 10 * drift, glide)
+		toe = lerp(toe, -16 * sin(t * F.trailRate + s * 0.8 - 1.2), glide)
 		if s > 0 then
 			c.footR, c.liftR, c.toeR = at, lift, toe
 		else

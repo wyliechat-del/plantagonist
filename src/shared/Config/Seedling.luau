@@ -135,6 +135,42 @@ Seedling.gait = table.freeze({
 	dragMax = 6,
 })
 
+-- Flying with the bat power up (build 29B, Wylie): the leaves flap as wings,
+-- the legs drag behind in the glide, then run just over the ground until it
+-- lands. Speeds and distances are in units.
+Seedling.flight = table.freeze({
+	-- Wing beats a second, how far they swing (degrees each way), how much
+	-- longer the leaves get, and how far the pot bobs on each beat.
+	beats = 2.8,
+	beat = 44,
+	wingStretch = 0.12,
+	beatBob = 0.13,
+	-- Sinking faster than `glideSink` for `glideAfter` seconds is a glide (4
+	-- studs a second, like the flap sound: Sounds.air.glideSink).
+	glideSink = 4.7,
+	glideAfter = 0.12,
+	easeSeconds = 0.3,
+	-- The legs in the glide: how far behind and how high the feet are, and
+	-- how fast they wave.
+	trailBack = 1.6,
+	trailHeight = 0.75,
+	trailRate = 7,
+	-- The legs run once the feet are this far over the ground: the glide
+	-- takes about 0.6 seconds from there. At least `runSteps` steps a second
+	-- each.
+	runHeight = 5.6,
+	runEase = 0.18,
+	runSteps = 3.2,
+	-- How the pot leans, in degrees (forwards is less than 0).
+	flapLean = -14,
+	glideLean = -16,
+	runLean = 4,
+	-- A flight not off the ground in `leaveWithin` seconds didn't happen;
+	-- `longest` seconds is longer than any flight.
+	leaveWithin = 1,
+	longest = 25,
+})
+
 -- Bored (build 29, Wylie): after `after` seconds without moving, jumping or
 -- attacking, the plant turns to its player's camera (over `turnSeconds`),
 -- taps its foot and smacks its lips, for `stop` seconds. Still not moving,

@@ -1,10 +1,10 @@
 // Films the Seedling moving as it does in the game (seedling-frames.luau runs
 // the game's own Rules/SeedlingMotion, so Lune must be installed): the
 // starting animation ("wake", or "short" as after being eaten), walking,
-// running and jumping ("move"), three bites ("bite") or
-// standing bored ("bored").
+// running and jumping ("move"), three bites ("bite"),
+// standing bored ("bored") or a flight ("fly").
 // Usage (from the repo root):
-//   node scripts/models/preview/seedling-clip.mjs models/plants/Seedling.glb OUT_DIR wake|short|move|bite|bored [name]
+//   node scripts/models/preview/seedling-clip.mjs models/plants/Seedling.glb OUT_DIR wake|short|move|bite|bored|fly [name]
 // Env: AT="0,1.2,4.6" draws only those times (seconds) as one contact sheet,
 // SIZE="640x640", VIEW='{"azimuth":0,"distance":6}' overrides the camera.
 import { createRequire } from "node:module";
@@ -49,6 +49,7 @@ const track = (t, keys) => {
 function camera({ t, at }) {
   const k = (...keys) => track(t, keys);
   if (clip === "move") return { azimuth: 62, elevation: 9, distance: 15.5, aim: [0, 2.7 + at[1] * 0.6, at[2] - 0.5] };
+  if (clip === "fly") return { azimuth: 62, elevation: 7, distance: 17, aim: [0, 2.7 + at[1], at[2] - 0.3] };
   if (clip === "bored") return { azimuth: 12, elevation: 14, distance: 12.5, aim: [0, 2.8, -0.35] };
   if (clip === "bite") return { azimuth: 28, elevation: 16, distance: 30, aim: [0, 2.8, -2.5] };
   return { azimuth: k([0, 40], [2.25, 40], [3.75, 46], [4.55, 40], [5.75, 36], [7.2, 34]), elevation: k([0, 13], [2.45, 11], [3, 9], [7.2, 8]),

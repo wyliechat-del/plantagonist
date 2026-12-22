@@ -2,6 +2,7 @@ local CombatConfig = require("../src/shared/Config/Combat")
 local Config = require("../src/shared/Config/Seedling")
 local Model = require("../src/shared/Config/SeedlingModel")
 local PlantsConfig = require("../src/shared/Config/Plants")
+local Sounds = require("../src/shared/Config/Sounds")
 local Rig = require("../src/shared/Rules/Rig")
 local SeedlingMotion = require("../src/shared/Rules/SeedlingMotion")
 
@@ -103,6 +104,46 @@ return function(t)
 		end
 		t.expect(math.abs(legs - 1.8) < 0.01, "jumping")
 		t.expect(SeedlingMotion.legs(Config, 1.8, 1.8, 9, false, 0.85, 1) <= 1.8 + 0.85)
+	end)
+
+	t.test("a flight flaps, glides with its legs behind, runs, and lands running", function()
+		local F = Config.flight
+		local sim, state = SeedlingMotion.new(Model), SeedlingMotion.newState()
+		local units = Config.studsPerUnit * PlantsConfig.scaleByLevel[1]
+		t.expect(math.abs(F.glideSink * units - Sounds.air.glideSink) < 0.1, "like the sound")
+		local down = PlantsConfig.flyGlideSpeed / units
+		local c
+		local function go(seconds: number, inAir: boolean, rise: number, height: number?)
+			for _ = 1, math.floor(seconds / DT) do
+				c = SeedlingMotion.game(Config, state, DT, 14, 1, inAir, rise, height)
+				check(t, SeedlingMotion.step(sim, c, DT, true, nil), "flight")
+			end
+		end
+		go(1, true, 0, 20)
+		t.expect(c.beat > F.beat * 0.99 and c.trail < 0.01, "flaps")
+		go(1, true, -down, 12)
+		t.expect(c.beat < 0.01 and c.trail > 0.99 and c.footR.z > 1, "legs behind")
+		go(0.5, true, -down, 2)
+		t.expect(c.trail < 0.01 and state.dash == 1, "legs run")
+		go(0.02, false, 0, nil)
+		t.expect(state.move > 0.8 and state.dash == 0, "still running")
+		-- An ordinary jump doesn't flap like a flight.
+		state = SeedlingMotion.newState()
+		go(1, true, -down, nil)
+		t.expect(c.beat == 0 and c.trail == 0 and state.dash == 0)
+	end)
+
+	t.test("a flight starts at take-off and ends on the ground", function()
+		local F, state = Config.flight, SeedlingMotion.newState()
+		local flying = SeedlingMotion.flying
+		t.expect(not flying(F, state, nil, 100, true))
+		t.expect(flying(F, state, 100, 100.1, true), "still leaving")
+		t.expect(flying(F, state, 100, 103, false))
+		t.expect(not flying(F, state, 100, 105, true), "landed")
+		t.expect(not flying(F, state, 100, 106, false), "a jump after it")
+		t.expect(flying(F, state, 110, 110.1, true))
+		t.expect(not flying(F, state, 110, 112, true), "never left")
+		t.expect(not flying(F, SeedlingMotion.newState(), 10, 100, false), "long ago")
 	end)
 
 	t.test("bored, it taps a foot, smacks its lips and ends as it began", function()

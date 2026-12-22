@@ -105,6 +105,8 @@ Sounds.volumeBy = table.freeze({
 	stepGrass = 0.35,
 	stepMarsh = 0.5,
 	miss = 0.75,
+	-- Three times as loud (build 29B, Wylie: too soft).
+	lipSmack = 3,
 	-- 0.8 until build 26R, then 75% of that (Wylie).
 	squelch = 0.6,
 	-- The moo, 75% (Wylie, build 26R).

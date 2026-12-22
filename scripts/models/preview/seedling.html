@@ -44,9 +44,9 @@ for (const [x, y, k] of [[0, 0, "#cfe3c4"], [1, 0, "#c2d9b6"], [0, 1, "#c2d9b6"]
 const tiles = new THREE.CanvasTexture(tile);
 tiles.colorSpace = THREE.SRGBColorSpace;
 tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
-tiles.repeat.set(30, 30);
+tiles.repeat.set(75, 75);
 tiles.anisotropy = 4;
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.MeshLambertMaterial({ map: tiles }));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshLambertMaterial({ map: tiles }));
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);

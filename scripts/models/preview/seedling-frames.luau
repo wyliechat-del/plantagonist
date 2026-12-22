@@ -2,7 +2,7 @@
 	Films the game's own Seedling motion (Rules/SeedlingMotion) for
 	seedling-clip.mjs: prints the frames as JSON.
 
-	Usage: lune run scripts/models/preview/seedling-frames.luau wake|short|move|bite|bored FPS
+	Usage: lune run scripts/models/preview/seedling-frames.luau wake|short|move|bite|bored|fly FPS
 ]]
 local process = require("@lune/process")
 local serde = require("@lune/serde")
@@ -29,7 +29,7 @@ local BITES = {
 	{ at = 1.8, target = vector.create(-6, 1.5, -8), radius = 1 },
 	{ at = 3.0, target = vector.create(7, 5, -4), radius = 0.8 },
 }
-local LENGTH = { wake = W.stop, short = 2.4, move = 5.2, bite = 4, bored = 4 }
+local LENGTH = { wake = W.stop, short = 2.4, move = 5.2, bite = 4, bored = 4, fly = 7 }
 
 local z, y = 0, 0
 local shown
@@ -49,6 +49,26 @@ local function step(t: number, draw: boolean)
 		return bones, at
 	end
 	local speed, inAir, rise = 0, false, 0
+	local height
+	if clip == "fly" then
+		-- Up to 18 studs, along, then down at the glide's 8 studs a second.
+		local units = Config.studsPerUnit * 0.6
+		speed = track(t, { { 0.3, 0 }, { 0.6, 14 }, { 6.2, 14 }, { 6.5, 0 } })
+		local top, down = 16.2 / units, 8 / units
+		local sinkAt = 3.4
+		if t > 0.5 and t < sinkAt then
+			rise = math.clamp((top - y) * 3, 0, 20 / units)
+		elseif t >= sinkAt and y > 0 then
+			rise = -down
+		end
+		y = math.max(0, y + rise * DT)
+		inAir = y > Config.gait.airGap
+		height = if inAir then y else nil
+		z -= speed * DT
+		local felt = math.min(speed, Config.gait.dragMax) * Config.gait.drag
+		local up = math.clamp(rise, -Config.gait.dragMax, Config.gait.dragMax) * Config.gait.drag
+		Motion.drag(sim, vector.create(0, up * DT, -felt * DT), 0)
+	end
 	if clip == "move" then
 		speed = track(t, { { 0.5, 0 }, { 0.6, 2.6 }, { 1.8, 2.6 }, { 2.0, 19.8 }, { 4.4, 19.8 }, { 4.5, 0 } })
 		if t > JUMP.at and t < JUMP.stop then
@@ -62,7 +82,7 @@ local function step(t: number, draw: boolean)
 		local felt = math.min(speed, Config.gait.dragMax) * Config.gait.drag
 		Motion.drag(sim, vector.create(0, rise * Config.gait.drag * DT, -felt * DT), 0)
 	end
-	local c = Motion.game(Config, state, DT, speed, 1, inAir, rise)
+	local c = Motion.game(Config, state, DT, speed, 1, inAir, rise, height)
 	if clip == "bored" and t >= 0.4 and t < 0.4 + Config.bored.stop then
 		c = Motion.bored(Config.bored, c, t - 0.4)
 	end

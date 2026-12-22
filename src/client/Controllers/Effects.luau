@@ -324,7 +324,11 @@ local function fly(seconds: number)
 		local elapsed = os.clock() - started
 		local below = workspace:Raycast(part.Position, Vector3.new(0, -500, 0), params)
 		local height = if below then part.Position.Y - below.Position.Y else math.huge
-		local nearGround = height < humanoid.HipHeight + part.Size.Y + PlantsConfig.flyLandingStuds
+		-- Down to standing height (HipHeight doesn't shrink with the plant;
+		-- see Known traps), so the legs run right down to the ground.
+		local scale = PlantsConfig.scaleByLevel[player:GetAttribute("Level") or 1]
+		local standing = PlantsConfig.rootHeight * scale
+		local nearGround = height < standing + PlantsConfig.flyLandingStuds
 		local done = flightToken ~= token or part.Parent == nil
 		local vertical
 		if fromTop then

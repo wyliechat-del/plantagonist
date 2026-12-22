@@ -290,14 +290,34 @@ local function newWake(full: boolean, late: number): Wake
 end
 
 -- Whether the plant's feet are off the ground. Also finds the surface under
--- it (grass, deck, bridge, rock) and puts the feet on that.
-local function offGround(state: State, root: BasePart, units: number, dt: number): boolean
+-- it (grass, deck, bridge, rock) and puts the feet on that. On a flight, also
+-- returns how far the feet are over the ground, in units.
+local function offGround(
+	state: State,
+	root: BasePart,
+	units: number,
+	dt: number
+): (boolean, number?)
 	local now = os.clock()
 	local usual = PlantsConfig.rootHeight * units / Seedling.studsPerUnit
-	local depth = usual + math.max(GAIT.airGap, Seedling.footSearch) * units
+	local flewAt = state.character:GetAttribute("FlewAt")
+	local look = math.max(
+		GAIT.airGap,
+		Seedling.footSearch,
+		if state.motion.flying then Seedling.flight.runHeight else 0
+	)
+	local depth = usual + look * units
 	local hit = workspace:Raycast(root.Position, Vector3.new(0, -depth, 0), state.params)
+	local near = hit ~= nil and hit.Distance < usual + GAIT.airGap * units
+	local flying = SeedlingMotion.flying(
+		Seedling.flight,
+		state.motion,
+		if type(flewAt) == "number" then flewAt else nil,
+		workspace:GetServerTimeNow(),
+		near
+	)
 	local under = nil
-	if hit then
+	if hit and hit.Distance <= usual + Seedling.footSearch * units then
 		under = hit.Distance - (if hit.Instance:IsA("Terrain") then Seedling.terrainLift else 0)
 	end
 	state.legs = SeedlingMotion.legs(
@@ -305,17 +325,18 @@ local function offGround(state: State, root: BasePart, units: number, dt: number
 		if state.legs > 0 then state.legs else usual,
 		usual,
 		under,
-		state.speed.Y > GAIT.airGap * 4,
+		state.speed.Y > GAIT.airGap * 4 or (flying and not near),
 		units,
 		dt
 	)
-	if hit and hit.Distance < usual + GAIT.airGap * units then
+	if near then
 		state.airUntil = 0
-	elseif math.abs(state.speed.Y) > GAIT.airGap * 4 then
+	elseif flying or math.abs(state.speed.Y) > GAIT.airGap * 4 then
 		-- Stays in the air through the still moment at the top of a jump.
 		state.airUntil = now + 0.25
 	end
-	return now < state.airUntil
+	local height = if hit then (hit.Distance - usual) / units else math.huge
+	return now < state.airUntil, if flying then height else nil
 end
 
 -- Turns your plant to face the camera, `share` of the way there.
@@ -382,7 +403,7 @@ local function animate(state: State, dt: number, isMine: boolean)
 		return
 	end
 	local units = state.units
-	local inAir = offGround(state, root, units, dt)
+	local inAir, height = offGround(state, root, units, dt)
 	-- The feet, and how far the ground is from where the model was stood.
 	local feet = root.CFrame * CFrame.new(0, -state.legs, 0)
 	local raise = frameAt.WorldCFrame:PointToObjectSpace(feet.Position) / units
@@ -413,7 +434,8 @@ local function animate(state: State, dt: number, isMine: boolean)
 		speed,
 		if speed > 0.01 then -flat.Z / speed else 1,
 		inAir,
-		state.speed.Y
+		state.speed.Y,
+		height
 	)
 	local wake = state.wake
 	local busy = speed > GAIT.still
