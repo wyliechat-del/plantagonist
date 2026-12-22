@@ -4,10 +4,10 @@
 
 local Npc = {}
 
--- Bot plants on or off. Wylie (2026-12-17, build 26O): off for now while
--- the creatures are tested. The chameleon placement test
+-- Bot plants on or off. Off from build 26O to 28 while the creatures were
+-- tested; back on in build 29 (Wylie). The chameleon placement test
 -- (Creatures.chameleon.everyPerch) also keeps them off.
-Npc.botsOn = false
+Npc.botsOn = true
 
 -- The server adds NPC plants until players plus NPCs reach this number.
 Npc.targetPlants = 8

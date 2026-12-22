@@ -17,8 +17,14 @@ Sounds.ids = table.freeze({
 	powerUp = "rbxasset://sounds/electronicpingshort.wav",
 	choir = "rbxasset://sounds/electronicpingshort.wav",
 	button = "rbxasset://sounds/button.wav",
-	-- An attack that misses (build 26C, Wylie's pick).
-	miss = "rbxassetid://127592787019393",
+	-- A bite that lands, and one that misses (build 29, Wylie's picks).
+	-- Both play as the biter's jaws shut.
+	munch = "rbxassetid://5630037419",
+	miss = "rbxassetid://147722227",
+	-- Hitting the ground after a flight or being tossed (build 29).
+	land = "rbxassetid://94310729742353",
+	-- The Seedling smacking its lips when it's bored (build 29).
+	lipSmack = "rbxassetid://9116313418",
 	roar = "rbxasset://sounds/uuhhh.mp3",
 	toss = "rbxasset://sounds/uuhhh.mp3",
 	gateBang = "rbxasset://sounds/collide.wav",
@@ -200,6 +206,21 @@ Sounds.riverEnterCooldown = 1
 -- going by its speed, and is checked every frame (build 27K, Wylie: 0.5 s
 -- sooner; the check used to run every 0.25 s, so this is the rest).
 Sounds.riverEnterLead = 0.4
+
+-- Plants off the ground (build 29, Rules/AirSounds). Steps go quiet after
+-- `quietAfter` seconds with no ground within `gap` studs under the feet. A
+-- plant that flies (the bat power up) loops the bat's flaps until it sinks
+-- faster than `glideSink` studs a second for `flapHold` seconds. Landing
+-- from a flight or a toss plays `land`, if it was off the ground for
+-- `landAfter` and took off less than `landWithin` seconds ago.
+Sounds.air = table.freeze({
+	quietAfter = 0.08,
+	gap = 0.8,
+	glideSink = 4,
+	flapHold = 0.3,
+	landAfter = 0.2,
+	landWithin = 25,
+})
 
 -- Looped place sounds built with the map (MapBuilder): full volume within
 -- `full` studs, silent at `silent`. The river has one every `spacing`

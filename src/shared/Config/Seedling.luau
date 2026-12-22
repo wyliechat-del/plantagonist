@@ -134,6 +134,37 @@ Seedling.gait = table.freeze({
 	dragMax = 6,
 })
 
+-- Bored (build 29, Wylie): after `after` seconds without moving, jumping or
+-- attacking, the plant turns to its player's camera (over `turnSeconds`),
+-- taps its foot and smacks its lips, for `stop` seconds. Still not moving,
+-- it does it again `after` seconds later.
+Seedling.bored = table.freeze({
+	after = 5,
+	stop = 3.2,
+	turnSeconds = 0.45,
+	-- Foot taps: from and until (seconds), taps a second, and how far the
+	-- toes lift, in degrees.
+	tapFrom = 0.4,
+	tapUntil = 2.9,
+	tapRate = 3,
+	tapLift = 32,
+	-- When each smack opens, how long it takes to shut and how wide it is.
+	-- The sound (Sounds.ids.lipSmack) starts at `soundAt`.
+	smacks = table.freeze({ 0.9, 1.35, 1.8 }),
+	smackSeconds = 0.32,
+	smackWide = 26,
+	soundAt = 0.9,
+	-- Head up at the camera, and tipped to one side.
+	headUp = 9,
+	headTilt = 10,
+})
+
+-- The feet stand on the surface found under the plant, at most this far
+-- (units) from where its size says the ground should be, and move there at
+-- this rate (higher is quicker).
+Seedling.footSearch = 1
+Seedling.footRate = 18
+
 -- Springs are worked out in steps no longer than this (seconds).
 Seedling.springStep = 1 / 120
 -- Plants further than `fullWithin` studs from the camera move every

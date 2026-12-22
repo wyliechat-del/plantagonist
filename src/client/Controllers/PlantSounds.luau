@@ -5,6 +5,8 @@
 	(MapRules.stepGround, build 27H); stepping into the river plays a
 	splash once, and there are no steps in the river. The start sound is the
 	pot breaking in the starting animation (Controllers/Seedlings, build 28).
+	Off the ground the steps stop, a flight flaps like the bat and landing
+	from a flight or a toss thuds (Rules/AirSounds, build 29).
 	The laugh (Sounds.ids.laugh) waits for its
 	animation; nothing plays it yet.
 ]]
@@ -15,7 +17,9 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Map = require(ReplicatedStorage.Shared.Config.Map)
+local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
+local AirSounds = require(ReplicatedStorage.Shared.Rules.AirSounds)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 
 local PlantSounds = {}
@@ -34,6 +38,11 @@ type State = {
 	-- Its splash, made ahead so it is loaded when it is needed.
 	splash: Sound?,
 	splashedAt: number,
+	air: AirSounds.State,
+	quiet: boolean,
+	-- Its flaps while it flies, and its landing.
+	flaps: Sound?,
+	thud: Sound?,
 }
 local states: { [BasePart]: State } = {}
 
@@ -129,6 +138,70 @@ local function muteRoblox(root: BasePart)
 	end
 end
 
+-- Whether there is something to stand on just under the plant's feet.
+local function onGround(root: BasePart): boolean
+	local level = root.Parent and root.Parent:GetAttribute("PlantLevel")
+	local scale = PlantsConfig.scaleByLevel[if type(level) == "number" then level else 1]
+	local depth = PlantsConfig.rootHeight * scale + Sounds.air.gap
+	return workspace:Raycast(root.Position, Vector3.new(0, -depth, 0), groundParams) ~= nil
+end
+
+local function stepVolume(state: State): number
+	local name = state.stepName
+	return if state.quiet or name == nil then 0 else Sounds.volume * (Sounds.volumeBy[name] or 1)
+end
+
+-- Every frame: near plants' steps go quiet off the ground, flights flap, and
+-- landing from a flight or a toss thuds.
+local function checkAir()
+	local time = workspace:GetServerTimeNow()
+	for root, state in states do
+		local model = root.Parent
+		if model == nil then
+			continue
+		end
+		if not state.near then
+			-- Too far to hear. What it did there is forgotten.
+			if state.flaps then
+				state.flaps:Destroy()
+				state.flaps = nil
+			end
+			state.air = AirSounds.new()
+			continue
+		end
+		if state.thud == nil then
+			state.thud = newSound("land", root, false)
+		end
+		local flewAt, tossedAt = model:GetAttribute("FlewAt"), model:GetAttribute("TossedAt")
+		local quiet, flaps, landed = AirSounds.step(Sounds.air, state.air, {
+			time = time,
+			grounded = onGround(root),
+			rise = root.AssemblyLinearVelocity.Y,
+			flewAt = if type(flewAt) == "number" then flewAt else nil,
+			tossedAt = if type(tossedAt) == "number" then tossedAt else nil,
+		})
+		if quiet ~= state.quiet then
+			state.quiet = quiet
+			if state.step then
+				state.step.Volume = stepVolume(state)
+			end
+		end
+		if flaps and state.flaps == nil then
+			state.flaps = newSound("bat", root, true)
+			if state.flaps then
+				state.flaps:Play()
+			end
+		elseif not flaps and state.flaps then
+			state.flaps:Destroy()
+			state.flaps = nil
+		end
+		-- The river has its own splash.
+		if landed and state.thud and groundUnder(root.Position) ~= "river" then
+			state.thud:Play()
+		end
+	end
+end
+
 -- Every frame: a splash as a near plant goes into the river.
 local function checkSplashes()
 	local now = os.clock()
@@ -173,7 +246,13 @@ local function check(dt: number)
 		local state = states[root]
 		local position = root.Position
 		if state == nil then
-			states[root] = { last = position, near = false, splashedAt = -math.huge }
+			states[root] = {
+				last = position,
+				near = false,
+				splashedAt = -math.huge,
+				air = AirSounds.new(),
+				quiet = false,
+			}
 			continue
 		end
 		local moved = Vector3.new(position.X - state.last.X, 0, position.Z - state.last.Z).Magnitude
@@ -190,6 +269,7 @@ local function check(dt: number)
 			state.step = if wanted then newSound(wanted, root, true) else nil
 			state.stepName = wanted
 			if state.step then
+				state.step.Volume = stepVolume(state)
 				state.step:Play()
 			end
 		end
@@ -198,6 +278,9 @@ local function check(dt: number)
 		if not seen[root] then
 			if state.step then
 				state.step:Destroy()
+			end
+			if state.flaps then
+				state.flaps:Destroy()
 			end
 			states[root] = nil
 		end
@@ -219,6 +302,18 @@ local function playOwn(name: string): Sound?
 		sound:Destroy()
 	end)
 	sound:Play()
+	return sound
+end
+
+-- A plant smacking its lips.
+function PlantSounds.lipSmack(root: BasePart): Sound?
+	local sound = newSound("lipSmack", root, false)
+	if sound then
+		sound.Ended:Once(function()
+			sound:Destroy()
+		end)
+		sound:Play()
+	end
 	return sound
 end
 
@@ -247,6 +342,7 @@ function PlantSounds.start()
 	local waited = 0
 	RunService.Heartbeat:Connect(function(dt)
 		checkSplashes()
+		checkAir()
 		waited += dt
 		if waited < Sounds.creatureCheckSeconds then
 			return

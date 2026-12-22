@@ -192,6 +192,7 @@ local function clickAt(ray: Ray, isTouch: boolean)
 		local target, _, worldPoint = pickAt(ray, true, primedReach(), slack)
 		-- Ranged attacks fire toward the click even if nothing is there.
 		if kind == "range" or target then
+			Seedlings.stir(player.Character)
 			Remotes.event("UseSlot"):FireServer(primedSlot, target, worldPoint)
 			clearPrimed()
 			return
@@ -217,6 +218,7 @@ local function pressSlot(index: number)
 		return
 	end
 	if kind == "special" then
+		Seedlings.stir(player.Character)
 		Remotes.event("UseSlot"):FireServer(index, nil, nil)
 		clearPrimed()
 	elseif primedSlot == index then

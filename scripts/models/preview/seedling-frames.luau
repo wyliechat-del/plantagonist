@@ -2,7 +2,7 @@
 	Films the game's own Seedling motion (Rules/SeedlingMotion) for
 	seedling-clip.mjs: prints the frames as JSON.
 
-	Usage: lune run scripts/models/preview/seedling-frames.luau wake|short|move|bite FPS
+	Usage: lune run scripts/models/preview/seedling-frames.luau wake|short|move|bite|bored FPS
 ]]
 local process = require("@lune/process")
 local serde = require("@lune/serde")
@@ -29,7 +29,7 @@ local BITES = {
 	{ at = 1.8, target = vector.create(-6, 1.5, -8), radius = 1 },
 	{ at = 3.0, target = vector.create(7, 5, -4), radius = 0.8 },
 }
-local LENGTH = { wake = W.stop, short = 2.4, move = 5.2, bite = 4 }
+local LENGTH = { wake = W.stop, short = 2.4, move = 5.2, bite = 4, bored = 4 }
 
 local z, y = 0, 0
 local shown
@@ -63,6 +63,9 @@ local function step(t: number, draw: boolean)
 		Motion.drag(sim, vector.create(0, rise * Config.gait.drag * DT, -felt * DT), 0)
 	end
 	local c = Motion.game(Config, state, DT, speed, 1, inAir, rise)
+	if clip == "bored" and t >= 0.4 and t < 0.4 + Config.bored.stop then
+		c = Motion.bored(Config.bored, c, t - 0.4)
+	end
 	local bite
 	if clip == "bite" then
 		for _, b in BITES do

@@ -102,3 +102,8 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   "Swimming" and more, in HumanoidRootPart). Its footsteps played under
   ours in every build until 27I. PlantSounds mutes the ones in
   `Sounds.mutedRoblox`; add a name there if another one gets in the way.
+- `Model:ScaleTo` seems not to change a character's `Humanoid.HipHeight`,
+  though the plant really stands at the scaled height. Build 28 put the
+  Seedling's feet at `HipHeight` under its root, 0.8 studs too low at
+  scale 0.6, so its legs sank into the grass. Use `Plants.rootHeight` times
+  the scale, and a ray for the real surface.

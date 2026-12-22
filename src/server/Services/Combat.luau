@@ -84,6 +84,11 @@ local function outOfReach(
 		or rockBetween(attacker.root.Position, position, forShot)
 end
 
+-- A sound of a bite, heard as the biter's jaws shut (its model says when).
+local function biteSound(name: string, attacker: Plant, position: Vector3)
+	Effects.sendAll("sound", { name = name, position = position, biter = attacker.model })
+end
+
 local function canAct(plant: Plant, now: number): boolean
 	return plant.alive
 		and not plant.watchingTree
@@ -138,7 +143,11 @@ function Combat.bitePlant(
 	local popped = Plants.setRings(victim, result.victimRings, cause or "bite")
 	Plants.addRings(attacker, result.toBiter, "bitePlant")
 	Pickups.dropNuts(victimPosition, result.toNuts)
-	Effects.sound("chomp", victimPosition)
+	if cause == "bite" then
+		biteSound("munch", attacker, victimPosition)
+	else
+		Effects.sound("chomp", victimPosition)
+	end
 
 	-- Big against small: chew and toss. Levels 4 to 6 lift the victim into
 	-- their mouth first and toss it the way they face.
@@ -146,6 +155,7 @@ function Combat.bitePlant(
 		local function toss(direction: Vector3)
 			local flat = Vector3.new(direction.X, 0, direction.Z)
 			flat = if flat.Magnitude > 0.01 then flat.Unit else Vector3.xAxis
+			Plants.leftGround(victim, "TossedAt")
 			Plants.push(
 				victim,
 				flat * PlantsConfig.tossSpeed + Vector3.new(0, PlantsConfig.tossUpSpeed, 0)
@@ -200,7 +210,7 @@ end
 local function eatCreature(plant: Plant, creature: Creatures.Creature)
 	Creatures.eat(creature)
 	local player = plant.player
-	Effects.sound("chomp", plant.root.Position)
+	biteSound("munch", plant, plant.root.Position)
 	if creature.id == "fly" then
 		local rings = Growth.flyRings(Rings, plant.rings)
 		if rings == 0 then
@@ -236,7 +246,7 @@ local function miss(attacker: Plant, point: Vector3?, now: number)
 	)
 	local position = Vector3.new(spot.x, spot.y, spot.z)
 	Effects.sendAll("miss", { position = position, scale = Plants.scale(attacker) })
-	Effects.sound("miss", position)
+	biteSound("miss", attacker, position)
 end
 
 -- Big plants roar first: everyone sees the head flash and hears it, then
@@ -310,7 +320,7 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 			return false
 		end
 		if Creatures.pickUpCow(part, attacker.root, Plants.scale(attacker)) then
-			Effects.sound("chomp", part.Position)
+			biteSound("munch", attacker, part.Position)
 			return true
 		end
 		return false
@@ -735,6 +745,7 @@ local function useSpecial(plant: Plant, id: string, now: number)
 	if effect.flySeconds > 0 then
 		-- Shots stay guided while gliding down too.
 		plant.flyUntil = now + effect.flySeconds + PlantsConfig.flyGlideMaxSeconds
+		Plants.leftGround(plant, "FlewAt")
 		if plant.player then
 			Effects.send(plant.player, "fly", { seconds = effect.flySeconds })
 		else

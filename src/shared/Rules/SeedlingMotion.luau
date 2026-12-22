@@ -929,6 +929,26 @@ function SeedlingMotion.shards(model: any, t: number, bones: { [string]: Frame }
 end
 
 -- ---- In the game ----
+--[[
+	How far under the plant's middle its feet go now: down to the surface
+	`under` it if there is one (nil if not), otherwise back to `usual`.
+	`rising` plants (a jump) let go of the ground. All in the same units;
+	`units` is the size of a model unit in them.
+]]
+function SeedlingMotion.legs(
+	config: any,
+	now: number,
+	usual: number,
+	under: number?,
+	rising: boolean,
+	units: number,
+	dt: number
+): number
+	local far = config.footSearch * units
+	local to = if under and not rising then clamp(under, usual - far, usual + far) else usual
+	return now + (to - now) * min(1, dt * config.footRate)
+end
+
 -- What the plant is doing, kept between frames for `game`.
 function SeedlingMotion.newState(): { [string]: any }
 	return { t = 0, phase = 0, move = 0, run = 0, air = 0, landed = 9, wasInAir = false }
@@ -1072,6 +1092,36 @@ function SeedlingMotion.game(
 			c.footL, c.liftL, c.toeL = at, lift, toe
 		end
 	end
+	return c
+end
+
+--[[
+	Bored: `t` seconds into tapping a foot and smacking its lips, on top of
+	the standing controls `c`. `B` is Config/Seedling.bored.
+]]
+function SeedlingMotion.bored(B: any, c: Controls, t: number): Controls
+	local on = track(t, { { 0, 0 }, { 0.35, 1 }, { B.stop - 0.35, 1 }, { B.stop, 0 } })
+	if t > B.tapFrom and t < B.tapUntil then
+		-- Up slowly, down fast.
+		local beat = ((t - B.tapFrom) * B.tapRate) % 1
+		local tap = track(beat, { { 0, 0 }, { 0.5, 1 }, { 0.72, 0 } })
+		c.liftR += B.tapLift * tap * on
+		c.toeR += 12 * tap * on
+	end
+	local smack = 0
+	for _, from in B.smacks do
+		local share = (t - from) / B.smackSeconds
+		if share > 0 and share < 1 then
+			smack = track(share, { { 0, 0 }, { 0.55, 1 }, { 1, 0 } })
+		end
+	end
+	c.jaw = lerp(c.jaw, 3 + B.smackWide * smack, on)
+	c.look += v3(0, B.headUp + 5 * smack, B.headTilt) * on
+	c.head += v3(0.12, 0.06 * smack, 0.05) * on
+	c.gazeYaw, c.gazePitch = lerp(c.gazeYaw, 0, on), lerp(c.gazePitch, 5, on)
+	-- Unimpressed: half shut, one brow up.
+	c.openR, c.openL = lerp(c.openR, 0.42, on), lerp(c.openL, 0.26, on)
+	c.slantR, c.slantL = lerp(c.slantR, 0, on), lerp(c.slantL, 18, on)
 	return c
 end
 

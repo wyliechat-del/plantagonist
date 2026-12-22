@@ -15,6 +15,11 @@ Plants.heightAtScale1 = 7.4
 -- (`Config/Map.luau` Hills.tunnelClearance) and level 2 must fit hollow logs.
 Plants.scaleByLevel = table.freeze({ 0.6, 0.8, 1.1, 1.6, 2.1, 2.6 })
 
+-- Height of a standing plant's root part (its middle) over the ground at
+-- scale 1. Times the level's scale; don't work it out from HipHeight, which
+-- keeps its scale 1 value (Known traps, CLAUDE.md).
+Plants.rootHeight = 3
+
 -- Placeholder colours, { red, green, blue } from 0 to 255.
 Plants.potColour = table.freeze({ 190, 100, 60 })
 Plants.stemColour = table.freeze({ 70, 150, 60 })

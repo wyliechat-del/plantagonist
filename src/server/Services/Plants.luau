@@ -410,6 +410,12 @@ function Plants.push(plant: Plant, velocity: Vector3)
 	end
 end
 
+-- Says that a plant was tossed or took off just now, so every player's game
+-- can play its flaps and its landing (client Controllers/PlantSounds).
+function Plants.leftGround(plant: Plant, how: "TossedAt" | "FlewAt")
+	plant.model:SetAttribute(how, Plants.now())
+end
+
 -- A small shove that doesn't knock the plant over (a step back).
 function Plants.nudge(plant: Plant, velocity: Vector3)
 	if plant.player then
@@ -490,6 +496,8 @@ function Plants.respawn(plant: Plant, reason: string, position: Vector3?)
 		Slots.add(plant.slots, "attack", kept)
 	end
 	resetTimers(plant, now)
+	plant.model:SetAttribute("TossedAt", nil)
+	plant.model:SetAttribute("FlewAt", nil)
 	-- Let go if another plant was holding it.
 	plant.heldToken = nil
 	plant.root.Anchored = false

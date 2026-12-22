@@ -16,6 +16,7 @@ local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
@@ -32,6 +33,7 @@ local Seedlings = {}
 local player = Players.LocalPlayer
 local WAKE = Seedling.wake
 local GAIT = Seedling.gait
+local BORED = Seedling.bored
 -- A longer move than this in one frame (units) is a teleport, not a step.
 local TELEPORT = 12
 
@@ -71,6 +73,11 @@ type State = {
 	speed: Vector3,
 	airUntil: number,
 	wakeSeen: number,
+	-- Seconds since it last moved or attacked, and its lip smack sound.
+	still: number,
+	-- How far its feet are under its root, in studs (0 until worked out).
+	legs: number,
+	smack: Sound?,
 	shown: string,
 	dirty: boolean,
 	skipped: number,
@@ -205,6 +212,9 @@ local function newState(character: Model): State
 		speed = Vector3.zero,
 		airUntil = 0,
 		wakeSeen = 0,
+		still = 0,
+		legs = 0,
+		smack = nil,
 		shown = "",
 		dirty = true,
 		skipped = 0,
@@ -279,12 +289,23 @@ local function newWake(full: boolean, late: number): Wake
 	}
 end
 
--- Whether the plant's feet are off the ground.
-local function offGround(state: State, root: BasePart, hip: number, units: number): boolean
+-- Whether the plant's feet are off the ground. Also finds the surface under
+-- it (grass, deck, bridge, rock) and puts the feet on that.
+local function offGround(state: State, root: BasePart, units: number, dt: number): boolean
 	local now = os.clock()
-	local depth = root.Size.Y / 2 + hip + GAIT.airGap * units
+	local usual = PlantsConfig.rootHeight * units / Seedling.studsPerUnit
+	local depth = usual + math.max(GAIT.airGap, Seedling.footSearch) * units
 	local hit = workspace:Raycast(root.Position, Vector3.new(0, -depth, 0), state.params)
-	if hit then
+	state.legs = SeedlingMotion.legs(
+		Seedling,
+		if state.legs > 0 then state.legs else usual,
+		usual,
+		if hit then hit.Distance else nil,
+		state.speed.Y > GAIT.airGap * 4,
+		units,
+		dt
+	)
+	if hit and hit.Distance < usual + GAIT.airGap * units then
 		state.airUntil = 0
 	elseif math.abs(state.speed.Y) > GAIT.airGap * 4 then
 		-- Stays in the air through the still moment at the top of a jump.
@@ -293,15 +314,73 @@ local function offGround(state: State, root: BasePart, hip: number, units: numbe
 	return now < state.airUntil
 end
 
+-- Turns your plant to face the camera, `share` of the way there.
+local function faceCamera(root: BasePart, share: number)
+	local camera = workspace.CurrentCamera
+	-- With the camera locked behind the plant (or watching a new tree),
+	-- Roblox does the turning.
+	if
+		camera == nil
+		or camera.CameraType == Enum.CameraType.Scriptable
+		or UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+		or root.Anchored
+	then
+		return
+	end
+	local to = camera.CFrame.Position - root.Position
+	local look = root.CFrame.LookVector
+	local turn = math.atan2(-to.X, -to.Z) - math.atan2(-look.X, -look.Z)
+	turn = (turn + math.pi) % (2 * math.pi) - math.pi
+	root.CFrame = CFrame.new(root.Position)
+		* CFrame.Angles(0, turn * share, 0)
+		* root.CFrame.Rotation
+end
+
+-- Counts how long the plant has stood still and returns how far it is into
+-- being bored, if it is.
+local function boredom(
+	state: State,
+	root: BasePart,
+	dt: number,
+	busy: boolean,
+	isMine: boolean
+): number?
+	local before = state.still - BORED.after
+	state.still = if busy or state.character:GetAttribute("Invisible") == true
+		then 0
+		else state.still + dt
+	local t = state.still - BORED.after
+	if t < 0 or t >= BORED.stop then
+		if state.smack and state.still == 0 then
+			state.smack:Destroy()
+			state.smack = nil
+		end
+		if t >= BORED.stop then
+			state.still = 0
+		end
+		return nil
+	end
+	if isMine and t < BORED.turnSeconds then
+		faceCamera(root, math.min(1, dt / (BORED.turnSeconds - t)))
+	end
+	if before < BORED.soundAt and t >= BORED.soundAt then
+		-- A plant hiding in the grass isn't given away.
+		if isMine or state.character:GetAttribute("InGrass") ~= true then
+			state.smack = PlantSounds.lipSmack(root)
+		end
+	end
+	return t
+end
+
 local function animate(state: State, dt: number, isMine: boolean)
 	local root, frameAt = state.root, state.frame
 	if root == nil or frameAt == nil or #state.bones == 0 then
 		return
 	end
 	local units = state.units
-	local hip = if state.humanoid then state.humanoid.HipHeight else 0
+	local inAir = offGround(state, root, units, dt)
 	-- The feet, and how far the ground is from where the model was stood.
-	local feet = root.CFrame * CFrame.new(0, -root.Size.Y / 2 - hip, 0)
+	local feet = root.CFrame * CFrame.new(0, -state.legs, 0)
 	local raise = frameAt.WorldCFrame:PointToObjectSpace(feet.Position) / units
 
 	-- How it moved since the last frame, in its own space.
@@ -319,7 +398,6 @@ local function animate(state: State, dt: number, isMine: boolean)
 	state.speed = state.speed:Lerp(moved / dt, math.min(1, dt * 14))
 	local flat = Vector3.new(state.speed.X, 0, state.speed.Z)
 	local speed = flat.Magnitude
-	local inAir = offGround(state, root, hip, units)
 
 	-- What it does now.
 	local steps = math.max(1, math.ceil(dt / Seedling.springStep))
@@ -334,6 +412,16 @@ local function animate(state: State, dt: number, isMine: boolean)
 		state.speed.Y
 	)
 	local wake = state.wake
+	local busy = speed > GAIT.still
+		or inAir
+		or wake ~= nil
+		or state.waiting
+		or state.bite ~= nil
+		or root.Anchored
+	local bored = boredom(state, root, dt, busy, isMine)
+	if bored then
+		controls = SeedlingMotion.bored(BORED, controls, bored)
+	end
 	local at = nil
 	if state.waiting then
 		local shown
@@ -353,8 +441,8 @@ local function animate(state: State, dt: number, isMine: boolean)
 			wake.brokeAt = feet
 		end
 		-- Moving or biting once the legs are down ends it.
-		local busy = at >= WAKE.free and (speed > GAIT.walkSpeed or inAir or state.bite ~= nil)
-		if wake.easeFrom == nil and (busy or at >= wake.stop) then
+		local moving = at >= WAKE.free and (speed > GAIT.walkSpeed or inAir or state.bite ~= nil)
+		if wake.easeFrom == nil and (moving or at >= wake.stop) then
 			wake.easeFrom = now
 		end
 		if not wake.roared and wake.easeFrom == nil and at >= WAKE.roar - WAKE.roarLead then
@@ -604,6 +692,25 @@ function Seedlings.bite(model: Instance?, target: Instance?, point: Vector3?)
 		at = Vector3.new(spot.x, spot.y, spot.z)
 	end
 	state.bite = { start = now, target = target, point = at, radius = radius }
+end
+
+-- Seconds until the jaws of a biting plant shut; 0 if it isn't biting (or
+-- they are shut already).
+function Seedlings.untilShut(model: Instance): number
+	local state = states[model :: Model]
+	local bite = state and state.bite
+	if bite == nil then
+		return 0
+	end
+	return math.max(0, Seedling.bite.shut - (os.clock() - bite.start))
+end
+
+-- The plant did something else (used a power up), so it isn't bored.
+function Seedlings.stir(model: Instance?)
+	local state = model and states[model :: Model]
+	if state then
+		state.still = 0
+	end
 end
 
 function Seedlings.start()

@@ -92,6 +92,36 @@ return function(t)
 		end
 	end)
 
+	t.test("the feet go to the surface under the plant, and let go in a jump", function()
+		local legs = 1.8
+		for _ = 1, 60 do
+			legs = SeedlingMotion.legs(Config, legs, 1.8, 1.3, false, 0.85, 1 / 60)
+		end
+		t.expect(math.abs(legs - 1.3) < 0.01, "stands on it")
+		for _ = 1, 60 do
+			legs = SeedlingMotion.legs(Config, legs, 1.8, 2.4, true, 0.85, 1 / 60)
+		end
+		t.expect(math.abs(legs - 1.8) < 0.01, "jumping")
+		t.expect(SeedlingMotion.legs(Config, 1.8, 1.8, 9, false, 0.85, 1) <= 1.8 + 0.85)
+	end)
+
+	t.test("bored, it taps a foot, smacks its lips and ends as it began", function()
+		local B = Config.bored
+		local sim, state = SeedlingMotion.new(Model), SeedlingMotion.newState()
+		local widest, lifted = 0, 0
+		for i = 0, math.floor(B.stop / DT) do
+			local c = SeedlingMotion.game(Config, state, DT, 0, 1, false, 0)
+			local jaw, lift = c.jaw, c.liftR
+			c = SeedlingMotion.bored(B, c, i * DT)
+			widest, lifted = math.max(widest, c.jaw), math.max(lifted, c.liftR)
+			if i == 0 or i == math.floor(B.stop / DT) then
+				t.expect(math.abs(c.jaw - jaw) < 0.1 and math.abs(c.liftR - lift) < 0.1)
+			end
+			check(t, SeedlingMotion.step(sim, c, DT, true, nil), "bored")
+		end
+		t.expect(widest > B.smackWide * 0.9 and lifted > B.tapLift * 0.9)
+	end)
+
 	t.test("a bite is over before the next one, and reaches as far as bites do", function()
 		t.expect(Config.bite.stop < CombatConfig.biteCooldown)
 		local scale = PlantsConfig.scaleByLevel[1]

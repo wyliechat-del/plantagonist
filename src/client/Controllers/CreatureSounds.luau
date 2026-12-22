@@ -189,6 +189,10 @@ local function preload()
 			"start",
 			"laugh",
 			"miss",
+			"munch",
+			"land",
+			"lipSmack",
+			"seedlingRoar",
 			"squelch",
 		}
 	do

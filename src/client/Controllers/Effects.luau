@@ -407,7 +407,16 @@ function Effects.start()
 	Remotes.event("Effect").OnClientEvent:Connect(function(kind, data)
 		local info = if type(data) == "table" then data else {}
 		if kind == "sound" and type(info.name) == "string" then
-			playSound(info.name, if typeof(info.position) == "Vector3" then info.position else nil)
+			local at = if typeof(info.position) == "Vector3" then info.position else nil
+			-- A bite is heard as the jaws shut.
+			local wait = if typeof(info.biter) == "Instance"
+				then Seedlings.untilShut(info.biter)
+				else 0
+			if wait > 0 then
+				task.delay(wait, playSound, info.name, at)
+			else
+				playSound(info.name, at)
+			end
 		elseif kind == "flash" then
 			Hud.flash()
 		elseif kind == "push" and typeof(info.velocity) == "Vector3" then
