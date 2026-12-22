@@ -11,6 +11,11 @@ out of them.
 Usage (from the repo root), then scripts/models/preview/budteryx-options.mjs:
   python3 scripts/models/budteryx_options.py OUT_DIR
 Writes option<N>-shut.glb and option<N>-bite.glb. Front is -Z, y 0 the ground.
+
+Option 5 is draft 2 (Wylie chose option 3, with edits): the body is a messy
+tangle of leaves and roots behind the shards, slit pupils in the glowing eyes,
+petal tips that flop about, a smaller mouth on its own stalk, and arms 1.5
+times as big in flight (a third pose, option5-fly.glb).
 """
 import math
 import os
@@ -52,6 +57,12 @@ OPTIONS = {
             wide=1.12, up=0.95, low=0.62, length=1.95, half=0.58, sharp=1.0, open=(28, 112), marks="ragged", inside=(255, 222, 120),
             eye=dict(pupil="slit", s=.54, q=0, r=.37, tilt=26, iris=((255, 120, 60), (190, 14, 20)), half=62, own=True), crest=True, fangs=True, neck=2.3, thick=1.15, hip=2.2, legs=1.1, stoop=0.35),
 }
+OPTIONS[5] = dict(
+    OPTIONS[3], tangle=True, floppy=True, mouth=0.72, stalk=2.15, shard=0.94, stoop=1.0,
+    eye=dict(OPTIONS[3]["eye"], slit=True, r=.38, s=.43),
+)
+# How each petal's tip flops: (out from the middle, sideways), shut and open.
+FLOP = [((.16, .16), (34, .30)), ((-.10, -.22), (-48, .22)), ((.20, .18), (26, -.34)), ((-.18, .26), (-40, .25)), ((.12, -.24), (42, -.28))]
 
 
 def unit(v):
@@ -132,13 +143,20 @@ class Bud:
         r = r + 0.085 * layer * np.sin(np.clip(s, 0, 1) * math.pi) ** 0.5
         # The petals under the side ones stay wide, so the bud has no holes.
         if half > 40:
-            wide = np.interp(s, [0, .74, 1], [1, 1, .35]) if o["marks"] == "freckles" else np.ones_like(s)
+            wide = np.interp(s, [0, .74, 1], [1, 1, .13 if o.get("floppy") else .35]) if o["marks"] == "freckles" else np.ones_like(s)
         else:
             wide = self.outline(s)
         a = np.radians(angle + half * q * wide)
         y = np.sin(a)
         z = 0.38 + (o["tip"] - 0.38) * s
         droop = -0.10 * s ** 2
+        if o.get("floppy"):
+            out, side = FLOP[o["petals"].index(petal)][0]
+            f = np.clip((s - 0.80) / 0.20, 0, 1) ** 1.7
+            r = r + out * f
+            a = a + side * 1.6 * f
+            y = np.sin(a)
+            z = z + 0.30 * f * abs(out)
         return np.stack([np.cos(a) * r * o["wide"], 0.06 + droop + y * r * np.where(y > 0, o["up"], o["low"]), z], -1)
 
     def spread(self, petal, s, q):
@@ -149,6 +167,10 @@ class Bud:
         side = np.array([-math.sin(a), math.cos(a), 0])
         t = np.linspace(0, 1, 101)
         lean = np.radians(o["open"][0] + (o["open"][1] - o["open"][0]) * t ** 1.1)
+        sway = 0
+        if o.get("floppy"):
+            curl, sway = FLOP[o["petals"].index(petal)][1]
+            lean = lean + np.radians(curl * 1.9) * np.clip((t - 0.5) / 0.5, 0, 1) ** 1.4
         step = o["length"] * length * 1.12 / 100
         fwd, rise = np.cumsum(np.cos(lean)) * step, np.cumsum(np.sin(lean)) * step
         f, g = np.interp(s, t, fwd), np.interp(s, t, rise)
@@ -156,7 +178,7 @@ class Bud:
         # Cupped: the edges lift towards the mouth.
         cup = 0.30 * w * q * q
         wave = 0.05 * np.sin(s * 9 + angle) * q * s
-        p = out * (0.40 + g + 0.03 * layer)[..., None] + side * (w * q)[..., None]
+        p = out * (0.40 + g + 0.03 * layer)[..., None] + side * (w * q + sway * np.clip((s - 0.35) / 0.65, 0, 1) ** 2)[..., None]
         return p + FRONT * (f - 0.30 + cup + wave)[..., None] + np.array([0, 0.05, 0])
 
     def grid(self, petal, biting, n=34, k=15):
@@ -209,7 +231,8 @@ def paint(atlas, o):
     if o["eye"]["pupil"] == "none":
         cx, cy = atlas.at["eye"]
         spare = Atlas()
-        spare.paint("eye", lambda u, v: np.array(mix((255, 255, 214), (255, 232, 60), np.clip((np.hypot(u * 2 - 1, v * 2 - 1) - .1) / .6, 0, 1))))
+        spare.paint("eye", lambda u, v: np.array(mix((255, 255, 214), (255, 232, 60), np.clip((np.hypot(u * 2 - 1, v * 2 - 1) - .1) / .6, 0, 1)))
+                    * (1 if not o["eye"].get("slit") else 1 - 0.96 * (np.abs(u * 2 - 1) < 0.15 * np.clip(1 - ((v * 2 - 1) / 0.66) ** 2, 0, 1))))
         n = spare.img.shape[0] // 4
         atlas.img[cy * n:cy * n + n, cx * n:cx * n + n] = spare.img[:n, :n]
     inside = o["inside"]
@@ -246,6 +269,11 @@ def paint(atlas, o):
         c = np.where(u < 0.15, c * 0.16, c)
         return np.where(np.abs(u - 0.34) < 0.025, c * 0.6, c)
 
+    def root(u, v):
+        ring = 0.90 + 0.10 * np.sin(u * 60 + np.sin(v * 6.3) * 2)
+        return np.array(mix((150, 104, 62), (214, 176, 118), u)) * ring
+
+    atlas.paint("root", root)
     atlas.paint("bud", petal)
     atlas.paint("budlid", lid)
 
@@ -309,8 +337,54 @@ def lap(front, low):
     return wall, rim
 
 
-def build(number, biting, path):
+def tangle(strip, hip, k):
+    """The messy body: stems, roots and leaves wound round each other, with
+    loose ends hanging out."""
+    rng = np.random.default_rng(12)
+    middle = np.array([0, hip - 0.08, 0.05])
+    size = np.array([0.80, 0.62, 0.60]) * k
+    for i in range(30):
+        a, turn = rng.uniform(0, 2 * math.pi), rng.uniform(2.6, 4.6) * rng.choice([-1, 1])
+        y0, y1 = rng.uniform(-0.75, 0.75, 2)
+        far = rng.uniform(0.96, 1.14)
+        pts = []
+        for q in np.linspace(0, 1, 9):
+            y = np.clip(y0 + (y1 - y0) * q + 0.16 * math.sin(q * 9 + i), -0.9, 0.9)
+            ring = math.sqrt(1 - y * y * 0.8)
+            pts.append(middle + size * far * (math.sin(a + turn * q) * ring, y, -math.cos(a + turn * q) * ring))
+            pts[-1][2] = np.clip(pts[-1][2], -0.50, 0.58)      # behind the shards
+        w = rng.uniform(0.05, 0.125)
+        strip(pts, [(0, .02), (.12, w), (.85, w * .9), (1, .015)], [(0, .02), (.12, w), (.85, w * .8), (1, .015)], (0, 1, 0), 0,
+              "root" if i % 2 else "leg", line=.018)
+    # Roots dangling underneath.
+    for i in range(20):
+        a = 2 * math.pi * (i + rng.uniform(-.3, .3)) / 20
+        out = np.array([math.sin(a), 0, -math.cos(a)])
+        long, curl = rng.uniform(0.40, 1.15), rng.uniform(-.30, .30)
+        side = np.array([out[2], 0, -out[0]])
+        base = middle + out * size * 0.62 + (0, -0.30 * k, 0)
+        pts = [base, base + out * .12 + (0, -long * .35, 0), base + out * .10 + side * curl * .5 + (0, -long * .7, 0),
+               base + out * .20 + side * curl + (0, -long, 0)]
+        w = rng.uniform(0.04, 0.085)
+        strip(pts, [(0, w), (.5, w * .8), (1, .008)], [(0, w), (.5, w * .8), (1, .008)], side, 0, "root", line=.015)
+    # Leaves poking out all round.
+    for i in range(20):
+        a = 2 * math.pi * (i + rng.uniform(-.35, .35)) / 20
+        out = np.array([math.sin(a), 0, -math.cos(a)])
+        side = np.array([out[2], 0, -out[0]])
+        if abs(out[0]) < 0.5:
+            continue                             # the shards hang here
+        rise = rng.uniform(-0.75, 0.30)
+        long = rng.uniform(0.55, 0.95)
+        base = middle + out * size * 0.75 + (0, rise * 0.35, 0)
+        pts = [base, base + out * long * .5 + (0, .10 + rise * .15, 0), base + out * long * .85 + side * rng.uniform(-.2, .2) + (0, rise * .75, 0)]
+        w = rng.uniform(0.12, 0.19)
+        strip(pts, [(0, .04), (.45, w), (.8, w * .6), (1, .008)], [(0, .04), (1, .012)], side, 0.25, "leaf", line=.018)
+
+
+def build(number, pose, path):
     o = OPTIONS[number]
+    biting, flying = pose == "bite", pose == "fly"
     atlas = Atlas()
     paint(atlas, o)
     M = Model(atlas)
@@ -351,6 +425,9 @@ def build(number, biting, path):
     # The body: a swelling the arms, legs and tail grow from.
     m = trimesh.creation.icosphere(subdivisions=3)
     m.vertices = m.vertices * (0.40 * k ** .5, 0.50, 0.37 * k ** .5) + (0, hip + 0.12, 0.04)
+    if o.get("tangle"):
+        m.vertices = (m.vertices - (0, hip + .12, .04)) * 1.62 * (1, .74, 1) + (0, hip - 0.08, 0.05)
+        tangle(strip, hip, 1.0)
     add("Plant", m, "neck", np.c_[m.vertices[:, 0] * 0, np.clip((m.vertices[:, 1] - hip) * .5 + .4, 0, 1)])
 
     # Legs: long bendy leaves, one stepping out.
@@ -359,6 +436,12 @@ def build(number, biting, path):
         z = step * reach * (1.15 if biting else 0.8)
         x = 0.30 * k ** .5
         foot = x + 0.42 * k
+        if flying:
+            # Trailing out behind.
+            strip([(x * s, hip - .05, .05), (foot * s * .95, hip - .80, .40), (foot * s * 1.0, hip - 1.30, 1.05), (foot * s * 1.2, hip - 1.35 - .25 * step, 1.80),
+                   (foot * s * 1.35, hip - 1.55 - .3 * step, 2.55)],
+                  [(0, .25), (.12, .24), (.4, .17), (.62, .19), (.8, .27), (.92, .15), (1, .02)], [(0, .2), (.4, .12), (.8, .07), (1, .015)], (1, 0, 0), 0, "leg")
+            continue
         strip([(x * s, hip + .05, .02), (foot * s * .92, hip * .66, z * .18), (foot * s * .80, hip * .33, z * .55 + .12),
                (foot * s, .13, z + .10), (foot * s * 1.12, .07, z - .42), (foot * s * 1.2, .16, z - .92)],
               [(0, .25), (.12, .24), (.4, .17), (.62, .19), (.8, .27), (.92, .15), (1, .02)] if k < 1.3 else
@@ -368,6 +451,13 @@ def build(number, biting, path):
     for s in (1, -1):
         up = 0.75 if biting else (0.35 if s > 0 else 0.15)
         reach = 2.35 if number != 2 else 2.0
+        if flying:
+            # Half as big again, held out as wings.
+            g = 1.5
+            strip([(.12 * s, chest - .2, 0), (.9 * s * g, chest + .55, .02), (1.75 * s * g, chest + .85, .12), (2.4 * s * g, chest + .55, .35)],
+                  [(0, .10), (.08, .15), (.28, .33 * g), (.52, .43 * g), (.78, .29 * g), (.93, .11 * g), (1, .01)],
+                  [(0, .08), (1, .025)], (0, -.80, -.6 * s), 0.18, "leaf")
+            continue
         strip([(.12 * s, chest - .12, 0), (reach * .36 * s, chest + .28 + up * .3, -.12), (reach * .72 * s, chest + .18 + up * .8, -.35),
                (reach * s, chest + .32 + up, -.62)],
               [(0, .09), (.1, .11), (.3, .33 * k ** .5), (.55, .43 * k ** .5), (.8, .27), (.93, .10), (1, .01)],
@@ -378,15 +468,16 @@ def build(number, biting, path):
           [(0, .16 * k), (.3, .09 * k), (.6, .04), (1, .015)], (1, 0, 0), 0.22, "leaf")
 
     # Lap-lap, hung on a stem tied round the hips.
-    size = 0.66 + 0.10 * (k - 1)
+    size = o.get("shard", 0.66 + 0.10 * (k - 1))
+    drop = 0.12 if o.get("tangle") else 0
     for front in (True, False):
         place = np.diag([size, size, size, 1.0])
-        place[:3, 3] = (0, hip + 0.30 - S.POT_H * size, 0)
+        place[:3, 3] = (0, hip + 0.30 + drop - S.POT_H * size, 0)
         swing = rotation_matrix(rad(9 if front else -10), (1, 0, 0), (0, hip + .3, 0))
         for m in lap(front, -0.02 if front else 0.16):
             add("Pot", m, "pot", S.pot_uv(m), angle=45, move=swing @ place)
     ring = [(math.sin(a) * 1.0 * size, hip + .20 + .04 * math.sin(3 * a), -math.cos(a) * 1.0 * size) for a in np.linspace(0, 2 * math.pi, 25)]
-    for part in (ring[4:9], ring[16:21]):
+    for part in () if o.get("tangle") else (ring[4:9], ring[16:21]):
         strip(part, [(0, .05), (1, .05)], [(0, .05), (1, .05)], (0, 1, 0), 0, "neck", line=.018)
 
     # Petals.
@@ -437,8 +528,9 @@ def build(number, biting, path):
                 fang(p, (s * .8, 0, -.4), -1, (.34 if i % 2 else .27), .042)
     if biting:
         # The Seedling's own mouth, reaching out of the flower on a stalk.
-        reach = 1.05
-        mouth = np.eye(4)
+        reach = o.get("stalk", 1.05)
+        small = o.get("mouth", 1)
+        mouth = np.diag([small, small, small, 1.0])
         mouth[:3, 3] = (0, 0.05, -reach)
         gape = 62
         tip = euler_matrix(rad(gape * .42), 0, 0, "rxyz")
@@ -459,9 +551,16 @@ def build(number, biting, path):
         m.vertices = m.vertices * (.76, .27, .27) + S.JAW_HINGE
         add("Plant", m, "chin", np.full((len(m.vertices), 2), (.5, .96)), move=head @ mouth @ tip)
         pts = [(head @ mouth @ tip @ jaw @ np.r_[p, 1])[:3] for p in [(0, -.12, -.35), (0, -.02, -.75), (0, .10, -1.1), (0, .02, -1.45)]]
-        strip(pts, [(0, .28), (.6, .30), (.85, .22), (1, .05)], [(0, .06), (1, .03)], (1, 0, 0), -0.12, "tongue", line=.014)
-        pts = [(head @ np.r_[p, 1])[:3] for p in [(0, .02, .45), (0, .0, -.1), (0, .04, -reach + .15)]]
-        strip(pts, [(0, .20), (.5, .24), (1, .34)], [(0, .20), (.5, .22), (1, .24)], (1, 0, 0), 0, "neck")
+        strip(pts, [(0, .28 * small), (.6, .30 * small), (.85, .22 * small), (1, .05)], [(0, .06), (1, .03)], (1, 0, 0), -0.12, "tongue", line=.014)
+        if "stalk" in o:
+            # A neck of its own, out of a cup in the middle of the flower.
+            ways = [(0, .02, .45), (0, .02, -.25), (.05, -.20, -reach * .48), (0, -.12, -reach * .80), (0, .03, -reach + .05)]
+            pts = [(head @ np.r_[p, 1])[:3] for p in ways]
+            strip(pts, [(0, .24), (.12, .27), (.25, .17), (.6, .125), (.88, .14), (1, .24)],
+                  [(0, .24), (.12, .27), (.25, .17), (.6, .125), (.88, .14), (1, .18)], (1, 0, 0), 0, "neck")
+        else:
+            pts = [(head @ np.r_[p, 1])[:3] for p in [(0, .02, .45), (0, .0, -.1), (0, .04, -reach + .15)]]
+            strip(pts, [(0, .20), (.5, .24), (1, .34)], [(0, .20), (.5, .22), (1, .24)], (1, 0, 0), 0, "neck")
     return M.export(path, {})
 
 
@@ -469,6 +568,6 @@ if __name__ == "__main__":
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     for number in [int(n) for n in os.environ.get("ONLY", "1234")]:
-        for biting in (False, True):
-            info = build(number, biting, f"{out}/option{number}-{'bite' if biting else 'shut'}.glb")
-            print(number, biting, info["triangles"])
+        for pose in ("shut", "bite") + (("fly",) if number == 5 else ()):
+            info = build(number, pose, f"{out}/option{number}-{pose}.glb")
+            print(number, pose, info["triangles"])

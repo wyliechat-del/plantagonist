@@ -2,6 +2,7 @@
 // PNG each: mouth shut on the left, biting on the right.
 // Usage (from the repo root):
 //   node scripts/models/preview/budteryx-options.mjs MODELS_DIR OUT_DIR [option numbers, e.g. 1234]
+// Draft 2 (option 5): NAME=budteryx-draft-2 TITLE="Budteryx draft 2" VIEWS=shut,bite,fly
 // Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
@@ -14,6 +15,10 @@ const size = Number(process.env.SIZE || 900), scale = Number(process.env.SCALE |
 const VIEWS = {
   shut: { model: "shut", azimuth: 48, elevation: 8, distance: 19.5, aim: [0, 3.35, 0.1], sun: [-3, -8] },
   bite: { model: "bite", azimuth: 27, elevation: 5, distance: 19.5, aim: [0, 3.35, -0.9], sun: [-3, -8] },
+  reach: { model: "bite", azimuth: 50, elevation: 5, distance: 19.5, aim: [0, 3.35, -1.1], sun: [-3, -8] },
+  fly: { model: "fly", azimuth: 24, elevation: 1, distance: 20.5, aim: [0, 4.3, 0.3], sun: [-3, -8], up: 1.1 },
+  body: { model: "shut", azimuth: 38, elevation: 4, distance: 9, aim: [0, 2.4, 0], sun: [-3, -8] },
+  face: { model: "shut", azimuth: 36, elevation: 6, distance: 8, aim: [0, 5.75, -1.6], sun: [-3, -8] },
   side: { model: "shut", azimuth: 90, elevation: 4, distance: 19.5, aim: [0, 3.35, 0.1] },
   front: { model: "shut", azimuth: 8, elevation: 5, distance: 19.5, aim: [0, 3.35, 0] },
 };
@@ -39,14 +44,14 @@ for (const n of which) {
     await page.goto(`http://localhost:${server.address().port}/seedling.html`);
     await page.waitForFunction(() => window.ready);
     await page.evaluate(([u, s]) => window.setup(u, {}, s, s), [`/models/option${n}-${view.model}.glb`, size * scale]);
-    shots.push(await page.evaluate(([p, w]) => window.frame(p, w), [{ bones: { Pot: identity }, show: {} }, view]));
+    shots.push(await page.evaluate(([p, w]) => window.frame(p, w), [{ bones: { Pot: [...identity.slice(0, 13), view.up ?? 0, 0, 1] }, show: {} }, view]));
     await page.close();
   }
   const page = await browser.newPage({ viewport: { width: size * views.length, height: size }, deviceScaleFactor: scale });
   await page.setContent(`<style>body{margin:0;display:flex;font:700 ${size / 18}px sans-serif;color:#33402f}img{width:${size}px;height:${size}px}b{position:absolute;left:${size / 28}px;top:${size / 32}px}</style>`
-    + shots.map((s) => `<img src="${s}">`).join("") + `<b>Option ${n}</b>`);
+    + shots.map((s) => `<img src="${s}">`).join("") + `<b>${process.env.TITLE || `Option ${n}`}</b>`);
   await page.waitForFunction(() => [...document.images].every((i) => i.complete));
-  writeFileSync(join(outDir, `budteryx-option-${n}.png`), await page.screenshot());
+  writeFileSync(join(outDir, `${process.env.NAME || `budteryx-option-${n}`}.png`), await page.screenshot());
   await page.close();
 }
 await browser.close();
