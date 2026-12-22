@@ -20,8 +20,9 @@ RiverFish.colour = table.freeze({ 51, 72, 85 }) -- 334855
 RiverFish.length = 1.5
 RiverFish.thickness = 0.1
 -- Every fish is drawn this many times the size above (build 26W: 130%,
--- so 1.95 long). `points` and `thickness` are at size 1.
-RiverFish.size = 1.3
+-- so 1.95 long; build 27H: 1.5 times that, so 2.9 long, with the school's
+-- spacing below grown to match). `points` and `thickness` are at size 1.
+RiverFish.size = 1.95
 RiverFish.points = table.freeze({
 	nose = table.freeze({ 0.75, -0.044 }),
 	top = table.freeze({ 0.143, 0.207 }),
@@ -55,7 +56,7 @@ RiverFish.minPartSize = 0.01
 
 -- The fish's middle sits this high above the riverbed (Map.groundY). The
 -- river is Map.River.depth (1.6) deep.
-RiverFish.swimHeight = 0.4
+RiverFish.swimHeight = 0.6 -- 0.4 until build 27H; clears the bigger tails
 
 -- The schools: each roams its stretch of Map.River.centreLine, given as
 -- studs along the line from its first point (the top edge). The moon
@@ -104,9 +105,9 @@ RiverFish.minSpeed = 2
 RiverFish.maxSpeed = 9
 -- Spots: anywhere in an oval behind the lead, `schoolBack` long and
 -- `schoolWide` wide, starting `schoolFront` behind the lead's middle.
-RiverFish.schoolFront = 0.5
-RiverFish.schoolBack = 6
-RiverFish.schoolWide = 4.5
+RiverFish.schoolFront = 0.75
+RiverFish.schoolBack = 9
+RiverFish.schoolWide = 6.75
 -- Each spot slides towards a new place in the oval every
 -- driftMin..driftMax seconds at driftSpeed, so fish pass each other.
 RiverFish.driftMin = 1.5
@@ -118,7 +119,7 @@ RiverFish.driftSpeed = 0.8
 RiverFish.outerFish = 2
 RiverFish.outerScale = 3 -- 2 in build 26X; Wylie: stray further
 -- Fish closer than `gap` push apart (studs a second at zero distance).
-RiverFish.gap = 1.3 -- 1 until build 26W; grown with the fish
+RiverFish.gap = 1.95 -- grown with the fish
 RiverFish.gapPush = 5
 -- How much lead history is kept (seconds); must cover delayMax.
 RiverFish.historyTime = 0.6

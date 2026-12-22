@@ -148,7 +148,7 @@ local function buildGround()
 		-- The Hills ground is slate terrain (see buildHills); its part sits
 		-- a little lower, as ground under the safe field there.
 		local drop = if name == "Hills" then 0.2 else 0
-		Util.part({
+		local part = Util.part({
 			Name = name,
 			Size = Vector3.new(half, 4, half),
 			Position = Vector3.new(
@@ -160,6 +160,7 @@ local function buildGround()
 			Material = Enum.Material.Grass,
 			Parent = ground,
 		})
+		part:SetAttribute("StepGround", true)
 	end
 	-- Invisible walls round the edge.
 	for _, side in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
@@ -5641,7 +5642,7 @@ local function buildGrassland()
 		fillGrassCircle(clumps, circle)
 	end
 	for _, field in Map.Grassland.cowFields do
-		Util.part({
+		local dirt = Util.part({
 			Name = "PenDirt",
 			Size = Vector3.new(field.size, 0.2, field.size),
 			Position = Vector3.new(field.x, GROUND + 0.1, field.z),
@@ -5649,6 +5650,7 @@ local function buildGrassland()
 			Material = Enum.Material.Ground,
 			Parent = grass,
 		})
+		dirt:SetAttribute("StepGround", true)
 		buildPenFence(grass, field)
 	end
 	-- The pen fence along the outer edges (build 19).

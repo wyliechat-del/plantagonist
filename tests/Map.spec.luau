@@ -1573,4 +1573,39 @@ return function(t)
 		t.expectEqual(free[1], hillsB)
 		t.expectEqual(#MapRules.freePerches(Map, { hillsA }, { [hillsA] = true }, "Hills"), 0)
 	end)
+
+	t.test("step sounds go by the ground", function()
+		local function on(x: number, z: number, under: string?): string
+			return MapRules.stepGround(Map, x, z, under or "ground")
+		end
+		local shed, gate = Map.Grassland.shed, Map.Grassland.gate
+		local pen = Map.Grassland.cowFields[1]
+		local log = Map.Forest.logs[1]
+		t.expectEqual(on(-21, -300), "river")
+		t.expectEqual(on(-21, -300, "other"), "step") -- a bridge or ford rock
+		t.expectEqual(on(-21, -300, "lilyPad"), "stepMarsh")
+		t.expectEqual(on(-202, -216), "step") -- the marsh path
+		t.expectEqual(on(200, -200), "step") -- the desert
+		t.expectEqual(on(0, 0), "step") -- the conservatory
+		t.expectEqual(on(50, 0), "stepGrass") -- the safe field
+		t.expectEqual(on(50, -20), "stepGrass")
+		t.expectEqual(on((shed.x0 + shed.x1) / 2, (shed.z0 + shed.z1) / 2, "other"), "stepMarsh")
+		t.expectEqual(on(pen.x, pen.z), "stepMarsh")
+		t.expectEqual(on(gate.line - 5, gate.z), "stepMarsh")
+		t.expectEqual(on(gate.line - 5, gate.z + gate.leafWidth + 1), "stepGrass")
+		t.expectEqual(on(gate.line - gate.mudOut - 1, gate.z), "stepGrass")
+		t.expectEqual(on(log.x, log.z), "step")
+		t.expectEqual(on(-292, -288), "stepGrass") -- River quarter hiding grass
+		t.expectEqual(on(-120, 330), "stepGrass") -- the forest floor
+		local marsh = 0
+		for x = -340, -20, 10 do
+			for z = -340, -20, 10 do
+				if MapRules.inMarsh(Map, x, z) then
+					marsh += 1
+					t.expectEqual(on(x, z), "stepMarsh")
+				end
+			end
+		end
+		t.expect(marsh > 20, "found the marsh")
+	end)
 end

@@ -86,7 +86,7 @@ return function(t)
 				worstAcross < Map.River.width / 2 - 2,
 				`a fish came within 2 of the bank ({worstAcross})`
 			)
-			t.expect(worstSpread < 15, `school spread to {worstSpread}`)
+			t.expect(worstSpread < 15 * 1.5, `school spread to {worstSpread}`)
 			t.expect(closeCount / samples < 0.02, `fish too close {closeCount} of {samples}`)
 		end
 	end)
@@ -120,7 +120,8 @@ return function(t)
 		-- A fish has turned once it faces within 60 degrees of the way back.
 		local back = lead.heading + math.pi
 		local turnedAt = {}
-		for frame = 1, 60 * 2 do
+		-- (3 s: the school is 1.5 times wider at the same speed since 27H.)
+		for frame = 1, 60 * 3 do
 			FishSchool.step(school, RiverFish, 1 / 60, random)
 			for i, fish in school.fish do
 				if

@@ -9,7 +9,13 @@
 
 	A cow is { x, z, heading (radians: facing (cos, sin) in x, z), mode
 	("walk", "turn" or "pause"), timer (seconds into the walk or pause),
-	turnTo (the heading a turn ends on) }.
+	turnTo (the heading a turn ends on), late (seconds its last stop began
+	late) }.
+
+	Each cow keeps its own place in the walk and stop cycle (build 27H,
+	Wylie: they all moved and mooed together): a stop held up by a turn at
+	the fence is made up on the next walk, so the cows never drift back
+	into step.
 ]]
 
 local Cows = {}
@@ -21,6 +27,7 @@ export type Cow = {
 	mode: string,
 	timer: number,
 	turnTo: number,
+	late: number?,
 }
 
 -- The smallest turn (radians, -pi to pi) from heading `a` to heading `b`.
@@ -65,12 +72,23 @@ function Cows.fenceTurn(cow: any, field: any, config: any, random: () -> number)
 	return math.atan2(inZ, inX)
 end
 
+-- The walk timer for cow `index` of `count` starting to walk at clock time
+-- `now`, so the cows' stops are spread evenly over the cycle. Below 0 when
+-- its place in the cycle is a stop: it walks on until its next one.
+function Cows.startTimer(index: number, count: number, now: number, config: any): number
+	local cycle = config.walkSeconds + config.pauseSeconds
+	local at = (now + (index - 1) * cycle / count) % cycle
+	return if at < config.walkSeconds then at else at - cycle
+end
+
 -- Moves a cow in pen `field` on by `dt` seconds (see the top).
 function Cows.step(cow: any, dt: number, field: any, config: any, random: () -> number)
 	if cow.mode == "pause" then
 		cow.timer += dt
 		if cow.timer >= config.pauseSeconds then
-			cow.mode, cow.timer = "walk", 0
+			cow.mode = "walk"
+			cow.timer += (cow.late or 0) - config.pauseSeconds
+			cow.late = 0
 		end
 		return
 	end
@@ -87,6 +105,7 @@ function Cows.step(cow: any, dt: number, field: any, config: any, random: () -> 
 		return
 	end
 	if cow.timer >= config.walkSeconds then
+		cow.late = cow.timer - config.walkSeconds
 		cow.mode, cow.timer = "pause", 0
 		return
 	end

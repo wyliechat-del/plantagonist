@@ -178,7 +178,19 @@ local function preload()
 		names[place.sound] = true
 	end
 	for _, name in
-		{ "plantDrop", "snakeRattle", "cow", "step", "start", "laugh", "miss", "squelch" }
+		{
+			"plantDrop",
+			"snakeRattle",
+			"cow",
+			"step",
+			"stepGrass",
+			"stepMarsh",
+			"riverEnter",
+			"start",
+			"laugh",
+			"miss",
+			"squelch",
+		}
 	do
 		names[name] = true
 	end

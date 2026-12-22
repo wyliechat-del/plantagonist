@@ -131,6 +131,8 @@ type BatLoop = {
 
 type Cow = {
 	part: BasePart,
+	-- Which cow it is (1 on), for its place in the walk and stop cycle.
+	index: number,
 	-- The pen it lives in, or nil while it walks home after a toss.
 	field: any,
 	-- The pen it walks home to (the last pen it lived in).
@@ -140,6 +142,7 @@ type Cow = {
 	heading: number,
 	mode: string,
 	timer: number,
+	late: number,
 	turnTo: number,
 	-- Walking home: the points to walk through (MapRules.cowHomePath),
 	-- the next one, and whether it is pushing through its pen's gate.
@@ -2276,7 +2279,8 @@ local function settleCow(cow: Cow, field: any)
 	local config = CreaturesConfig.cows
 	cow.field, cow.home = field, field
 	cow.path = nil
-	cow.mode, cow.timer = "walk", Util.random() * config.walkSeconds
+	cow.mode, cow.late = "walk", 0
+	cow.timer = CowRules.startTimer(cow.index, config.count, os.clock(), config)
 	setCowLook(cow, "walk")
 end
 
@@ -2952,11 +2956,13 @@ local function spawnCows()
 		Util.label(part, "Cow", if top then top + CowModel.labelGap else 3)
 		local cow: Cow = {
 			part = part,
+			index = index,
 			field = field,
 			home = field,
 			heading = Util.random() * math.pi * 2,
 			mode = "walk",
 			timer = 0,
+			late = 0,
 			turnTo = 0,
 			path = nil,
 			pathIndex = 1,

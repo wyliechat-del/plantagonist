@@ -60,6 +60,12 @@ Sounds.ids = table.freeze({
 	cow = "rbxassetid://138037895676585",
 	-- A plant walking (build 26C): looped while it moves.
 	step = "rbxassetid://127420585104486",
+	-- Walking on grass, and in the marsh, the farm gate's mud, the potting
+	-- shed, the cow pens and on lily pads (build 27H, Wylie's picks).
+	stepGrass = "rbxassetid://138157417086550",
+	stepMarsh = "rbxassetid://102901329227844",
+	-- Once as a plant steps into the river (build 27H); no steps in it.
+	riverEnter = "rbxassetid://126105529228330",
 	-- Once when you spawn into a new game (build 26C; the breaking pot
 	-- animation is to come).
 	start = "rbxassetid://9114498456",
@@ -83,6 +89,11 @@ Sounds.pitchBy = table.freeze({})
 -- Volume share by sound name (1 is `volume`), wherever it plays
 -- (build 26C, Wylie).
 Sounds.volumeBy = table.freeze({
+	-- Steps at half volume and misses at 75% (Wylie, build 27H).
+	step = 0.5,
+	stepGrass = 0.5,
+	stepMarsh = 0.5,
+	miss = 0.75,
 	-- 0.8 until build 26R, then 75% of that (Wylie).
 	squelch = 0.6,
 	-- The moo, 75% (Wylie, build 26R).
@@ -166,9 +177,14 @@ Sounds.cowPartName = "Cow"
 
 -- Plants walking (build 26C, Controllers/PlantSounds): any plant within
 -- `creatureStartWithin` of yours that moved faster than `stepMinSpeed`
--- studs a second since the last check loops `step`, at the creature
--- distances.
+-- studs a second since the last check loops a step sound, at the creature
+-- distances. Which one depends on the ground (build 27H, MapRules
+-- .stepGround), found with a ray `stepRayDepth` studs down.
 Sounds.stepMinSpeed = 2
+Sounds.stepRayDepth = 100
+-- A plant going in and out along the river's edge splashes (`riverEnter`)
+-- at most once in this many seconds.
+Sounds.riverEnterCooldown = 1
 
 -- Looped place sounds built with the map (MapBuilder): full volume within
 -- `full` studs, silent at `silent`. The river has one every `spacing`

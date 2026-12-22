@@ -2410,6 +2410,53 @@ function MapRules.speedFactor(
 	return 1
 end
 
+-- Whether (x, z) is on the mud patch in front of the farm gate.
+function MapRules.onGateMud(map: any, x: number, z: number): boolean
+	local gate = map.Grassland.gate
+	local out, along = (gate.line - x) / gate.mudOut, (z - gate.z) / gate.leafWidth
+	return out >= 0 and out * out + along * along <= 1
+end
+
+-- What a plant at (x, z) walks on, for its step sound (build 27H, Wylie):
+-- "river" (no step), or a sound in Config/Sounds: "stepMarsh", "stepGrass"
+-- or "step" (everything else: the desert, the marsh path, bridges, decks,
+-- rocks, logs and the conservatory). `under` is what is right under it:
+-- "ground" (the terrain or the flat ground), "lilyPad" or "other".
+function MapRules.stepGround(map: any, x: number, z: number, under: string): string
+	if under == "lilyPad" then
+		return "stepMarsh"
+	end
+	if MapRules.inShed(map, x, z) then
+		return "stepMarsh"
+	end
+	if under ~= "ground" then
+		return "step"
+	end
+	if MapRules.inField(map, x, z) then
+		local half = map.Conservatory.halfSize
+		local inside = math.abs(x) <= half and math.abs(z) <= half
+		return if inside then "step" else "stepGrass"
+	end
+	if MapRules.inRiver(map, x, z) then
+		return "river"
+	end
+	if
+		MapRules.inMarsh(map, x, z)
+		or MapRules.cowPenAt(map, x, z) ~= nil
+		or MapRules.onGateMud(map, x, z)
+	then
+		return "stepMarsh"
+	end
+	if
+		MapRules.territoryAt(map, x, z) == "Hills"
+		or MapRules.onPath(map, x, z)
+		or MapRules.hollowLogAt(map, x, 0, z) ~= nil
+	then
+		return "step"
+	end
+	return "stepGrass"
+end
+
 -- Which area a creature spawns and wanders in: its own area from
 -- `map.CreatureAreas` when it is native to the territory, otherwise "Land".
 function MapRules.creatureArea(map: any, id: string, native: boolean): string

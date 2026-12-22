@@ -44,6 +44,56 @@ return function(t)
 		t.expect(turns > 0, "turns at the fence")
 	end)
 
+	t.test("the cows stop one after another, and stay that way", function()
+		local random = seeded()
+		local cows, starts = {}, {}
+		for i = 1, config.count do
+			local pen = Map.Grassland.cowFields[(i - 1) % #Map.Grassland.cowFields + 1]
+			cows[i] = {
+				x = pen.x,
+				z = pen.z,
+				heading = i,
+				mode = "walk",
+				timer = Cows.startTimer(i, config.count, 1234.5, config),
+				turnTo = 0,
+				pen = pen,
+			}
+			starts[i] = {}
+		end
+		local dt = 1 / 15
+		for frame = 1, 15 * 1200 do
+			for i, cow in cows do
+				local before = cow.mode
+				Cows.step(cow, dt, cow.pen, config, random)
+				if cow.mode == "pause" and before ~= "pause" then
+					table.insert(starts[i], frame * dt)
+				end
+			end
+		end
+		-- Every stop keeps its cow's place in the 6 s cycle, to within a
+		-- couple of turns at the fence.
+		local cycle = config.walkSeconds + config.pauseSeconds
+		local slack = 2 * config.turnMax / config.turnSpeed
+		local slots = {}
+		for i, list in starts do
+			t.expect(#list > 190, "keeps stopping")
+			slots[i] = math.huge
+			for _, at in list do
+				slots[i] = math.min(slots[i], (at - list[1] + cycle / 2) % cycle - cycle / 2)
+			end
+			slots[i] = (slots[i] + list[1]) % cycle
+			for _, at in list do
+				local late = (at - slots[i] + dt) % cycle
+				t.expect(late <= slack + dt, `cow {i} stopped {late} s off its place`)
+			end
+		end
+		table.sort(slots)
+		for i = 1, #slots do
+			local gap = ((slots[i % #slots + 1] or 0) - slots[i]) % cycle
+			t.expect(math.abs(gap - cycle / config.count) < 0.2, `stops {gap} s apart`)
+		end
+	end)
+
 	t.test("a stop lasts pauseSeconds", function()
 		local cow = { x = field.x, z = field.z, heading = 0, mode = "pause", timer = 0, turnTo = 0 }
 		Cows.step(cow, config.pauseSeconds - 0.1, field, config, seeded())
