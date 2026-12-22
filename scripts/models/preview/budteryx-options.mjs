@@ -1,0 +1,53 @@
+// Draws the rough Budteryx options (scripts/models/budteryx_options.py) as one
+// PNG each: mouth shut on the left, biting on the right.
+// Usage (from the repo root):
+//   node scripts/models/preview/budteryx-options.mjs MODELS_DIR OUT_DIR [option numbers, e.g. 1234]
+// Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front
+import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { join, extname } from "node:path";
+const here = new URL(".", import.meta.url).pathname;
+const { chromium } = createRequire(here + "/render.mjs")("playwright");
+const [models, outDir, which = "1234"] = process.argv.slice(2);
+const size = Number(process.env.SIZE || 900), scale = Number(process.env.SCALE || 2);
+const VIEWS = {
+  shut: { model: "shut", azimuth: 48, elevation: 8, distance: 19.5, aim: [0, 3.35, 0.1], sun: [-3, -8] },
+  bite: { model: "bite", azimuth: 27, elevation: 5, distance: 19.5, aim: [0, 3.35, -0.9], sun: [-3, -8] },
+  side: { model: "shut", azimuth: 90, elevation: 4, distance: 19.5, aim: [0, 3.35, 0.1] },
+  front: { model: "shut", azimuth: 8, elevation: 5, distance: 19.5, aim: [0, 3.35, 0] },
+};
+const views = (process.env.VIEWS || "shut,bite").split(",");
+mkdirSync(outDir, { recursive: true });
+const server = createServer((req, res) => {
+  const url = decodeURIComponent(req.url.split("?")[0]);
+  try {
+    const file = url.startsWith("/models/") ? join(models, url.slice(8)) : join(here, url);
+    const body = readFileSync(file);
+    res.writeHead(200, { "content-type": { ".html": "text/html", ".js": "text/javascript" }[extname(file)] || "application/octet-stream" });
+    res.end(body);
+  } catch { res.writeHead(404).end(); }
+}).listen(0);
+const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+for (const n of which) {
+  const shots = [];
+  for (const v of views) {
+    const view = VIEWS[v];
+    const page = await browser.newPage({ viewport: { width: size, height: size } });
+    page.on("pageerror", (e) => console.error(e.message));
+    await page.goto(`http://localhost:${server.address().port}/seedling.html`);
+    await page.waitForFunction(() => window.ready);
+    await page.evaluate(([u, s]) => window.setup(u, {}, s, s), [`/models/option${n}-${view.model}.glb`, size * scale]);
+    shots.push(await page.evaluate(([p, w]) => window.frame(p, w), [{ bones: { Pot: identity }, show: {} }, view]));
+    await page.close();
+  }
+  const page = await browser.newPage({ viewport: { width: size * views.length, height: size }, deviceScaleFactor: scale });
+  await page.setContent(`<style>body{margin:0;display:flex;font:700 ${size / 18}px sans-serif;color:#33402f}img{width:${size}px;height:${size}px}b{position:absolute;left:${size / 28}px;top:${size / 32}px}</style>`
+    + shots.map((s) => `<img src="${s}">`).join("") + `<b>Option ${n}</b>`);
+  await page.waitForFunction(() => [...document.images].every((i) => i.complete));
+  writeFileSync(join(outDir, `budteryx-option-${n}.png`), await page.screenshot());
+  await page.close();
+}
+await browser.close();
+server.close();
