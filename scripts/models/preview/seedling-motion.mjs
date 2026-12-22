@@ -173,12 +173,21 @@ class Plant {
     lay(bones, "Neck", count.neck, bend(soil, unit(add(body.y, dir(body, c.neckLean))), top, neckIn, reach, 0.85), body.x);
 
     // Eyes: gaze, and lids that droop at a slant.
+    const look = head.eyeLook ?? {};
     for (const [n, s] of [["R", 1], ["L", -1]]) {
       const at = [head.eye[0] * s, head.eye[1], head.eye[2]];
       const eye = child(h, at);
-      bones[`Eye${n}`] = matrix(child(eye, [0, 0, 0], facing([0, 0, 0], c.gaze[0] - s * c.wide, c.gaze[1], 0)));
+      bones[`Eye${n}`] = matrix(child(eye, [0, 0, 0], facing([0, 0, 0], c.gaze[0] - s * (look.wide ?? c.wide), c.gaze[1], look.name === "glow" ? s * look.tilt * 0.5 : 0)));
       const e = c.eyes[n] || c.eyes;
       // open: 1 wide, 0 shut. slant: the inner end of the lid pulled down.
+      if (look.tilt) {
+        // Shaped lids: open 0.4 is the shape as drawn, 0 shut, 1 wide.
+        const tilt = child(eye, [0, 0, 0], facing([0, 0, 0], -s * look.wide, 0, s * (look.tilt + (e.slant - 12) * 0.4)));
+        const turn = e.open < 0.4 ? lerp(-46, 0, e.open / 0.4) : lerp(0, 24, (e.open - 0.4) / 0.6);
+        bones[`Lid${n}`] = matrix(child(tilt, [0, 0, 0], facing([0, 0, 0], 0, turn, 0)));
+        bones[`Under${n}`] = matrix(child(tilt, [0, 0, 0], facing([0, 0, 0], 0, lerp(-6, 6, e.under), 0)));
+        continue;
+      }
       const upper = lerp(-24, 62, e.open), lower = lerp(-26, -62, e.under);
       const tilt = facing([0, 0, 0], -s * c.wide, 0, s * e.slant);
       const lid = child(eye, [0, 0, 0], tilt);

@@ -30,6 +30,7 @@ LeafR1.. / LeafL1.. (arms), LegR1.. / LegL1.., SprigR/L, Shard1..
 R is the plant's own right... +X, which shows on the left from the front.
 """
 import math
+import os
 import sys
 
 import numpy as np
@@ -67,8 +68,29 @@ PETALS = 8
 # Head, in its own space: the neck joins at the origin, front at -Z ------
 HEAD_AT = np.array([0.0, 4.6, 0.0])      # rest place (well clear of the pot)
 JAW_HINGE = np.array([0.0, 0.1, -0.2])
-EYE_AT = np.array([0.62, 0.50, -0.68])
-EYE_R = 0.28
+# Eye looks to choose from (Wylie, 2026-12-22): EYES=1, 2 or 3 picks one, 0 is
+# draft 2. at, r: the eye. bulge: the swelling it sits in (place, size).
+# dome: a taller top of the head (place, size). upper, lower: how far each lid
+# is cut back (degrees) from the inner corner (-1) to the outer (1), so the
+# opening is a shape with pointed ends `half` degrees from the middle.
+# tilt: inner corner down. wide: turned outwards. lids: [shut, open] turn of
+# the upper lid. All angles in degrees.
+EYE_LOOKS = {
+    "0": dict(name="round", at=(0.62, 0.50, -0.68), r=0.28, bulge=((0.60, 0.46, -0.50), (0.38, 0.37, 0.38)), pupil="round"),
+    "1": dict(name="angry", at=(0.58, 0.52, -0.68), r=0.33, bulge=((0.58, 0.48, -0.50), (0.41, 0.39, 0.38)), pupil="round",
+              half=58, upper=((-1, 0), (-0.6, 5), (0.5, 12), (0.85, 10), (1, 0)),
+              lower=((-1, 0), (-0.5, 13), (0.1, 28), (0.5, 38), (0.75, 26), (1, 0)), tilt=30, wide=9),
+    "2": dict(name="cat", at=(0.44, 0.47, -0.84), r=0.31, bulge=((0.46, 0.44, -0.64), (0.40, 0.37, 0.40)), pupil="slit",
+              half=62, upper=((-1, 0), (-0.5, 10), (0, 15), (0.5, 12), (1, 0)),
+              lower=((-1, 0), (-0.5, 9), (0, 13), (0.5, 10), (1, 0)), tilt=17, wide=8),
+    "3": dict(name="glow", at=(0.50, 0.60, -0.62), r=0.40, bulge=((0.47, 0.57, -0.46), (0.46, 0.44, 0.45)), pupil="none",
+              dome=((0, 0.56, -0.40), (0.70, 0.60, 0.58)),
+              half=52, upper=((-1, 0), (-0.5, 13), (0, 20), (0.5, 20), (0.8, 12), (1, 0)),
+              lower=((-1, 0), (-0.5, 14), (0, 22), (0.5, 18), (1, 0)), tilt=27, wide=13),
+}
+LOOK = EYE_LOOKS[os.environ.get("EYES", "0")]
+EYE_AT = np.array(LOOK["at"])
+EYE_R = LOOK["r"]
 TEETH_UP, TEETH_DOWN = 15, 14
 
 
@@ -125,11 +147,28 @@ def paint(atlas):
     def eye(u, v):
         x, y = u * 2 - 1, v * 2 - 1          # what the eye shows from the front
         r = np.hypot(x, y)
-        c = np.where(r < 0.56, np.array((250, 204, 40))[:, None, None], np.array((255, 253, 240))[:, None, None])
-        c = np.where((r >= 0.52) & (r < 0.58), np.array((150, 96, 10))[:, None, None], c)
-        c = np.where(np.hypot(x, y) < 0.34, np.array((12, 12, 12))[:, None, None], c)
-        c = np.where(np.hypot(x + 0.16, y - 0.12) < 0.13, 255, c)
-        return np.where(np.hypot(x - 0.14, y + 0.16) < 0.06, 255, c)
+        def on(c, where, colour):
+            return np.where(where, np.array(colour, float)[:, None, None], c)
+        white = np.broadcast_to(np.array((255, 253, 240), float)[:, None, None], (3, *u.shape))
+        if LOOK["pupil"] == "none":
+            # Glowing orange all over: darker at the top, a slanted glint.
+            c = np.array(ramp((255, 214, 84), (255, 172, 40), (250, 120, 20), (178, 58, 12))(u, np.clip(0.42 + y * 1.5, 0, 1)))
+            streak = np.hypot((x * 0.8 + y * 0.6 - 0.10) / 0.26, (y * 0.8 - x * 0.6 - 0.16) / 0.045) < 1
+            return on(c, streak | (np.hypot(x + 0.26, y - 0.03) < 0.035), (255, 250, 226))
+        if LOOK["pupil"] == "slit":
+            # The iris fills the eye, with a cat's upright slit.
+            c = np.array(mix((255, 222, 70), (226, 132, 16), np.clip((r - 0.12) / 0.55, 0, 1) ** 1.3))
+            spoke = np.abs(((np.arctan2(y, x) * 4.6) % 1) - 0.5) < 0.09
+            c = np.where(spoke & (r > 0.22) & (r < 0.64), c * 0.88, c)
+            c = on(c, r > 0.70, (110, 60, 8))
+            c = on(c, r > 0.76, (255, 246, 214))
+            c = on(c, np.abs(x) < 0.125 * np.clip(1 - (y / 0.60) ** 2, 0, 1), (12, 12, 12))
+            return on(c, np.hypot(x + 0.20, y - 0.12) < 0.075, (255, 255, 255))
+        c = on(white, r < 0.56, (250, 204, 40))
+        c = on(c, (r >= 0.52) & (r < 0.58), (150, 96, 10))
+        c = on(c, r < (0.34 if LOOK["name"] == "round" else 0.27), (12, 12, 12))
+        c = on(c, np.hypot(x + 0.16, y - 0.12) < 0.13, (255, 255, 255))
+        return on(c, np.hypot(x - 0.14, y + 0.16) < 0.06, (255, 255, 255))
 
     def soil(u, v):
         speck = np.random.default_rng(3).random((32, 32))
@@ -148,7 +187,15 @@ def paint(atlas):
     atlas.paint("tooth", ramp(TOOTH_ROOT, *[TOOTH] * 6))
     atlas.paint("tongue", ramp((150, 24, 60), (236, 96, 120), (244, 120, 138)))
     atlas.paint("dark", ramp((38, 16, 10), (38, 16, 10)))
-    atlas.paint("lid", ramp(HEAD_TOP, HEAD_SIDE))
+    def lid(u, v):
+        # u: degrees back from the lid's edge / 60. A shaped lid has a dark
+        # rim and a crease over the eye.
+        c = np.array(ramp(HEAD_TOP, HEAD_SIDE)(u, v)) if "half" not in LOOK else np.array(mix(HEAD_TOP, HEAD_TOP, u))
+        if "half" in LOOK:
+            c = np.where(u < 0.10, c * 0.62, c)
+            c = np.where(np.abs(u - 0.30) < 0.022, c * 0.45, c)
+        return c
+    atlas.paint("lid", lid)
 
 
 # ---- Head ----
@@ -175,7 +222,9 @@ def head_field(x, y, z):
     ax = np.abs(x)
     d = ellipsoid(x, y, z, (0, 0.12, -0.55), (1.0, 0.44, 0.72))
     d = join(d, ellipsoid(x, y, z, (0, -0.08, -0.56), (0.90, 0.44, 0.68)), 0.12)
-    d = join(d, ellipsoid(ax, y, z, (0.60, 0.46, -0.50), (0.38, 0.37, 0.38)), 0.26)
+    d = join(d, ellipsoid(ax, y, z, *LOOK["bulge"]), 0.26)
+    if "dome" in LOOK:
+        d = join(d, ellipsoid(x, y, z, *LOOK["dome"]), 0.22)
     return d - 0.085 * np.exp(-((y - mouth_y(x)) / 0.075) ** 2)
 
 
@@ -199,7 +248,7 @@ def half_head(upper):
         hollow = np.maximum(hollow, EYE_R * 1.15 + 0.05 - eye)
         return meet(side, -hollow, 0.05)
 
-    m = blob(field, (-1.2, -0.75, -1.5), (1.2, 1.05, 0.35), 0.032, 3900 if upper else 2700)
+    m = blob(field, (-1.2, -0.75, -1.5), (1.2, 1.35, 0.35), 0.032, 3900 if upper else 2700)
     x, y, z = m.vertices.T
     inside = np.maximum(-head_field(x, y, z), 0)
     # How far from the lip towards the crown (or chin), as a share.
@@ -283,15 +332,17 @@ def teeth(upper):
     return out
 
 
-def shell(a0, a1, r_in, r_out, n=16, m=10):
+def shell(a0, a1, r_in, r_out, n=16, m=10, edge=None):
     """An eyelid: part of a ball round the eye, from angle a0 to a1 (degrees
-    about the side to side axis, 0 is forward, 90 up)."""
+    about the side to side axis, 0 is forward, 90 up). edge(b) moves the a0
+    end, for b degrees round to the side."""
     v, f = [], []
     for r in (r_out, r_in):
         for i in range(n + 1):
-            a = math.radians(a0 + (a1 - a0) * i / n)
             for j in range(m + 1):
                 b = math.radians(-88 + 176 * j / m)
+                start = a0 + (edge(math.degrees(b)) if edge else 0)
+                a = math.radians(start + (a1 - start) * i / n)
                 v.append((r * math.sin(b), r * math.cos(b) * math.sin(a), -r * math.cos(b) * math.cos(a)))
     k = (n + 1) * (m + 1)
     for i in range(n):
@@ -498,11 +549,24 @@ def build():
         uv[back] = [0.03, 0.03]
         ball.apply_translation(c)
         M.add("Eyes", ball, "eye", uv, M.rigid("Eye" + n, len(v)))
-        for part, a0, a1, r in (("Lid", 0, 215, 1.15), ("Under", -150, 0, 1.11)):
-            lid = shell(a0, a1, EYE_R * 1.02, EYE_R * r)
-            shade = np.clip(0.5 - lid.vertices[:, 1] / EYE_R * 0.45, 0, 1)
+        for part, a0, a1, r in (("Lid", 0, 215, 1.15), ("Under", 0, -150, 1.11)):
+            edge = None
+            if "half" in LOOK:
+                cut = np.array(LOOK["upper" if part == "Lid" else "lower"], float)
+                way = 1 if part == "Lid" else -1
+                edge = lambda b: way * float(np.interp(b * sx / LOOK["half"], cut[:, 0], cut[:, 1]))
+            lid = shell(a0, a1, EYE_R * 1.02, EYE_R * r, n=12 if edge else 16, m=18 if edge else 10, edge=edge)
+            v = lid.vertices
+            shade = np.clip(0.5 - v[:, 1] / EYE_R * 0.45, 0, 1)
+            back = shade * 0
+            if edge:
+                a = np.degrees(np.arctan2(v[:, 1], -v[:, 2]))
+                b = np.degrees(np.arcsin(np.clip(v[:, 0] / np.linalg.norm(v, axis=1), -1, 1)))
+                back = np.abs(np.mod(a - [edge(q) for q in b] + 180, 360) - 180) / 60
+                if part == "Under":
+                    back = np.where(back > 0.2, 0.2, back)
             lid.apply_translation(c)
-            M.add("Plant", lid, "lid", np.c_[shade * 0, shade], M.rigid(part + n, len(shade)), 0.018)
+            M.add("Plant", lid, "lid", np.c_[back, shade], M.rigid(part + n, len(shade)), 0.018)
 
     # Neck: a thin stem, a touch thicker where it leaves the soil.
     s = np.linspace(-0.04, 1.04, 27)
@@ -606,7 +670,8 @@ def build():
                  "legAt": [LEG_X, LEG_Y, 0], "leafLength": LEAF_LEN, "tongueLength": TONGUE_LEN},
         "count": {"neck": NECK_N, "leg": LEG_N, "leaf": LEAF_N, "tongue": TONGUE_N, "petal": PETALS,
                   "shard": SHARDS, "floor": FLOORS, "crumb": CRUMBS},
-        "head": {"jawHinge": JAW_HINGE.tolist(), "eye": EYE_AT.tolist(), "tongueAt": [0, -0.06, -0.45]},
+        "head": {"jawHinge": JAW_HINGE.tolist(), "eye": EYE_AT.tolist(), "eyeLook": {k: LOOK[k] for k in ("name", "tilt", "wide") if k in LOOK},
+                 "tongueAt": [0, -0.06, -0.45]},
         "rest": {n: np.round(m, 5).T.reshape(-1).tolist() for n, m in M.bones},
         "shards": [np.round(c, 4).tolist() for c in centres],
     }
