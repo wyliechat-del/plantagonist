@@ -59,17 +59,17 @@ FLOORS = 4                  # and of the floor
 CRUMBS = 12
 
 # Bendy parts -----------------------------------------------------------
-NECK_LEN, NECK_N = 2.1, 13
+NECK_LEN, NECK_N = 2.95, 17
 LEG_LEN, LEG_N, LEG_X, LEG_Y = 2.15, 14, 0.32, 0.56
 LEAF_LEN, LEAF_N = 1.85, 11
 TONGUE_LEN, TONGUE_N = 0.78, 6
 PETALS = 8
 
 # Head, in its own space: the neck joins at the origin, front at -Z ------
-HEAD_AT = np.array([0.0, 4.6, 0.0])      # rest place (well clear of the pot)
+HEAD_AT = np.array([0.0, 5.4, 0.0])      # rest place (well clear of the pot)
 JAW_HINGE = np.array([0.0, 0.1, -0.2])
-# Eye looks to choose from (Wylie, 2026-12-22): EYES=1, 2 or 3 picks one, 0 is
-# draft 2. at, r: the eye. bulge: the swelling it sits in (place, size).
+# Eye looks to choose from (Wylie, 2026-12-22): he chose 2, the cat eyes;
+# EYES=1 or 3 builds the others, 0 is draft 2. at, r: the eye. bulge: the swelling it sits in (place, size).
 # dome: a taller top of the head (place, size). upper, lower: how far each lid
 # is cut back (degrees) from the inner corner (-1) to the outer (1), so the
 # opening is a shape with pointed ends `half` degrees from the middle.
@@ -80,7 +80,7 @@ EYE_LOOKS = {
     "1": dict(name="angry", at=(0.58, 0.52, -0.68), r=0.33, bulge=((0.58, 0.48, -0.50), (0.41, 0.39, 0.38)), pupil="round",
               half=58, upper=((-1, 0), (-0.6, 5), (0.5, 12), (0.85, 10), (1, 0)),
               lower=((-1, 0), (-0.5, 13), (0.1, 28), (0.5, 38), (0.75, 26), (1, 0)), tilt=30, wide=9),
-    "2": dict(name="cat", at=(0.44, 0.47, -0.84), r=0.31, bulge=((0.46, 0.44, -0.64), (0.40, 0.37, 0.40)), pupil="slit",
+    "2": dict(name="cat", at=(0.45, 0.41, -0.85), r=0.28, bulge=((0.48, 0.34, -0.62), (0.42, 0.31, 0.42)), pupil="slit",
               half=62, upper=((-1, 0), (-0.5, 10), (0, 15), (0.5, 12), (1, 0)),
               lower=((-1, 0), (-0.5, 9), (0, 13), (0.5, 10), (1, 0)), tilt=17, wide=8),
     "3": dict(name="glow", at=(0.50, 0.60, -0.62), r=0.40, bulge=((0.47, 0.57, -0.46), (0.46, 0.44, 0.45)), pupil="none",
@@ -88,7 +88,7 @@ EYE_LOOKS = {
               half=52, upper=((-1, 0), (-0.5, 13), (0, 20), (0.5, 20), (0.8, 12), (1, 0)),
               lower=((-1, 0), (-0.5, 14), (0, 22), (0.5, 18), (1, 0)), tilt=27, wide=13),
 }
-LOOK = EYE_LOOKS[os.environ.get("EYES", "0")]
+LOOK = EYE_LOOKS[os.environ.get("EYES", "2")]
 EYE_AT = np.array(LOOK["at"])
 EYE_R = LOOK["r"]
 TEETH_UP, TEETH_DOWN = 15, 14
@@ -220,8 +220,8 @@ def head_field(x, y, z):
     """The whole head with the mouth shut: two wide lobes like a flytrap's,
     a lip that flares where they meet, and a bulge round each eye."""
     ax = np.abs(x)
-    d = ellipsoid(x, y, z, (0, 0.12, -0.55), (1.0, 0.44, 0.72))
-    d = join(d, ellipsoid(x, y, z, (0, -0.08, -0.56), (0.90, 0.44, 0.68)), 0.12)
+    d = ellipsoid(x, y, z, (0, 0.10, -0.55), (1.02, 0.36, 0.74))
+    d = join(d, ellipsoid(x, y, z, (0, -0.03, -0.56), (0.92, 0.30, 0.69)), 0.12)
     d = join(d, ellipsoid(ax, y, z, *LOOK["bulge"]), 0.26)
     if "dome" in LOOK:
         d = join(d, ellipsoid(x, y, z, *LOOK["dome"]), 0.22)
@@ -578,15 +578,15 @@ def build():
     # Collar: rounded petals, cupped forward a little.
     for k in range(PETALS):
         s = np.linspace(0, 1, 9)
-        length = 0.68 + 0.05 * (-1) ** k
-        w = 0.045 + 0.205 * np.sin(np.clip(s * 1.02, 0, 1) ** 1.25 * math.pi * 0.93) ** 0.75
+        length = 0.86 + 0.05 * (-1) ** k
+        w = 0.05 + 0.265 * np.sin(np.clip(s * 1.02, 0, 1) ** 1.25 * math.pi * 0.93) ** 0.75
         w[-1] = 0.07
         m, across = bent_strip(s * length, w, np.full(9, 0.032), 0.22, sections=8)
         m.vertices[:, 2] -= 0.10 * (m.vertices[:, 1] / length) ** 2
         share = m.vertices[:, 1] / length
         m.apply_transform(petal_rest[k])
         m.fix_normals()
-        M.add("Plant", m, "petal", np.c_[share * 0, share], M.rigid(f"Petal{k + 1}", len(share)), 0.017, angle=70)
+        M.add("Plant", m, "petal", np.c_[share * 0, share], M.rigid(f"Petal{k + 1}", len(share)), 0.017, angle=70, face=(0, 0.5, -0.8))
 
     # Leaves: the two arms, and two small sprigs.
     def leaf_shape(length, wide, count):

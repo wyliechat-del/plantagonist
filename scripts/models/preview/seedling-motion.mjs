@@ -140,8 +140,11 @@ class Plant {
     const soil = put(body, [0, size.soilY - 0.02, 0]);
     const heading = facing([0, 0, 0], c.yaw * 0.8, 0, 0);
     const sway = c.loose;
+    // The head heights below were set for a 2.1 stud neck. A longer one lifts
+    // the head when it is up, and still lets it slump on the rim.
+    const lift = (size.neckLength - 2.1) * 0.95 * smooth(clamp((c.head[1] - 0.75) / 0.7));
     const want = add(soil, dir(heading, [
-      c.head[0] + sway * 0.07 * sin(t * 2.3), c.head[1] + sway * 0.045 * sin(t * 3.1 + 1), c.head[2] + sway * 0.05 * sin(t * 1.7 + 2)]));
+      c.head[0] + sway * 0.07 * sin(t * 2.3), c.head[1] + lift + sway * 0.045 * sin(t * 3.1 + 1), c.head[2] + sway * 0.05 * sin(t * 1.7 + 2)]));
     let top = this.neckTop.step(want, dt);
     // The neck can stretch a little, not more.
     const off = sub(top, soil), far = size.neckLength * 1.05;
