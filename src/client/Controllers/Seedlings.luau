@@ -43,6 +43,9 @@ type Wake = {
 	-- When it began to give way to the normal movements.
 	easeFrom: number?,
 	smashed: boolean,
+	roared: boolean,
+	-- Fades the roar out, while it plays.
+	hush: (() -> ())?,
 	-- Where the plant stood when the pot broke: the pieces stay there.
 	brokeAt: CFrame?,
 }
@@ -270,6 +273,8 @@ local function newWake(full: boolean, late: number): Wake
 		stop = if full then WAKE.stop else WAKE.shortStop,
 		easeFrom = nil,
 		smashed = false,
+		roared = false,
+		hush = nil,
 		brokeAt = nil,
 	}
 end
@@ -351,6 +356,16 @@ local function animate(state: State, dt: number, isMine: boolean)
 		local busy = at >= WAKE.free and (speed > GAIT.walkSpeed or inAir or state.bite ~= nil)
 		if wake.easeFrom == nil and (busy or at >= wake.stop) then
 			wake.easeFrom = now
+		end
+		if not wake.roared and wake.easeFrom == nil and at >= WAKE.roar - WAKE.roarLead then
+			wake.roared = true
+			if isMine then
+				wake.hush = PlantSounds.playRoar(WAKE.roarFade)
+			end
+		end
+		if wake.hush and (wake.easeFrom or at >= WAKE.snap) then
+			wake.hush()
+			wake.hush = nil
 		end
 		local asleep, shown = SeedlingMotion.wake(WAKE, Seedling.stand, at)
 		local ease = if wake.easeFrom
@@ -517,6 +532,9 @@ end
 function Seedlings.wake(character: Model, full: boolean, begin: () -> ())
 	local state = stateOf(character)
 	begun[character] = nil
+	if state.wake and state.wake.hush then
+		state.wake.hush()
+	end
 	state.wake, state.bite = nil, nil
 	local patience = os.clock() + WAKE.loadSeconds
 	while #state.bones == 0 and os.clock() < patience and character.Parent do

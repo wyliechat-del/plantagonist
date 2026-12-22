@@ -12,6 +12,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
@@ -203,20 +204,43 @@ local function check(dt: number)
 	end
 end
 
--- The pottery smash of your own plant's pot.
-function PlantSounds.playStart()
-	local id = Sounds.ids.start
+-- Plays a sound of your own plant's once, at the same loudness wherever the
+-- camera is.
+local function playOwn(name: string): Sound?
+	local id = Sounds.ids[name]
 	if id == nil or id == "" then
-		return
+		return nil
 	end
 	local sound = Instance.new("Sound")
 	sound.SoundId = id
-	sound.Volume = Sounds.volume * (Sounds.volumeBy.start or 1)
+	sound.Volume = Sounds.volume * (Sounds.volumeBy[name] or 1)
 	sound.Parent = workspace.CurrentCamera or workspace
 	sound.Ended:Once(function()
 		sound:Destroy()
 	end)
 	sound:Play()
+	return sound
+end
+
+-- The pottery smash of your own plant's pot.
+function PlantSounds.playStart()
+	playOwn("start")
+end
+
+-- Your own Seedling's roar. Call what it returns to fade it out over `fade`
+-- seconds.
+function PlantSounds.playRoar(fade: number): () -> ()
+	local sound = playOwn("seedlingRoar")
+	return function()
+		if sound == nil or sound.Parent == nil then
+			return
+		end
+		local tween = TweenService:Create(sound, TweenInfo.new(fade), { Volume = 0 })
+		tween.Completed:Once(function()
+			sound:Destroy()
+		end)
+		tween:Play()
+	end
 end
 
 function PlantSounds.start()

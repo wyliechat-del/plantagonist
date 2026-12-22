@@ -72,6 +72,11 @@ Seedling.wake = table.freeze({
 	-- The pottery smash (Sounds.ids.start) plays this long before the pot
 	-- breaks. Raise it if the smash is heard late.
 	smashLead = 0,
+	-- The roar (Sounds.ids.seedlingRoar) plays this long before the mouth
+	-- opens, and fades out over `roarFade` once the mouth snaps shut or the
+	-- player moves.
+	roarLead = 0,
+	roarFade = 0.2,
 	-- It waits up to this long for the model to load before it starts.
 	loadSeconds = 6,
 })

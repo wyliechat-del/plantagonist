@@ -68,9 +68,11 @@ Sounds.ids = table.freeze({
 	stepMarsh = "rbxassetid://102901329227844",
 	-- Once as a plant steps into the river (build 27H); no steps in it.
 	riverEnter = "rbxassetid://126105529228330",
-	-- Once when you spawn into a new game (build 26C; the breaking pot
-	-- animation is to come).
+	-- The pottery smash as the pot breaks in the starting animation.
 	start = "rbxassetid://9114498456",
+	-- The Seedling's roar in its full starting animation (build 28A,
+	-- Wylie's pick). `roar` above is the one bigger plants bite with.
+	seedlingRoar = "rbxassetid://820661880",
 	-- The plant laugh, for the laugh animation to come (build 26C). Nothing
 	-- plays it yet.
 	laugh = "rbxassetid://89425134113608",
