@@ -29,7 +29,7 @@ Tick each one, and note anything that looks wrong.
 - [ ] Use a power up with **1**, **2**, **3** or the slot buttons. Try a special (bat flies, centipede runs fast, stick insect goes see-through, blowfish puffs up).
 - [ ] NPC plants (named Sprouty, Chompers and so on) wander, eat and fight. Bite one smaller than you: it gets tossed, nuts spill, and a lost slot pops out as a fruit.
 - [ ] Cow poo in the Grassland: touching it shows "Fertilised", and the next creature gives 2 to 6 rings.
-- [ ] A rain cloud: a dark shadow shrinks over a territory, then rains. Standing in it gives rings.
+- [ ] A rain cloud: a cloud comes together over one of 2 spots in a territory, then rains for 10 seconds while puddles grow. Standing in it gives rings.
 - [ ] The swamp slows big plants, lily pads don't slow small ones, the river slows everyone off the bridges.
 - [ ] Small plants fit through hollow logs (forest) and caves (hills); level 4 and up don't.
 - [ ] At 80 rings a **TAKE ROOT** button appears. Rooting flashes the screen, grows a tree while the camera circles it, adds 1 to Trees in the player list, then shows RESPAWN; you start again as a Seedling with a fruit nearby.
@@ -48,7 +48,7 @@ Check these first:
    - Mantis: the boosted attack is kept once instead of used up.
    - Bombardier beetle: the hit also knocks out the victim's oldest power up.
 4. **Slot buttons** say the attack type (Venom, Slash, Strangle) or the move (Fly, Puff, Dash, Hide). Ranged has a triangle, melee is a square button, specials are round.
-5. **Rain warning**: a dark shadow, the cloud overhead, glowing rings that close in on the spot, then lightning and thunder in the last 3 seconds.
+5. **Rain warning**: the cloud overhead, glowing rings that close in on the spot, then lightning and thunder in the last 3 seconds.
 
 ## 2c. New in build 3 (after playtest 2)
 

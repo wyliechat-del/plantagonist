@@ -2410,6 +2410,45 @@ function MapRules.speedFactor(
 	return 1
 end
 
+-- Where the puddles go under a rain cloud at (x, z) (`rain` is
+-- Environment.Rain): up to `puddles.count` ovals, each { x, z, radius,
+-- narrow (its width as a share of its length), turn (radians) }, inside
+-- the rain and clear of each other, biggest first. `fits(x, z, radius)`
+-- says whether the ground there is level enough.
+function MapRules.puddleSpots(
+	rain: any,
+	x: number,
+	z: number,
+	random: () -> number,
+	fits: (number, number, number) -> boolean
+): { { number } }
+	local puddles = rain.puddles
+	local spots = {}
+	for _ = 1, puddles.tries do
+		if #spots >= puddles.count then
+			break
+		end
+		local share = if puddles.count > 1 then #spots / (puddles.count - 1) else 0
+		local radius = puddles.maxRadius + (puddles.minRadius - puddles.maxRadius) * share
+		local angle = random() * 2 * math.pi
+		local out = math.sqrt(random()) * (rain.cloudRadius - radius)
+		local px, pz = x + math.cos(angle) * out, z + math.sin(angle) * out
+		local clear = true
+		for _, other in spots do
+			local distance = math.sqrt((px - other[1]) ^ 2 + (pz - other[2]) ^ 2)
+			if distance < radius + other[3] + puddles.gap then
+				clear = false
+				break
+			end
+		end
+		if clear and fits(px, pz, radius) then
+			local narrow = puddles.minNarrow + (1 - puddles.minNarrow) * random()
+			table.insert(spots, { px, pz, radius, narrow, random() * math.pi })
+		end
+	end
+	return spots
+end
+
 -- Whether (x, z) is on the mud patch in front of the farm gate.
 function MapRules.onGateMud(map: any, x: number, z: number): boolean
 	local gate = map.Grassland.gate

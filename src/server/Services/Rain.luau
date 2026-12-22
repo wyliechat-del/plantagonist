@@ -1,7 +1,8 @@
 --[[
-	Rain clouds: every 1 to 2 minutes a dark shadow appears over one
-	territory and shrinks to a small cloud, which rains for a few seconds.
-	Touching the rain gives rings per level, once per cloud.
+	Rain clouds: every 1 to 2 minutes a cloud comes together over one of
+	its territory's spots (Environment.Rain.spots) while rings close in on
+	it, then it rains and puddles grow under it. Touching the rain gives
+	rings per level, once per cloud.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -10,7 +11,6 @@ local ServerStorage = game:GetService("ServerStorage")
 local TweenService = game:GetService("TweenService")
 
 local Environment = require(ReplicatedStorage.Shared.Config.Environment)
-local Map = require(ReplicatedStorage.Shared.Config.Map)
 local RainCloudModel = require(ReplicatedStorage.Shared.Config.RainCloudModel)
 local Rings = require(ReplicatedStorage.Shared.Config.Rings)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
@@ -91,27 +91,69 @@ local function startEvent(cloud: BasePart, event: string, seconds: number)
 	cloud:SetAttribute("CloudEventSeconds", seconds)
 end
 
-local function disc(
-	name: string,
-	radius: number,
-	y: number,
-	x: number,
-	z: number,
-	colour: Color3,
-	transparency: number
-)
-	return Util.part({
-		Name = name,
-		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(0.3, radius * 2, radius * 2),
-		CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = colour,
-		Transparency = transparency,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		Parent = folder,
-	})
+-- Puddles under the rain at (x, z): each grows through the rain, then
+-- fades and goes, on its own.
+local function growPuddles(x: number, z: number)
+	local puddles = Rule.puddles
+	-- The lowest and highest ground under a puddle.
+	local function levels(px: number, pz: number, radius: number): (number, number)
+		local low = MapBuilder.groundUnderBridgesY(px, pz, false)
+		local high = low
+		for step = 0, 7 do
+			local angle = step * math.pi / 4
+			local y = MapBuilder.groundUnderBridgesY(
+				px + math.cos(angle) * radius,
+				pz + math.sin(angle) * radius,
+				false
+			)
+			low, high = math.min(low, y), math.max(high, y)
+		end
+		return low, high
+	end
+	local spots = MapRules.puddleSpots(Rule, x, z, Util.random, function(px, pz, radius)
+		local low, high = levels(px, pz, radius)
+		return high - low <= puddles.maxSlope
+	end)
+	for _, spot in spots do
+		local _, high = levels(spot[1], spot[2], spot[3])
+		local full = Vector3.new(puddles.thickness, spot[3] * 2, spot[3] * 2 * spot[4])
+		local puddle = Util.part({
+			Name = "Puddle",
+			Size = Vector3.new(full.X, full.Y * puddles.startShare, full.Z * puddles.startShare),
+			CFrame = CFrame.new(spot[1], high + puddles.lift, spot[2])
+				* CFrame.Angles(0, spot[5], 0)
+				* CFrame.Angles(0, 0, math.rad(90)),
+			Color = Util.colour(puddles.colour),
+			Material = Enum.Material.SmoothPlastic,
+			Transparency = puddles.transparency,
+			Reflectance = puddles.reflectance,
+			CastShadow = false,
+			CanCollide = false,
+			CanQuery = false,
+			CanTouch = false,
+			Parent = folder,
+		})
+		-- A cylinder part is always round; the mesh makes it an oval.
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Cylinder
+		mesh.Parent = puddle
+		TweenService:Create(
+			puddle,
+			TweenInfo.new(Rule.rainSeconds, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+			{ Size = full }
+		):Play()
+		task.delay(Rule.rainSeconds, function()
+			local fade = TweenService:Create(
+				puddle,
+				TweenInfo.new(puddles.fadeSeconds, Enum.EasingStyle.Linear),
+				{ Transparency = 1, Reflectance = 0 }
+			)
+			fade.Completed:Once(function()
+				puddle:Destroy()
+			end)
+			fade:Play()
+		end)
+	end
 end
 
 -- A ring of glowing pieces at `radius` around (x, z).
@@ -155,7 +197,7 @@ local function sweepRings(x: number, z: number, ground: number)
 		rings[ring] = parts
 	end
 	local started = os.clock()
-	while os.clock() - started < Rule.shadowSeconds do
+	while os.clock() - started < Rule.warningSeconds do
 		local elapsed = os.clock() - started
 		local allParts, allFrames = {}, {}
 		for ring, parts in rings do
@@ -201,36 +243,20 @@ end
 
 local function oneCloud()
 	local territories = {}
-	for name in Map.territories do
+	for name in Rule.spots do
 		table.insert(territories, name)
 	end
 	table.sort(territories)
 	local territory = Util.pick(territories)
-	local x, z = MapRules.randomPointIn(Map, territory, Util.random)
-	-- Under a bridge, the rain lands on the ground or water below it.
+	local spot = Util.pick(Rule.spots[territory])
+	local x, z = spot[1], spot[2]
 	local ground = MapBuilder.groundUnderBridgesY(x, z, false)
 	Effects.notifyAll(`Rain is coming to the {territory}! Follow the rings.`, "event")
 
-	local shadow = disc(
-		"RainShadow",
-		Rule.shadowStartRadius,
-		MapBuilder.groundUnderBridgesY(x, z, true) + Rule.shadowLift,
-		x,
-		z,
-		Color3.fromRGB(10, 10, 30),
-		Rule.shadowTransparency
-	)
-	local small = Vector3.new(0.3, Rule.cloudRadius * 2, Rule.cloudRadius * 2)
-	TweenService:Create(
-		shadow,
-		TweenInfo.new(Rule.shadowSeconds, Enum.EasingStyle.Linear),
-		{ Size = small, Transparency = Rule.shadowEndTransparency }
-	):Play()
-
 	-- The cloud is there from the start, high up, so it can be seen from afar.
 	-- With Wylie's model, an unseen part marks the cloud's middle (the rain
-	-- falls from it) and the model's puffs fly in and join while the shadow
-	-- shrinks (played by each player's client).
+	-- falls from it) and the model's puffs fly in and join during the
+	-- warning (played by each player's client).
 	local model = cloudModel()
 	local cloud = Util.part({
 		Name = "RainCloud",
@@ -247,11 +273,11 @@ local function oneCloud()
 		FruitModel.place(model, cloud.CFrame)
 		model.Parent = cloud
 		-- The puffs join over the whole warning.
-		startEvent(cloud, "rainWarning", Rule.shadowSeconds)
+		startEvent(cloud, "rainWarning", Rule.warningSeconds)
 		CollectionService:AddTag(cloud, RainCloudModel.tag)
 	end
 	cloud.Parent = folder
-	task.delay(math.max(Rule.shadowSeconds - Rule.lightningSeconds, 0), function()
+	task.delay(math.max(Rule.warningSeconds - Rule.lightningSeconds, 0), function()
 		for _ = 1, Rule.lightningFlashes do
 			if cloud.Parent == nil then
 				return
@@ -273,6 +299,7 @@ local function oneCloud()
 	drops.Size = NumberSequence.new(0.3)
 	drops.Parent = cloud
 	Effects.sound("rain", Vector3.new(x, ground, z))
+	growPuddles(x, z)
 
 	local paid: { [Plants.Plant]: boolean } = {}
 	local ends = os.clock() + Rule.rainSeconds
@@ -292,7 +319,6 @@ local function oneCloud()
 		end
 		task.wait(0.25)
 	end
-	shadow:Destroy()
 	if model then
 		-- The puffs shrink and fade, then it's gone.
 		drops.Enabled = false

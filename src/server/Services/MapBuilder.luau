@@ -5733,8 +5733,8 @@ function MapBuilder.groundOrWaterY(x: number, z: number): number
 end
 
 -- Like `groundY` (or `groundOrWaterY` with `water`), but looks through the
--- river's bridges to the ground or water under them, so the rain's shadow
--- and rings lie on the real ground, not on a bridge deck.
+-- river's bridges to the ground or water under them, so the rain's
+-- rings and puddles lie on the real ground, not on a bridge deck.
 local BRIDGES = { "MoonBridge", "RopeBridge", "BridgeTowers" }
 function MapBuilder.groundUnderBridgesY(x: number, z: number, water: boolean): number
 	if folder == nil then

@@ -1,3 +1,4 @@
+local Environment = require("../src/shared/Config/Environment")
 local Creatures = require("../src/shared/Config/Creatures")
 local HillsShape = require("../src/shared/Config/HillsShape")
 local Map = require("../src/shared/Config/Map")
@@ -1608,5 +1609,64 @@ return function(t)
 			end
 		end
 		t.expect(marsh > 20, "found the marsh")
+	end)
+
+	t.test("rain spots: 2 a territory, on dry open ground for the whole cloud", function()
+		local rain = Environment.Rain
+		local layout = MapRules.forestLayout(Map)
+		for name in Map.territories do
+			t.expectEqual(#rain.spots[name], 2)
+		end
+		for name, spots in rain.spots do
+			for _, spot in spots do
+				for step = 0, 23 do
+					local angle = math.rad(step * 15)
+					local x = spot[1] + math.cos(angle) * rain.cloudRadius
+					local z = spot[2] + math.sin(angle) * rain.cloudRadius
+					t.expectEqual(MapRules.territoryAt(Map, x, z), name)
+					t.expect(
+						math.abs(x) < Map.halfSize and math.abs(z) < Map.halfSize,
+						"on the map"
+					)
+					t.expect(not MapRules.inRiver(Map, x, z), "clear of the river")
+					t.expect(not MapRules.inMarsh(Map, x, z), "clear of the marsh")
+					t.expect(not MapRules.inShed(Map, x, z), "clear of the shed")
+					t.expect(MapRules.cowPenAt(Map, x, z) == nil, "clear of the pens")
+				end
+				for _, bridge in layout.bridges do
+					local away =
+						MapRules.distanceToSegment(spot[1], spot[2], bridge.from, bridge.to)
+					t.expect(away > rain.cloudRadius, "clear of the rope bridges")
+				end
+			end
+		end
+	end)
+
+	t.test("puddles: 8 sizes inside the rain, apart, on level ground only", function()
+		local rain = Environment.Rain
+		local seed = 5
+		local function random(): number
+			seed = (seed * 9301 + 49297) % 233280
+			return seed / 233280
+		end
+		for _ = 1, 40 do
+			local spots = MapRules.puddleSpots(rain, 100, -50, random, function()
+				return true
+			end)
+			t.expectEqual(#spots, rain.puddles.count)
+			for i, spot in spots do
+				local out = math.sqrt((spot[1] - 100) ^ 2 + (spot[2] + 50) ^ 2)
+				t.expect(out + spot[3] <= rain.cloudRadius + 1e-6, "under the cloud")
+				for j = i + 1, #spots do
+					local other = spots[j]
+					local gap = math.sqrt((spot[1] - other[1]) ^ 2 + (spot[2] - other[2]) ^ 2)
+					t.expect(gap >= spot[3] + other[3] + rain.puddles.gap - 1e-6, "apart")
+				end
+			end
+		end
+		local none = MapRules.puddleSpots(rain, 0, 0, random, function()
+			return false
+		end)
+		t.expectEqual(#none, 0)
 	end)
 end

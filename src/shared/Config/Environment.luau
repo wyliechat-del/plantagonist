@@ -18,12 +18,21 @@ Environment.Rain = table.freeze({
 	-- A new rain cloud appears after a random wait in this range.
 	minIntervalSeconds = 60,
 	maxIntervalSeconds = 120,
-	-- How long it rains once the shadow has shrunk to a cloud.
-	rainSeconds = 5,
-	-- The shadow starts this wide (radius, studs) and shrinks to the cloud's
-	-- radius over `shadowSeconds`, warning players where the rain will fall.
-	shadowSeconds = 10,
-	shadowStartRadius = 60,
+	-- Where clouds appear (build 27J, Wylie): each picks a territory, then
+	-- one of its spots { x, z }. All on open ground that is easy to walk to,
+	-- clear of the river, bridges and tree decks for the whole
+	-- `cloudRadius`. Map: art/rain-spots/rain-spots-v1.png in the project
+	-- files.
+	spots = table.freeze({
+		River = table.freeze({ table.freeze({ -225, -97 }), table.freeze({ -285, -215 }) }),
+		Hills = table.freeze({ table.freeze({ 253, -48 }), table.freeze({ 213, -213 }) }),
+		Forest = table.freeze({ table.freeze({ -235, 50 }), table.freeze({ -205, 300 }) }),
+		Grassland = table.freeze({ table.freeze({ 175, 85 }), table.freeze({ 157, 293 }) }),
+	}),
+	-- Players are warned (rings, the cloud coming together, lightning) for
+	-- `warningSeconds`, then it rains for `rainSeconds` (5 until build 27J).
+	warningSeconds = 10,
+	rainSeconds = 10,
 	-- Build 18: 3 times the old 14, to match the cloud model grown by
 	-- `cloudGrowth`.
 	cloudRadius = 42,
@@ -31,15 +40,29 @@ Environment.Rain = table.freeze({
 	-- it by the time its puffs have joined, staying that size after.
 	cloudGrowth = 3,
 	cloudHeight = 45,
-	-- The shadow goes from `shadowTransparency` to `shadowEndTransparency`
-	-- as it shrinks, reaching it when the puffs join (build 24): light
-	-- when big, darker under the cloud (Wylie, build 25M): 5% dark when
-	-- widest to 50% dark when full (build 25O).
-	shadowTransparency = 0.95,
-	shadowEndTransparency = 0.5,
-	-- Studs the shadow sits above the ground (or the water over the river),
-	-- clear of the grass that hid it at 0.4 (build 25).
-	shadowLift = 2,
+	-- Water puddles under the cloud (build 27J; the cloud's shadow is
+	-- gone), for looks only: `count` flat ovals, from `minRadius` to
+	-- `maxRadius` studs (half their length), as narrow as `minNarrow` of
+	-- that, at least `gap` apart. Each grows from `startShare` of its size
+	-- over the whole rain, then fades over `fadeSeconds`. They lie `lift`
+	-- above the highest ground under them, only where the ground is within
+	-- `maxSlope` studs of level.
+	puddles = table.freeze({
+		count = 8,
+		minRadius = 5,
+		maxRadius = 11,
+		minNarrow = 0.65,
+		gap = 2,
+		startShare = 0.1,
+		fadeSeconds = 3,
+		thickness = 0.1,
+		lift = 0.2,
+		maxSlope = 1,
+		tries = 400,
+		colour = table.freeze({ 96, 150, 190 }),
+		transparency = 0.35,
+		reflectance = 0.2,
+	}),
 	-- Glowing rings sweep in across the territory to the spot where rain
 	-- will fall: `ringCount` rings, each made of `ringSegments` pieces,
 	-- shrinking from `ringStartRadius` over `ringSeconds`, one after another.

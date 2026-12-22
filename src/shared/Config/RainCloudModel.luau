@@ -3,7 +3,7 @@
 	into ServerStorage as `model`). Copied from models/creatures/RainCloud.json:
 	each part's colour, the part whose middle (`bodyCentre`, in the model's
 	own space) places it, and its moves. Each move belongs to an event
-	(`rainWarning`: the puffs fly in and join while the shadow shrinks;
+	(`rainWarning`: the puffs fly in and join during the warning;
 	`rainEnd`: they shrink and fade) lasting `eventSeconds`, and moves
 	`parts` about `hinge` by keyframes: { share of the event, offset
 	{ x, y, z }, scale { x, y, z }, turn (degrees about up), opacity? }.
