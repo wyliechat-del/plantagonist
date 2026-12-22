@@ -210,12 +210,38 @@ def build():
         m.fix_normals()
         M.add("Plant", m, "leaf", np.c_[share, across * .5 + .5], M.across_grid("Leaf" + n, LEAF_N, (-1, 0, 1), share, across), S.LINE, angle=60)
 
+    size = O["shard"]
+    shard_place = {}
+    for front in (True, False):
+        place = np.diag([size, size, size, 1.0])
+        place[:3, 3] = (0, HIP + .42 - S.POT_H * size, 0)
+        shard_place[front] = rotation_matrix(rad(9 if front else -10), (1, 0, 0), (0, HIP + .3, 0)) @ place
+
+    def behind_shards(v):
+        """Pushes points of the tangle that would go through a pot shard, or
+        lie over its outside, back behind it."""
+        v = v.copy()
+        for front, place in shard_place.items():
+            p = trimesh.transform_points(v, np.linalg.inv(place))
+            round_ = np.degrees(np.arctan2(p[:, 0], -p[:, 2] if front else p[:, 2]))
+            low = (-.02 if front else .16) + (S.RIM_Y - .4) * np.clip(np.abs(round_) / 50, 0, 1) ** 1.25
+            far = np.hypot(p[:, 0], p[:, 2])
+            most = S.pot_radius(p[:, 1]) - S.WALL - .07
+            # Eased in at the shard's sides and point, so nothing creases.
+            ease = np.clip((66 - np.abs(round_)) / 9, 0, 1) * np.clip((p[:, 1] - low + .3) / .2, 0, 1)
+            to = np.where(far > most, far + (most - far) * ease, far)
+            p[:, [0, 2]] *= (to / np.maximum(far, 1e-6))[:, None]
+            v = trimesh.transform_points(p, place)
+        return v
+
     # The body: the tangle, over a swelling that fills it.
     def strip(points, width, thick, across, fold, cell, line=S.LINE):
         # The hanging roots start low: they swing.
         hangs = cell == "root" and len(points) == 4
         count, sections = (6, 5) if hangs else (7, 6) if cell == "leaf" else (15, 5)
         m, share, side = B.along(points, width, thick, across, fold, sections=sections, count=count)
+        m.vertices = behind_shards(m.vertices)
+        m.fix_normals()
         skin = M.rigid("Pot", len(share))
         if hangs:
             skin = np.tile([M.bone_at["Pot"], M.bone_at["Roots"]], (len(share), 1)), np.c_[1 - share, share]
@@ -227,14 +253,10 @@ def build():
     m.vertices = m.vertices * (.40 * k * 1.62, .50 * 1.62 * .74, .37 * k * 1.62) + (0, HIP - .08, .05)
     M.add("Plant", m, "neck", np.c_[m.vertices[:, 0] * 0, np.clip((m.vertices[:, 1] - HIP) * .5 + .4, 0, 1)], M.rigid("Pot", len(m.vertices)), S.LINE, angle=60)
 
-    size = O["shard"]
     for front in (True, False):
-        place = np.diag([size, size, size, 1.0])
-        place[:3, 3] = (0, HIP + .42 - S.POT_H * size, 0)
-        swing = rotation_matrix(rad(9 if front else -10), (1, 0, 0), (0, HIP + .3, 0))
         for m in B.lap(front, -.02 if front else .16):
             uv = S.pot_uv(m)
-            m.apply_transform(swing @ place)
+            m.apply_transform(shard_place[front])
             m.fix_normals()
             M.add("Pot", m, "pot", uv, M.rigid("ShardFront" if front else "ShardBack", len(uv)), S.LINE, angle=45)
 

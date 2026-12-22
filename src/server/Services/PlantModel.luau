@@ -1,15 +1,16 @@
 --[[
 	How a plant looks, on a normal Roblox character whose own body is hidden.
 
-	Levels in Config/Seedling.levels wear the imported Seedling model
-	(build 28): one bendy skin moved by bones, which each player's game
-	animates (client Controllers/Seedlings). The other levels keep the
+	Level 1 wears the imported Seedling model (build 28) and level 2 the
+	Budteryx one (build 30): one bendy skin moved by bones, which each
+	player's game animates (client Controllers/Seedlings). `RIGS` lists them;
+	each has a Config module with the same settings. The other levels keep the
 	placeholder look until their models are made: the character's legs show as
 	brown roots (so the run animation still works) and a pot, stem and
 	snapping head are welded on.
 
 	Every look has named attachments (Head, Jaw, Back, Tail, Hands, Feet)
-	where loaded power ups show, and a part called Head. Looks are built at
+	where loaded power ups show, and a part called PlantHead. Looks are built at
 	character scale 1; the whole character is scaled per level with
 	Model:ScaleTo.
 ]]
@@ -18,6 +19,8 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 
+local Budteryx = require(ReplicatedStorage.Shared.Config.Budteryx)
+local BudteryxModel = require(ReplicatedStorage.Shared.Config.BudteryxModel)
 local Plants = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local PowerUps = require(ReplicatedStorage.Shared.Config.PowerUps)
@@ -28,6 +31,13 @@ local Rig = require(ReplicatedStorage.Shared.Rules.Rig)
 local Util = require(script.Parent.Util)
 
 local PlantModel = {}
+
+-- The looks moved by bones: settings, and where the bones rest.
+type RigLook = { config: any, rest: any }
+local RIGS: { [string]: RigLook } = {
+	Seedling = { config = Seedling, rest = SeedlingModel.rest },
+	Budteryx = { config = Budteryx, rest = BudteryxModel.rest },
+}
 
 local VISUAL = "PlantVisual"
 local ROOT_COLOUR = Color3.fromRGB(120, 80, 45)
@@ -123,7 +133,8 @@ local function buildPlaceholder(visual: Model, root: BasePart)
 		Color = Util.colour(Plants.stemColour),
 	}, CFrame.new(0, 1.4, 0))
 	local head = visualPart(visual, root, {
-		Name = "Head",
+		-- Not Head: the character has a part called that, and Studio warns.
+		Name = "PlantHead",
 		Shape = Enum.PartType.Ball,
 		Size = Vector3.new(2.6, 2.6, 2.6),
 		Color = Util.colour(Plants.headColour),
@@ -159,16 +170,17 @@ local function boneWorld(bone: Bone): CFrame
 	return if parent and parent:IsA("BasePart") then parent.CFrame * bone.CFrame else bone.CFrame
 end
 
--- How the Seedling model stands now (Rules/Rig), from its two leg roots and
+-- How an imported model stands now (Rules/Rig), from its two leg roots and
 -- its head.
-local function seedlingPlacing(bones: { [string]: Bone }): Rig.Placing?
-	local right = bones[Seedling.bonePrefix .. "LegR1"]
-	local left = bones[Seedling.bonePrefix .. "LegL1"]
-	local head = bones[Seedling.bonePrefix .. "Head"]
+local function placingOf(look: RigLook, bones: { [string]: Bone }): Rig.Placing?
+	local prefix = look.config.bonePrefix
+	local right = bones[prefix .. "LegR1"]
+	local left = bones[prefix .. "LegL1"]
+	local head = bones[prefix .. "Head"]
 	if not (right and left and head) then
 		return nil
 	end
-	local rest = SeedlingModel.rest
+	local rest = look.rest
 	return Rig.solve(
 		boneWorld(right).Position :: any,
 		boneWorld(left).Position :: any,
@@ -203,34 +215,36 @@ local function tellOnce(text: string, isProblem: boolean)
 	end
 end
 
--- The Seedling: the imported model, turned upright with its feet on the
--- ground and welded on. Returns false if it isn't there or doesn't fit.
-local function buildSeedling(visual: Model, root: BasePart, humanoid: Humanoid?): boolean
-	local source = ServerStorage:FindFirstChild(Seedling.model)
+-- An imported model, turned upright with its feet on the ground and welded
+-- on. Returns false if it isn't there or doesn't fit.
+local function buildRig(look: RigLook, visual: Model, root: BasePart, humanoid: Humanoid?): boolean
+	local config = look.config
+	local level = config.levels[1]
+	local source = ServerStorage:FindFirstChild(config.model)
 	if source == nil or not source:IsA("Model") then
 		tellOnce(
-			`ServerStorage has no model named {Seedling.model}; level 1 keeps the placeholder.`,
+			`ServerStorage has no model named {config.model}; level {level} keeps the placeholder.`,
 			true
 		)
 		return false
 	end
 	local model = source:Clone()
 	local bones = bonesOf(model)
-	local placing = seedlingPlacing(bones)
+	local placing = placingOf(look, bones)
 	if placing == nil then
 		local count = 0
 		for _ in bones do
 			count += 1
 		end
 		tellOnce(
-			`{Seedling.model} has {count} bones but its legs and head don't fit; level 1 keeps the placeholder.`,
+			`{config.model} has {count} bones but its legs and head don't fit; level {level} keeps the placeholder.`,
 			true
 		)
 		model:Destroy()
 		return false
 	end
-	model:ScaleTo(model:GetScale() * Seedling.studsPerUnit / placing.scale)
-	placing = assert(seedlingPlacing(bones), "the Seedling lost its shape when scaled")
+	model:ScaleTo(model:GetScale() * config.studsPerUnit / placing.scale)
+	placing = assert(placingOf(look, bones), "the model lost its shape when scaled")
 
 	-- Only the parts and their bones are wanted, not the importer's joints.
 	for _, item in model:GetDescendants() do
@@ -283,16 +297,14 @@ local function buildSeedling(visual: Model, root: BasePart, humanoid: Humanoid?)
 		part.CanTouch = false
 		part.Massless = true
 		part.Material = Enum.Material.SmoothPlastic
-		local isLine = string.sub(part.Name, -#Seedling.lineEnding) == Seedling.lineEnding
+		local isLine = string.sub(part.Name, -#config.lineEnding) == config.lineEnding
 		part.Color = if isLine then Color3.new(0, 0, 0) else Color3.new(1, 1, 1)
 		part.CastShadow = not isLine
-		local base = if isLine
-			then string.sub(part.Name, 1, -#Seedling.lineEnding - 1)
-			else part.Name
+		local base = if isLine then string.sub(part.Name, 1, -#config.lineEnding - 1) else part.Name
 		if part:IsA("MeshPart") then
 			meshes += 1
 		end
-		if not part:IsA("MeshPart") or table.find(Seedling.wakeOnly, base) then
+		if not part:IsA("MeshPart") or table.find(config.wakeOnly, base) then
 			part.Transparency = HIDDEN
 			part:SetAttribute("KeepHidden", true)
 		else
@@ -321,12 +333,12 @@ local function buildSeedling(visual: Model, root: BasePart, humanoid: Humanoid?)
 	-- Power up markers and the sting hang on parts you can't see, which the
 	-- client keeps on the head and the pot.
 	local anchors: { [string]: Part } = {}
-	for name, info in Seedling.anchors :: any do
-		local rest = (SeedlingModel.rest :: any)[info.bone]
+	for name, info in config.anchors :: any do
+		local rest = look.rest[info.bone]
 		local anchor = Util.part({
 			Name = name,
 			Shape = Enum.PartType.Ball,
-			Size = Vector3.one * info.size * Seedling.studsPerUnit,
+			Size = Vector3.one * info.size * config.studsPerUnit,
 			Transparency = HIDDEN,
 			Anchored = false,
 			CanCollide = false,
@@ -334,7 +346,7 @@ local function buildSeedling(visual: Model, root: BasePart, humanoid: Humanoid?)
 			CanTouch = false,
 			Massless = true,
 			CFrame = stand
-				* CFrame.new(Vector3.new(rest[1], rest[2], rest[3]) * Seedling.studsPerUnit),
+				* CFrame.new(Vector3.new(rest[1], rest[2], rest[3]) * config.studsPerUnit),
 			Parent = visual,
 		})
 		anchor:SetAttribute("KeepHidden", true)
@@ -347,24 +359,24 @@ local function buildSeedling(visual: Model, root: BasePart, humanoid: Humanoid?)
 		weld.Parent = anchor
 		anchors[name] = anchor
 	end
-	for name, point in Seedling.points :: any do
+	for name, point in config.points :: any do
 		attachment(
 			anchors[point.anchor],
 			name,
-			Vector3.new(point.at[1], point.at[2], point.at[3]) * Seedling.studsPerUnit
+			Vector3.new(point.at[1], point.at[2], point.at[3]) * config.studsPerUnit
 		)
 	end
 
 	local missing = {}
-	for name in SeedlingModel.rest :: any do
-		if bones[Seedling.bonePrefix .. name] == nil then
+	for name in look.rest :: any do
+		if bones[config.bonePrefix .. name] == nil then
 			table.insert(missing, name)
 		end
 	end
 	if #missing > 0 then
-		tellOnce(`{Seedling.model} is missing bones: {table.concat(missing, ", ")}`, true)
+		tellOnce(`{config.model} is missing bones: {table.concat(missing, ", ")}`, true)
 	end
-	tellOnce(`{Seedling.model} is in use: {meshes} meshes, bones in {hub.Name}.`, false)
+	tellOnce(`{config.model} is in use: {meshes} meshes, bones in {hub.Name}.`, false)
 	return true
 end
 
@@ -373,15 +385,38 @@ function PlantModel.isSeedling(character: Model): boolean
 	return character:GetAttribute("Look") == "Seedling"
 end
 
+-- Whether the character wears a model moved by bones.
+function PlantModel.isRigged(character: Model): boolean
+	return RIGS[character:GetAttribute("Look") :: any] ~= nil
+end
+
+-- Puts a copy of each imported model where players' games can load it before
+-- it is first worn, so a plant isn't unseen as it grows into it.
+function PlantModel.shareLooks()
+	local folder = Instance.new("Folder")
+	folder.Name = "PlantLooks"
+	for _, look in RIGS do
+		local source = ServerStorage:FindFirstChild(look.config.model)
+		if source then
+			source:Clone().Parent = folder
+		end
+	end
+	folder.Parent = ReplicatedStorage
+end
+
 -- Gives the character the look of `level`, if it doesn't have it already.
 function PlantModel.setLook(character: Model, level: number)
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root == nil then
 		return
 	end
-	local wantsSeedling = table.find(Seedling.levels, level) ~= nil
+	local wanted = "Placeholder"
+	for name, look in RIGS do
+		if table.find(look.config.levels, level) then
+			wanted = name
+		end
+	end
 	local old = character:FindFirstChild(VISUAL)
-	local wanted = if wantsSeedling then "Seedling" else "Placeholder"
 	if old and character:GetAttribute("LookWanted") == wanted then
 		return
 	end
@@ -397,13 +432,14 @@ function PlantModel.setLook(character: Model, level: number)
 	local visual = Instance.new("Model")
 	visual.Name = VISUAL
 	visual.Parent = character
-	local isSeedling = wantsSeedling
-		and buildSeedling(visual, root, character:FindFirstChildOfClass("Humanoid"))
-	if not isSeedling then
+	local rig = RIGS[wanted]
+	local isRigged = rig ~= nil
+		and buildRig(rig, visual, root, character:FindFirstChildOfClass("Humanoid"))
+	if not isRigged then
 		buildPlaceholder(visual, root)
 	end
-	character:SetAttribute("Look", if isSeedling then "Seedling" else "Placeholder")
-	if isSeedling then
+	character:SetAttribute("Look", if isRigged then wanted else "Placeholder")
+	if isRigged then
 		CollectionService:AddTag(character, Seedling.tag)
 	else
 		CollectionService:RemoveTag(character, Seedling.tag)
@@ -474,14 +510,14 @@ function PlantModel.refreshVisible(character: Model)
 	local set = character:GetAttribute("LookTransparency")
 	local transparency = if type(set) == "number" then set else 0
 	local visual = character:FindFirstChild(VISUAL)
-	local isSeedling = PlantModel.isSeedling(character)
+	local isRigged = PlantModel.isRigged(character)
 	for _, part in character:GetDescendants() do
 		if part:IsA("BasePart") and part:GetAttribute("KeepHidden") ~= true then
 			local inVisual = visual ~= nil and part:IsDescendantOf(visual)
 			local isRoot = part.Parent == character and isRootPart(part)
 			if inVisual or isRoot then
-				-- The Seedling has its own legs.
-				part.Transparency = if isRoot and isSeedling then HIDDEN else transparency
+				-- Models moved by bones have their own legs.
+				part.Transparency = if isRoot and isRigged then HIDDEN else transparency
 			end
 		end
 	end
@@ -556,7 +592,7 @@ function PlantModel.setSting(character: Model, on: boolean, from: Vector3?)
 		return
 	end
 	local visual = character:FindFirstChild(VISUAL)
-	local head = visual and visual:FindFirstChild("Head") :: BasePart?
+	local head = visual and visual:FindFirstChild("PlantHead") :: BasePart?
 	if head == nil then
 		return
 	end

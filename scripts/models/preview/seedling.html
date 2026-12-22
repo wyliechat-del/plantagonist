@@ -84,6 +84,8 @@ window.balls = (list) => {
   }
 };
 
+const leaves = new THREE.Group(), leafShape = new THREE.SphereGeometry(0.5, 10, 8);
+scene.add(leaves);
 window.frame = (pose, view) => {
   for (const [name, m] of Object.entries(pose.bones)) bones[name].matrix.fromArray(m);
   for (const [name, m] of Object.entries(meshes)) {
@@ -91,6 +93,13 @@ window.frame = (pose, view) => {
     const see = name.startsWith("Shards") ? pose.shardFade ?? 1 : 1;
     if (m.material.transparent !== see < 1) { m.material.transparent = see < 1; m.material.needsUpdate = true; }
     m.material.opacity = see;
+  }
+  // The leaves of an evolution: place, turn, size and colour of each.
+  leaves.clear();
+  for (const [x, y, z, a, b, c, w, l, d, r, g, bl] of pose.leaves ?? []) {
+    const leaf = new THREE.Mesh(leafShape, new THREE.MeshLambertMaterial({ color: new THREE.Color(`rgb(${r},${g},${bl})`) }));
+    leaf.position.set(x, y, z); leaf.rotation.set(a, b, c); leaf.scale.set(w, l, d);
+    leaves.add(leaf);
   }
   const a = view.azimuth * Math.PI / 180, e = view.elevation * Math.PI / 180, d = view.distance;
   const [x, y, z] = view.aim;

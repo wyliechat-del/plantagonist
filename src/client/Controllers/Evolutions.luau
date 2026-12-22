@@ -1,0 +1,202 @@
+--[[
+	A plant growing up a level (build 30, Config/Evolution): a flurry of
+	leaves round it that everyone sees and, for your own plant, the camera
+	swinging to a three quarter view and back. The server changes the look
+	behind the leaves; Controllers/Seedlings grows the new one.
+]]
+
+local ContentProvider = game:GetService("ContentProvider")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Config = require(ReplicatedStorage.Shared.Config.Evolution)
+local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
+local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
+local EvolutionRules = require(ReplicatedStorage.Shared.Rules.Evolution)
+
+local PlantSounds = require(script.Parent.PlantSounds)
+local Seedlings = require(script.Parent.Seedlings)
+
+local Evolutions = {}
+
+local player = Players.LocalPlayer
+local LEAVES = Config.leaves
+
+type Leaf = { part: Part, mesh: SpecialMesh, size: Vector3 }
+
+local function colour(rgb: { number }): Color3
+	return Color3.fromRGB(rgb[1], rgb[2], rgb[3])
+end
+
+-- The leaves (and, if the pot smashes, bits of it), waiting out of sight.
+local function makeLeaves(folder: Instance, tall: number, smash: boolean): { Leaf }
+	local list = {}
+	for i = 1, LEAVES.count do
+		local isPot = smash and i % LEAVES.potEvery == 0
+		local part = Instance.new("Part")
+		part.Name = "EvolveLeaf"
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.Material = Enum.Material.SmoothPlastic
+		part.Color = if isPot
+			then colour(LEAVES.potColour)
+			else colour(LEAVES.colours[i % #LEAVES.colours + 1])
+		part.Size = Vector3.one * LEAVES.width * tall
+		part.Transparency = 1
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = if isPot then Enum.MeshType.Brick else Enum.MeshType.Sphere
+		mesh.Parent = part
+		part.Parent = folder
+		-- The mesh is stretched from the part's own size.
+		local long = if isPot then 1 else LEAVES.length / LEAVES.width
+		local thick = LEAVES.thick / LEAVES.width * (if isPot then 2 else 1)
+		table.insert(list, { part = part, mesh = mesh, size = Vector3.new(1, long, thick) })
+	end
+	return list
+end
+
+local function flurry(model: Model, root: BasePart, level: number, smash: boolean)
+	local camera = workspace.CurrentCamera
+	if camera == nil or (camera.CFrame.Position - root.Position).Magnitude > LEAVES.seenWithin then
+		return
+	end
+	local tall = PlantsConfig.heightAtScale1 * PlantsConfig.scaleByLevel[level]
+	local folder = Instance.new("Folder")
+	folder.Name = "EvolveLeaves"
+	folder.Parent = workspace
+	local leaves = makeLeaves(folder, tall, smash)
+	local start = os.clock()
+	local connection
+	connection = RunService.RenderStepped:Connect(function()
+		local t = os.clock() - start
+		if t > LEAVES.last + LEAVES.seconds or root.Parent == nil then
+			connection:Disconnect()
+			folder:Destroy()
+			return
+		end
+		local feet = root.Position - Vector3.new(0, PlantsConfig.rootHeight * model:GetScale(), 0)
+		for i, leaf in leaves do
+			local at, turn, size = EvolutionRules.leaf(Config, i, t)
+			if at and turn and size then
+				leaf.part.CFrame = CFrame.new(feet + (at :: any) * tall)
+					* CFrame.Angles(turn.x, turn.y, turn.z)
+				leaf.mesh.Scale = leaf.size * size
+				leaf.part.Transparency = 0
+			else
+				leaf.part.Transparency = 1
+			end
+		end
+	end)
+end
+
+local cameraToken: {}? = nil
+
+-- Gives up the camera, for something else that is taking it.
+function Evolutions.stopCamera()
+	cameraToken = nil
+end
+
+local function swing(root: BasePart, level: number)
+	local camera = workspace.CurrentCamera
+	-- Something else has the camera (an arrival, the vine, a new tree).
+	if
+		camera == nil or (camera.CameraType == Enum.CameraType.Scriptable and cameraToken == nil)
+	then
+		return
+	end
+	local again = cameraToken ~= nil
+	local token = {}
+	cameraToken = token
+	local scale = PlantsConfig.scaleByLevel[level]
+	local tall = PlantsConfig.heightAtScale1 * scale
+	local middle = PlantsConfig.rootHeight * scale
+	-- Where the normal camera is now, round the spot it looks at.
+	local focus = camera.Focus.Position
+	local offset = camera.CFrame.Position - focus
+	if again or offset.Magnitude < 1 then
+		focus = root.Position
+		offset = camera.CFrame.Position - focus
+	end
+	local distance = math.max(offset.Magnitude, 1)
+	local from: EvolutionRules.View = {
+		yaw = math.atan2(-offset.X, -offset.Z),
+		pitch = math.asin(math.clamp(offset.Y / distance, -1, 1)),
+		distance = distance,
+		height = focus.Y - root.Position.Y,
+	}
+	local look = root.CFrame.LookVector
+	local facing = math.atan2(-look.X, -look.Z)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { root.Parent :: Instance }
+	params.RespectCanCollide = true
+	params.IgnoreWater = true
+	camera.CameraType = Enum.CameraType.Scriptable
+	local start = os.clock()
+	local connection
+	connection = RunService.RenderStepped:Connect(function()
+		if cameraToken ~= token then
+			connection:Disconnect()
+			return
+		end
+		local t = os.clock() - start
+		if t >= Config.camera.back or root.Parent == nil then
+			connection:Disconnect()
+			cameraToken = nil
+			-- The normal camera takes it up from where it is.
+			camera.CameraType = Enum.CameraType.Custom
+			return
+		end
+		local view = EvolutionRules.camera(Config, from, facing, tall, middle, t)
+		local aim = root.Position + Vector3.new(0, view.height, 0)
+		local flat = math.cos(view.pitch)
+		local way = Vector3.new(
+			-math.sin(view.yaw) * flat,
+			math.sin(view.pitch),
+			-math.cos(view.yaw) * flat
+		)
+		local far = view.distance
+		local wall = workspace:Raycast(aim, way * far, params)
+		if wall then
+			far = math.max(wall.Distance - Config.camera.wallGap, 1)
+		end
+		camera.CFrame = CFrame.lookAt(aim + way * far, aim)
+	end)
+end
+
+-- `model` starts growing up to `level`.
+function Evolutions.play(model: Model, level: number)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if root == nil or not root:IsA("BasePart") then
+		return
+	end
+	local isMine = model == player.Character
+	local smash = table.find(Config.smash, level) ~= nil
+	flurry(model, root, level, smash)
+	Seedlings.evolve(model, level, isMine)
+	if not isMine then
+		return
+	end
+	swing(root, level)
+	if smash then
+		task.delay(math.max(0, Config.swapAt - Seedling.wake.smashLead), PlantSounds.playStart)
+	end
+end
+
+function Evolutions.start()
+	-- Loads the looks to come, so they show at once.
+	task.spawn(function()
+		local looks = ReplicatedStorage:WaitForChild("PlantLooks", 60)
+		if looks then
+			pcall(function()
+				ContentProvider:PreloadAsync({ looks })
+			end)
+		end
+	end)
+end
+
+return Evolutions

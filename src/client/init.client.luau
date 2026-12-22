@@ -9,6 +9,7 @@ for _, name in
 		"Controls",
 		"Seedlings",
 		"Effects",
+		"Evolutions",
 		"World",
 		"Fruit",
 		"Cloud",

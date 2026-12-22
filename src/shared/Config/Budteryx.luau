@@ -1,15 +1,41 @@
 --[[
-	Budteryx (level 2): how it moves. The motion is Rules/BudteryxMotion, on
-	top of the Seedling's (Rules/SeedlingMotion); bone places are in
-	Config/BudteryxModel. Not in the game yet: the previews
-	(scripts/models/preview) use it.
+	Budteryx (level 2) in the game (build 30): its imported model and how it
+	moves. The motion is Rules/BudteryxMotion, on top of the Seedling's
+	(Rules/SeedlingMotion); bone places are in Config/BudteryxModel.
 
 	Distances are in the model's own units, times in seconds, angles in
-	degrees. `gait`, `flight` and `bite` hold the same settings as in
-	Config/Seedling, where they are explained.
+	degrees. Settings that Config/Seedling has too are explained there.
 ]]
 
 local Budteryx = {}
+
+-- Imported from models/plants/Budteryx.glb into ServerStorage under this
+-- name. Without it, level 2 keeps the placeholder look.
+Budteryx.model = "Budteryx"
+Budteryx.bonePrefix = "Bone"
+Budteryx.levels = table.freeze({ 2 })
+-- Level 2 is character scale 0.8, so this makes it as tall standing as the
+-- placeholder was (about 5.9 studs).
+Budteryx.studsPerUnit = 1.1
+-- Hidden until the client shows it: the inner mouth.
+Budteryx.wakeOnly = table.freeze({ "Mouth" })
+Budteryx.lineEnding = "Line"
+
+Budteryx.anchors = table.freeze({
+	PlantHead = table.freeze({ bone = "Head", size = 1.7 }),
+	PlantPot = table.freeze({ bone = "Pot", size = 1.5 }),
+})
+Budteryx.points = table.freeze({
+	Head = table.freeze({ anchor = "PlantHead", at = { 0, 1.35, -0.7 } }),
+	Jaw = table.freeze({ anchor = "PlantHead", at = { 0, -0.75, -1.4 } }),
+	Back = table.freeze({ anchor = "PlantPot", at = { 0, 1.2, 1.2 } }),
+	Tail = table.freeze({ anchor = "PlantPot", at = { 0, 0.7, 1.3 } }),
+	Hands = table.freeze({ anchor = "PlantPot", at = { 1.3, 1.7, 0 } }),
+	Feet = table.freeze({ anchor = "PlantPot", at = { 0, -0.7, 0 } }),
+})
+Budteryx.footSearch = 1
+Budteryx.footRate = 18
+Budteryx.terrainLift = 0.25
 
 -- How far the legs hold the body up from where it rests in the model.
 Budteryx.stand = 1.75
@@ -125,6 +151,52 @@ Budteryx.air = table.freeze({
 	headTip = 2,
 	jumpLean = -13,
 	wings = 1.5,
+})
+
+-- Bored (Wylie: the same as the Seedling's, with the lips opening a little on
+-- each smack).
+Budteryx.bored = table.freeze({
+	after = 5,
+	stop = 3.2,
+	turnSeconds = 0.45,
+	tapFrom = 0.4,
+	tapUntil = 2.9,
+	tapRate = 3,
+	tapLift = 32,
+	smacks = table.freeze({ 0.9, 1.35, 1.8 }),
+	smackSeconds = 0.32,
+	smackWide = 26,
+	soundAt = 0.6,
+	headUp = 9,
+	headTilt = 10,
+	-- How far each row of a petal opens on a smack, from its foot to its tip
+	-- (0 shut, 1 as in a bite), how far the inner mouth opens behind them,
+	-- and from how far it shows. `jawShut` is the shut jaw's angle.
+	lips = table.freeze({ 0, 0.02, 0.13, 0.22, 0.2 }),
+	jawWide = 14,
+	mouthFrom = 0.25,
+	jawShut = 3,
+})
+
+-- Growing out of a Seedling (Config/Evolution), in seconds after the new
+-- look appears. The `...Start` numbers are shares of the full size.
+Budteryx.grow = table.freeze({
+	limbsFrom = 0.1,
+	limbsUntil = 1.1,
+	limbsStart = 0.45,
+	legsStart = 0.55,
+	neckStart = 0.75,
+	tailFrom = 0.5,
+	tailUntil = 1.3,
+	tailStart = 0.06,
+	petalsFrom = 0.15,
+	petalsUntil = 1,
+	petalStart = 0.32,
+	gape = 40,
+	closeFrom = 0.85,
+	closeUntil = 1.35,
+	eyesFrom = 1.4,
+	stop = 1.9,
 })
 
 -- How the pot shards and the hanging roots swing, in degrees.

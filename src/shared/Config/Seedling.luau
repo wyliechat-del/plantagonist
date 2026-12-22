@@ -12,8 +12,9 @@ local Seedling = {}
 -- Imported from models/plants/Seedling.glb into ServerStorage under this
 -- name. Without it, level 1 keeps the placeholder look.
 Seedling.model = "Seedling"
--- Plants with this look have this tag; bones are named `bonePrefix` + name.
-Seedling.tag = "SeedlingLook"
+-- Plants moved by bones (this look and Config/Budteryx) have this tag; bones
+-- are named `bonePrefix` + name.
+Seedling.tag = "BendyPlant"
 Seedling.bonePrefix = "Bone"
 -- The levels that use this model. The rest keep the placeholder look until
 -- their own models are made.
@@ -31,19 +32,20 @@ Seedling.wakeOnly = table.freeze({ "PotWhole", "Shards" })
 Seedling.lineEnding = "Line"
 
 -- Parts you can't see, for power up markers and the bee sting: `at` is from
--- the bone, `size` across.
+-- the bone, `size` across. No part may be called Head: the character's own
+-- head is, and Studio warns about two.
 Seedling.anchors = table.freeze({
-	Head = table.freeze({ bone = "Head", size = 1.5 }),
-	Pot = table.freeze({ bone = "Pot", size = 1.5 }),
+	PlantHead = table.freeze({ bone = "Head", size = 1.5 }),
+	PlantPot = table.freeze({ bone = "Pot", size = 1.5 }),
 })
 -- Where power ups show, from the anchor.
 Seedling.points = table.freeze({
-	Head = table.freeze({ anchor = "Head", at = { 0, 0.85, 0 } }),
-	Jaw = table.freeze({ anchor = "Head", at = { 0, -0.15, -1.3 } }),
-	Back = table.freeze({ anchor = "Pot", at = { 0, 1.2, 1.1 } }),
-	Tail = table.freeze({ anchor = "Pot", at = { 0, 0.5, 1.0 } }),
-	Hands = table.freeze({ anchor = "Pot", at = { 1.2, 1.7, 0 } }),
-	Feet = table.freeze({ anchor = "Pot", at = { 0, -0.5, 0 } }),
+	Head = table.freeze({ anchor = "PlantHead", at = { 0, 0.85, 0 } }),
+	Jaw = table.freeze({ anchor = "PlantHead", at = { 0, -0.15, -1.3 } }),
+	Back = table.freeze({ anchor = "PlantPot", at = { 0, 1.2, 1.1 } }),
+	Tail = table.freeze({ anchor = "PlantPot", at = { 0, 0.5, 1.0 } }),
+	Hands = table.freeze({ anchor = "PlantPot", at = { 1.2, 1.7, 0 } }),
+	Feet = table.freeze({ anchor = "PlantPot", at = { 0, -0.5, 0 } }),
 })
 
 -- The starting animation: the pot wakes, its bottom breaks, the legs lift
@@ -186,11 +188,12 @@ Seedling.bored = table.freeze({
 	tapRate = 3,
 	tapLift = 32,
 	-- When each smack opens, how long it takes to shut and how wide it is.
-	-- The sound (Sounds.ids.lipSmack) starts at `soundAt`.
+	-- The sound (Sounds.ids.lipSmack) starts at `soundAt` (build 30, Wylie:
+	-- 0.3 s earlier).
 	smacks = table.freeze({ 0.9, 1.35, 1.8 }),
 	smackSeconds = 0.32,
 	smackWide = 26,
-	soundAt = 0.9,
+	soundAt = 0.6,
 	-- Head up at the camera, and tipped to one side.
 	headUp = 9,
 	headTilt = 10,

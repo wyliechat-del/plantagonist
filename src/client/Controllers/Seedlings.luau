@@ -1,13 +1,14 @@
 --[[
-	Moves every plant that wears the Seedling model (tagged Seedling.tag):
-	yours, other players' and bots'. Each frame Rules/SeedlingMotion says
-	where the bones go for what the plant is doing (standing, walking,
+	Moves every plant that wears a model with bones (tagged Seedling.tag):
+	yours, other players' and bots'. `LOOKS` lists them: the Seedling (level
+	1) and Budteryx (level 2, build 30). Each frame the look's own motion
+	(Rules/SeedlingMotion, Rules/BudteryxMotion) says where the bones go for what the plant is doing (standing, walking,
 	running, in the air, biting or in its starting animation) and this lays
 	the model's bones there.
 
 	The server stands the model on the ground and marks its feet with the
 	attachment SeedlingFrame. Bones are moved from that and from where each
-	one rests (Config/SeedlingModel), so it doesn't matter which mesh part the
+	one rests (Config/SeedlingModel, Config/BudteryxModel), so it doesn't matter which mesh part the
 	import put them in or how it turned them.
 ]]
 
@@ -18,12 +19,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Budteryx = require(ReplicatedStorage.Shared.Config.Budteryx)
+local BudteryxModel = require(ReplicatedStorage.Shared.Config.BudteryxModel)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
+local Evolution = require(ReplicatedStorage.Shared.Config.Evolution)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local SeedlingModel = require(ReplicatedStorage.Shared.Config.SeedlingModel)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
 local BiteRules = require(ReplicatedStorage.Shared.Rules.Bite)
+local BudteryxMotion = require(ReplicatedStorage.Shared.Rules.BudteryxMotion)
 local SeedlingMotion = require(ReplicatedStorage.Shared.Rules.SeedlingMotion)
 
 local PlantSounds = require(script.Parent.PlantSounds)
@@ -32,8 +37,6 @@ local Seedlings = {}
 
 local player = Players.LocalPlayer
 local WAKE = Seedling.wake
-local GAIT = Seedling.gait
-local BORED = Seedling.bored
 -- A longer move than this in one frame (units) is a teleport, not a step.
 local TELEPORT = 12
 
@@ -51,8 +54,27 @@ type Wake = {
 	-- Where the plant stood when the pot broke: the pieces stay there.
 	brokeAt: CFrame?,
 }
+-- What differs between the looks. `step` returns the bones and which meshes
+-- show (nil for always the same ones); `grow` is only for looks that grow
+-- out of the one before.
+type Look = {
+	name: string,
+	config: any,
+	model: any,
+	restOf: { [string]: CFrame },
+	new: () -> any,
+	drag: (any, any, number) -> (),
+	game: (any, number, number, number, boolean, number, number?, number?) -> any,
+	bored: (any, number) -> any,
+	bite: (any, any, any, number, number) -> any,
+	step: (any, any, number, boolean, any) -> (any, { [string]: boolean }?),
+	grow: ((any, number) -> any)?,
+}
 type State = {
 	character: Model,
+	look: Look,
+	-- When this look was first drawn while growing up.
+	grewAt: number?,
 	root: BasePart?,
 	humanoid: Humanoid?,
 	frame: Attachment?,
@@ -91,14 +113,84 @@ local states: { [Model]: State } = {}
 local begun: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local loaded = false
 
-local restOf: { [string]: CFrame } = {}
-for name, r in SeedlingModel.rest :: any do
-	restOf[name] = CFrame.fromMatrix(
-		Vector3.new(r[1], r[2], r[3]),
-		Vector3.new(r[4], r[5], r[6]),
-		Vector3.new(r[7], r[8], r[9]),
-		Vector3.new(r[10], r[11], r[12])
-	)
+-- Plants growing up a level: when each began (os.clock), and to which level.
+local evolving: { [Model]: { at: number, level: number } } = setmetatable({}, { __mode = "k" }) :: any
+-- Your own plant is held still until this time while it grows up.
+local heldUntil = 0
+
+local function restFrames(model: any): { [string]: CFrame }
+	local restOf = {}
+	for name, r in model.rest do
+		restOf[name] = CFrame.fromMatrix(
+			Vector3.new(r[1], r[2], r[3]),
+			Vector3.new(r[4], r[5], r[6]),
+			Vector3.new(r[7], r[8], r[9]),
+			Vector3.new(r[10], r[11], r[12])
+		)
+	end
+	return restOf
+end
+
+local LOOKS: { [string]: Look } = {
+	Seedling = {
+		name = "Seedling",
+		config = Seedling,
+		model = SeedlingModel,
+		restOf = restFrames(SeedlingModel),
+		new = function()
+			return SeedlingMotion.new(SeedlingModel)
+		end,
+		drag = SeedlingMotion.drag,
+		game = function(motion, dt, speed, ahead, inAir, rise, height, _over)
+			return SeedlingMotion.game(Seedling, motion, dt, speed, ahead, inAir, rise, height)
+		end,
+		bored = function(controls, t)
+			return SeedlingMotion.bored(Seedling.bored, controls, t)
+		end,
+		bite = SeedlingMotion.bite,
+		step = function(sim, controls, dt, draw, bite)
+			return SeedlingMotion.step(sim, controls, dt, draw, bite), nil
+		end,
+		grow = nil,
+	},
+	Budteryx = {
+		name = "Budteryx",
+		config = Budteryx,
+		model = BudteryxModel,
+		restOf = restFrames(BudteryxModel),
+		new = function()
+			return BudteryxMotion.new(SeedlingMotion, Budteryx, BudteryxModel)
+		end,
+		drag = BudteryxMotion.drag,
+		game = function(motion, dt, speed, ahead, inAir, rise, height, over)
+			return BudteryxMotion.game(
+				SeedlingMotion,
+				Budteryx,
+				motion,
+				dt,
+				speed,
+				ahead,
+				inAir,
+				rise,
+				height,
+				over
+			)
+		end,
+		bored = function(controls, t)
+			return BudteryxMotion.bored(SeedlingMotion, Budteryx.bored, controls, t)
+		end,
+		bite = function(config, soil, target, radius, t)
+			return BudteryxMotion.bite(SeedlingMotion, config, soil, target, radius, t)
+		end,
+		step = BudteryxMotion.step,
+		grow = function(controls, t)
+			return BudteryxMotion.grow(SeedlingMotion, Budteryx, BudteryxModel, controls, t)
+		end,
+	},
+}
+
+local function lookOf(character: Model): Look
+	return LOOKS[character:GetAttribute("Look") :: any] or LOOKS.Seedling
 end
 
 local function scaled(frame: CFrame, scale: number): CFrame
@@ -116,13 +208,14 @@ end
 
 -- Studs per unit of the model as it is now, measured between two of its
 -- bones: it changes with the plant's scale.
-local HEAD_OVER_LEG = (restOf.Head.Position - restOf.LegR1.Position).Magnitude
 local function measure(state: State): number
 	local head, leg = state.head, state.leg
 	if head == nil or leg == nil or head.Parent == nil or leg.Parent == nil then
 		return 0
 	end
-	return (boneWorld(head).Position - boneWorld(leg).Position).Magnitude / HEAD_OVER_LEG
+	local restOf = state.look.restOf
+	return (boneWorld(head).Position - boneWorld(leg).Position).Magnitude
+		/ (restOf.Head.Position - restOf.LegR1.Position).Magnitude
 end
 
 -- Lists the model's bones, meshes and anchors. They can arrive a few at a
@@ -156,7 +249,7 @@ local function relist(state: State)
 	for _, item in visual:GetDescendants() do
 		if item:IsA("Bone") then
 			local name = string.sub(item.Name, prefix + 1)
-			local rest = restOf[name]
+			local rest = state.look.restOf[name]
 			if rest then
 				-- With the bone resting at `at` from the feet, moving the
 				-- model's own frame from rest to new turns it by
@@ -192,8 +285,11 @@ local function newState(character: Model): State
 	params.FilterDescendantsInstances = { character }
 	params.IgnoreWater = true
 	params.RespectCanCollide = true
+	local look = lookOf(character)
 	local state: State = {
 		character = character,
+		look = look,
+		grewAt = nil,
 		root = nil,
 		humanoid = nil,
 		frame = nil,
@@ -203,7 +299,7 @@ local function newState(character: Model): State
 		head = nil,
 		leg = nil,
 		units = 0,
-		sim = SeedlingMotion.new(SeedlingModel),
+		sim = look.new(),
 		motion = SeedlingMotion.newState(),
 		waiting = false,
 		wake = nil,
@@ -226,7 +322,9 @@ local function newState(character: Model): State
 	local id = character:GetAttribute("PlantId")
 	local offset = if type(id) == "number" then id * 1.37 else 0
 	state.motion.t = offset
-	state.sim.t = offset
+	-- (Budteryx's clock is in the Seedling's motion inside it.)
+	local clock = state.sim.body or state.sim
+	clock.t = offset
 	local function mark(item: Instance)
 		if
 			item:IsA("Bone")
@@ -251,17 +349,21 @@ local function stateOf(character: Model): State
 	return state
 end
 
--- Shows and hides the pot's whole and broken parts. `fade` is how see-through
+-- Shows and hides the parts that come and go (the pot's whole and broken
+-- parts, Budteryx's eyes and inner mouth). `fade` is how see-through
 -- the broken pieces are.
 local function show(state: State, parts: { [string]: boolean }, fade: number)
-	local key = `{parts.PotWhole}{parts.Shards}{math.floor(fade * 20)}`
+	-- Parts that always show say how see-through the plant is now.
+	local body = state.meshes.Pot and state.meshes.Pot[1]
+	local normal = if body then body.Transparency else 0
+	local key = `{math.floor(fade * 20)}{normal}`
+	for name, on in parts do
+		key ..= `{name}{on}`
+	end
 	if key == state.shown then
 		return
 	end
 	state.shown = key
-	-- Parts that always show say how see-through the plant is now.
-	local body = state.meshes.Pot and state.meshes.Pot[1]
-	local normal = if body then body.Transparency else 0
 	for name, on in parts do
 		local list: { BasePart } = state.meshes[name] or {}
 		for _, part in list do
@@ -291,52 +393,56 @@ end
 
 -- Whether the plant's feet are off the ground. Also finds the surface under
 -- it (grass, deck, bridge, rock) and puts the feet on that. On a flight, also
--- returns how far the feet are over the ground, in units.
+-- returns how far the feet are over the ground, in units. The last number is
+-- how far over it the model stands, if there is ground near.
 local function offGround(
 	state: State,
 	root: BasePart,
 	units: number,
 	dt: number
-): (boolean, number?)
+): (boolean, number?, number?)
+	local config = state.look.config
+	local gait = config.gait
 	local now = os.clock()
-	local usual = PlantsConfig.rootHeight * units / Seedling.studsPerUnit
+	local usual = PlantsConfig.rootHeight * units / config.studsPerUnit
 	local flewAt = state.character:GetAttribute("FlewAt")
 	local look = math.max(
-		GAIT.airGap,
-		Seedling.footSearch,
-		if state.motion.flying then Seedling.flight.runHeight else 0
+		gait.airGap,
+		config.footSearch,
+		if state.motion.flying then config.flight.runHeight else 0
 	)
 	local depth = usual + look * units
 	local hit = workspace:Raycast(root.Position, Vector3.new(0, -depth, 0), state.params)
-	local near = hit ~= nil and hit.Distance < usual + GAIT.airGap * units
+	local near = hit ~= nil and hit.Distance < usual + gait.airGap * units
 	local flying = SeedlingMotion.flying(
-		Seedling.flight,
+		config.flight,
 		state.motion,
 		if type(flewAt) == "number" then flewAt else nil,
 		workspace:GetServerTimeNow(),
 		near
 	)
 	local under = nil
-	if hit and hit.Distance <= usual + Seedling.footSearch * units then
-		under = hit.Distance - (if hit.Instance:IsA("Terrain") then Seedling.terrainLift else 0)
+	if hit and hit.Distance <= usual + config.footSearch * units then
+		under = hit.Distance - (if hit.Instance:IsA("Terrain") then config.terrainLift else 0)
 	end
 	state.legs = SeedlingMotion.legs(
-		Seedling,
+		config,
 		if state.legs > 0 then state.legs else usual,
 		usual,
 		under,
-		state.speed.Y > GAIT.airGap * 4 or (flying and not near),
+		state.speed.Y > gait.airGap * 4 or (flying and not near),
 		units,
 		dt
 	)
 	if near then
 		state.airUntil = 0
-	elseif flying or math.abs(state.speed.Y) > GAIT.airGap * 4 then
+	elseif flying or math.abs(state.speed.Y) > gait.airGap * 4 then
 		-- Stays in the air through the still moment at the top of a jump.
 		state.airUntil = now + 0.25
 	end
 	local height = if hit then (hit.Distance - usual) / units else math.huge
-	return now < state.airUntil, if flying then height else nil
+	local over = if hit then math.max(0, (hit.Distance - state.legs) / units) else nil
+	return now < state.airUntil, if flying then height else nil, over
 end
 
 -- Turns your plant to face the camera, `share` of the way there.
@@ -370,25 +476,26 @@ local function boredom(
 	busy: boolean,
 	isMine: boolean
 ): number?
-	local before = state.still - BORED.after
+	local bored = state.look.config.bored
+	local before = state.still - bored.after
 	state.still = if busy or state.character:GetAttribute("Invisible") == true
 		then 0
 		else state.still + dt
-	local t = state.still - BORED.after
-	if t < 0 or t >= BORED.stop then
+	local t = state.still - bored.after
+	if t < 0 or t >= bored.stop then
 		if state.smack and state.still == 0 then
 			state.smack:Destroy()
 			state.smack = nil
 		end
-		if t >= BORED.stop then
+		if t >= bored.stop then
 			state.still = 0
 		end
 		return nil
 	end
-	if isMine and t < BORED.turnSeconds then
-		faceCamera(root, math.min(1, dt / (BORED.turnSeconds - t)))
+	if isMine and t < bored.turnSeconds then
+		faceCamera(root, math.min(1, dt / (bored.turnSeconds - t)))
 	end
-	if before < BORED.soundAt and t >= BORED.soundAt then
+	if before < bored.soundAt and t >= bored.soundAt then
 		-- A plant hiding in the grass isn't given away.
 		if isMine or state.character:GetAttribute("InGrass") ~= true then
 			state.smack = PlantSounds.lipSmack(root)
@@ -403,7 +510,10 @@ local function animate(state: State, dt: number, isMine: boolean)
 		return
 	end
 	local units = state.units
-	local inAir, height = offGround(state, root, units, dt)
+	local look = state.look
+	local config = look.config
+	local gait = config.gait
+	local inAir, height, over = offGround(state, root, units, dt)
 	-- The feet, and how far the ground is from where the model was stood.
 	local feet = root.CFrame * CFrame.new(0, -state.legs, 0)
 	local raise = frameAt.WorldCFrame:PointToObjectSpace(feet.Position) / units
@@ -427,18 +537,20 @@ local function animate(state: State, dt: number, isMine: boolean)
 	-- What it does now.
 	local steps = math.max(1, math.ceil(dt / Seedling.springStep))
 	local part = dt / steps
-	local controls = SeedlingMotion.game(
-		Seedling,
+	local controls = look.game(
 		state.motion,
 		dt,
 		speed,
 		if speed > 0.01 then -flat.Z / speed else 1,
 		inAir,
 		state.speed.Y,
-		height
+		height,
+		over
 	)
 	local wake = state.wake
-	local busy = speed > GAIT.still
+	local evolve = evolving[state.character]
+	local busy = evolve ~= nil
+		or speed > gait.still
 		or inAir
 		or wake ~= nil
 		or state.waiting
@@ -446,7 +558,27 @@ local function animate(state: State, dt: number, isMine: boolean)
 		or root.Anchored
 	local bored = boredom(state, root, dt, busy, isMine)
 	if bored then
-		controls = SeedlingMotion.bored(BORED, controls, bored)
+		controls = look.bored(controls, bored)
+	end
+	if evolve then
+		-- The old look shakes until it changes; the new one grows.
+		local since = os.clock() - evolve.at
+		local isNew = table.find(config.levels, evolve.level) ~= nil
+		if look.grow and isNew and state.grewAt == nil then
+			state.grewAt = os.clock()
+		end
+		local grown = if state.grewAt and look.grow
+			then look.grow(controls, os.clock() - state.grewAt)
+			else nil
+		if grown then
+			controls = grown
+		elseif not isNew then
+			controls.tremble = Evolution.tremble * math.min(since / Evolution.swapAt, 1)
+		end
+		if since > Evolution.safe then
+			evolving[state.character] = nil
+			state.grewAt = nil
+		end
 	end
 	local at = nil
 	if state.waiting then
@@ -467,7 +599,7 @@ local function animate(state: State, dt: number, isMine: boolean)
 			wake.brokeAt = feet
 		end
 		-- Moving or biting once the legs are down ends it.
-		local moving = at >= WAKE.free and (speed > GAIT.walkSpeed or inAir or state.bite ~= nil)
+		local moving = at >= WAKE.free and (speed > gait.walkSpeed or inAir or state.bite ~= nil)
 		if wake.easeFrom == nil and (moving or at >= wake.stop) then
 			wake.easeFrom = now
 		end
@@ -496,11 +628,11 @@ local function animate(state: State, dt: number, isMine: boolean)
 
 	-- The loose parts feel some of its own movement.
 	local felt = moved
-	local most = GAIT.dragMax * dt
+	local most = gait.dragMax * dt
 	if felt.Magnitude > most then
 		felt = felt.Unit * most
 	end
-	felt *= GAIT.drag
+	felt *= gait.drag
 
 	local bite = nil
 	local biting = state.bite
@@ -514,9 +646,9 @@ local function animate(state: State, dt: number, isMine: boolean)
 				biting.point = body.Position
 			end
 		end
-		bite = SeedlingMotion.bite(
-			Seedling.bite,
-			vector.create(0, Seedling.stand + SeedlingModel.size.soilY, 0),
+		bite = look.bite(
+			config.bite,
+			vector.create(0, config.stand + look.model.size.soilY, 0),
 			(feet:PointToObjectSpace(biting.point) / units) :: any,
 			biting.radius / units,
 			os.clock() - biting.start
@@ -526,13 +658,16 @@ local function animate(state: State, dt: number, isMine: boolean)
 		end
 	end
 
-	local poses
+	local poses, parts
 	for step = 1, steps do
-		SeedlingMotion.drag(state.sim, (felt / steps) :: any, turned / steps)
-		poses = SeedlingMotion.step(state.sim, controls, part, step == steps, bite)
+		look.drag(state.sim, (felt / steps) :: any, turned / steps)
+		poses, parts = look.step(state.sim, controls, part, step == steps, bite)
 	end
 	if poses == nil then
 		return
+	end
+	if parts then
+		show(state, parts, 0)
 	end
 	local adrift: CFrame? = nil
 	if at and at < WAKE.shatter + WAKE.shardSeconds then
@@ -573,6 +708,16 @@ local function animate(state: State, dt: number, isMine: boolean)
 	end
 end
 
+local function forget(character: Model)
+	local state = states[character]
+	if state then
+		for _, connection in state.connections do
+			connection:Disconnect()
+		end
+	end
+	states[character] = nil
+end
+
 local function step(dt: number)
 	local camera = workspace.CurrentCamera
 	local eye = if camera then camera.CFrame.Position else Vector3.zero
@@ -581,6 +726,11 @@ local function step(dt: number)
 			continue
 		end
 		local state = stateOf(character)
+		if state.look ~= lookOf(character) then
+			-- It has grown (or shrunk) into another look.
+			forget(character)
+			state = stateOf(character)
+		end
 		local isMine = character == player.Character
 		if state.dirty or math.abs(measure(state) - state.units) > 1e-3 then
 			relist(state)
@@ -588,7 +738,7 @@ local function step(dt: number)
 		-- Your own animation is started by Seedlings.wake; others' by the
 		-- server's time, so a late joiner sees the rest of it.
 		if isMine then
-			state.waiting = not begun[character]
+			state.waiting = state.look.name == "Seedling" and not begun[character]
 		else
 			local wakeAt = character:GetAttribute("WakeAt")
 			if type(wakeAt) == "number" and wakeAt ~= state.wakeSeen then
@@ -626,15 +776,15 @@ end
 local function hold()
 	local character = player.Character
 	local state = character and states[character]
-	local held = false
-	if state and CollectionService:HasTag(state.character, Seedling.tag) then
+	local held = os.clock() < heldUntil
+	if state and not held and CollectionService:HasTag(state.character, Seedling.tag) then
 		local wake = state.wake
 		held = state.waiting or (wake ~= nil and wake.from + os.clock() - wake.start < WAKE.free)
 	end
 	if (player:GetAttribute("HeldLocal") == true) ~= held then
 		player:SetAttribute("HeldLocal", held)
 	end
-	local humanoid = state and state.humanoid
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if held and humanoid then
 		humanoid:Move(Vector3.zero)
 		humanoid.Jump = false
@@ -644,13 +794,27 @@ end
 -- Plays your plant's starting animation, all of it or the short one, once
 -- its model has loaded. `begin` is called as it starts.
 function Seedlings.wake(character: Model, full: boolean, begin: () -> ())
+	-- Growing up is over, if it was, and so is any other look once the
+	-- server's change arrives.
+	evolving[character] = nil
+	heldUntil = 0
+	local patience = os.clock() + WAKE.loadSeconds
+	while
+		character:GetAttribute("Look") ~= "Seedling"
+		and os.clock() < patience
+		and character.Parent
+	do
+		task.wait()
+	end
+	if states[character] and states[character].look ~= lookOf(character) then
+		forget(character)
+	end
 	local state = stateOf(character)
 	begun[character] = nil
 	if state.wake and state.wake.hush then
 		state.wake.hush()
 	end
 	state.wake, state.bite = nil, nil
-	local patience = os.clock() + WAKE.loadSeconds
 	while #state.bones == 0 and os.clock() < patience and character.Parent do
 		task.wait()
 	end
@@ -692,7 +856,7 @@ function Seedlings.bite(model: Instance?, target: Instance?, point: Vector3?): b
 	local state = stateOf(model)
 	local root = state.root
 	local now = os.clock()
-	if root == nil or (state.bite and now - state.bite.start < Seedling.bite.stop) then
+	if root == nil or (state.bite and now - state.bite.start < state.look.config.bite.stop) then
 		return false
 	end
 	local radius = 0
@@ -721,6 +885,19 @@ function Seedlings.bite(model: Instance?, target: Instance?, point: Vector3?): b
 	return true
 end
 
+-- The plant starts to grow up a level (Controllers/Evolutions).
+function Seedlings.evolve(model: Model, level: number, isMine: boolean)
+	local now = os.clock()
+	evolving[model] = { at = now, level = level }
+	local state = states[model]
+	if state then
+		state.bite, state.grewAt = nil, nil
+	end
+	if isMine then
+		heldUntil = now + Evolution.free
+	end
+end
+
 -- The plant did something else (used a power up), so it isn't bored.
 function Seedlings.stir(model: Instance?)
 	local state = model and states[model :: Model]
@@ -731,13 +908,7 @@ end
 
 function Seedlings.start()
 	CollectionService:GetInstanceRemovedSignal(Seedling.tag):Connect(function(character)
-		local state = states[character :: Model]
-		if state then
-			for _, connection in state.connections do
-				connection:Disconnect()
-			end
-		end
-		states[character :: Model] = nil
+		forget(character :: Model)
 	end)
 	-- Just after Roblox's own controls have moved the plant.
 	RunService:BindToRenderStep("SeedlingHold", Enum.RenderPriority.Input.Value + 1, hold)

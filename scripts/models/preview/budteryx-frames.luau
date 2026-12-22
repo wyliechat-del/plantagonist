@@ -2,8 +2,10 @@
 	Films Budteryx's own motion (Rules/BudteryxMotion) for seedling-clip.mjs:
 	prints the frames as JSON.
 
-	Usage: lune run scripts/models/preview/budteryx-frames.luau show|slow FPS
+	Usage: lune run scripts/models/preview/budteryx-frames.luau show|slow|idle|evolve FPS
 	show: stands, walks, bites, runs and jumps, then flies and lands.
+	idle: bored, smacking its lips.
+	evolve: growing out of a Seedling, with the leaves (from the change on).
 	slow: one bite at its real speed, then at a sixth of it.
 ]]
 local process = require("@lune/process")
@@ -11,6 +13,8 @@ local serde = require("@lune/serde")
 local stdio = require("@lune/stdio")
 
 local Config = require("../../../src/shared/Config/Budteryx")
+local Evolution = require("../../../src/shared/Config/Evolution")
+local EvolutionRules = require("../../../src/shared/Rules/Evolution")
 local Model = require("../../../src/shared/Config/BudteryxModel")
 local Budteryx = require("../../../src/shared/Rules/BudteryxMotion")
 local Motion = require("../../../src/shared/Rules/SeedlingMotion")
@@ -23,18 +27,19 @@ local sim = Budteryx.new(Motion, Config, Model)
 local state = Motion.newState()
 
 -- Budteryx is character scale 0.8, so this makes it about 5.9 studs tall.
-local UNITS = 1.12 * 0.8
+local UNITS = Config.studsPerUnit * 0.8
 local GRAVITY = 196.2 / UNITS
 local JUMP = { at = 6.0, speed = math.sqrt(2 * GRAVITY * 7.2 / UNITS) * 0.86 }
 JUMP.stop = JUMP.at + 2 * JUMP.speed / GRAVITY
 local FLY = { from = 7.6, sink = 9.8, top = 10, down = 7 }
-local LENGTH = { show = 13, slow = 7.4 }
+local LENGTH = { show = 13, slow = 7.4, idle = 4, evolve = 2.6 }
 -- Bites: when, and where from the plant.
 local BITES = if clip == "show"
 	then {
 		{ at = 3.3, target = vector.create(0, 2.6, -5.6), radius = 0.6 },
 		{ at = 4.3, target = vector.create(-1.4, 3.6, -5.4), radius = 0.6 },
 	}
+	elseif clip ~= "slow" then {}
 	else {
 		{ at = 0.8, target = vector.create(0, 2.4, -5.4), radius = 0.6 },
 		{ at = 2.2, target = vector.create(0, 2.4, -5.4), radius = 0.6 },
@@ -79,6 +84,11 @@ local function step(t: number, dt: number, draw: boolean)
 		Budteryx.drag(sim, vector.create(0, up * dt, -felt * dt), 0)
 	end
 	local c = Budteryx.game(Motion, Config, state, dt, speed, 1, inAir, rise, height, y)
+	if clip == "idle" and t > 0.4 and t < 0.4 + Config.bored.stop then
+		c = Budteryx.bored(Motion, Config.bored, c, t - 0.4)
+	elseif clip == "evolve" then
+		c = Budteryx.grow(Motion, Config, Model, c, t) or c
+	end
 	local bite
 	for _, b in BITES do
 		if t >= b.at and bite == nil then
@@ -134,7 +144,24 @@ for i = 0, math.round(LENGTH[clip] * 200) - 1 do
 			1,
 		}
 	end
-	table.insert(frames, { t = i * DT, clock = i * DT, bones = out, show = show, at = { 0, y, z } })
+	local leaves = nil
+	if clip == "evolve" then
+		leaves = {}
+		local L = Evolution.leaves
+		local tall = 7.4 * 0.8 / UNITS
+		for k = 1, L.count do
+			local at, turn, size = EvolutionRules.leaf(Evolution, k, i * DT + Evolution.swapAt)
+			if at then
+				local colour = L.colours[k % #L.colours + 1]
+				local big = size * tall
+				table.insert(leaves, {
+					at.x * tall, at.y * tall, at.z * tall, turn.x, turn.y, turn.z,
+					big * L.width, big * L.length, big * L.thick, colour[1], colour[2], colour[3],
+				})
+			end
+		end
+	end
+	table.insert(frames, { leaves = if leaves and #leaves > 0 then leaves else nil, t = i * DT, clock = i * DT, bones = out, show = show, at = { 0, y, z } })
 end
 stdio.ewrite(`{string.format("%.3f", spent / drawn * 1000)} ms a frame\n`)
 stdio.write(serde.encode("json", { frames = frames }))

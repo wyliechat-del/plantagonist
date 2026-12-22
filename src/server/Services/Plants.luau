@@ -15,6 +15,7 @@ local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
+local Evolution = require(ReplicatedStorage.Shared.Config.Evolution)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Npc = require(ReplicatedStorage.Shared.Config.Npc)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
@@ -47,6 +48,10 @@ export type Plant = {
 	lastBiteAt: number?,
 	spawnedAt: number,
 	protectedUntil: number,
+	-- Growing up a level: safe and unable to attack until then, and set
+	-- while its new look is still to come.
+	evolvingUntil: number,
+	evolveToken: {}?,
 	lockoutUntil: number,
 	holdUntil: number,
 	-- Set while another plant holds this one in its mouth.
@@ -130,7 +135,11 @@ end
 
 function Plants.isProtected(plant: Plant, now: number?): boolean
 	local t = now or Plants.now()
-	return plant.inField or plant.watchingTree or t < plant.protectedUntil or t < plant.ballUntil
+	return plant.inField
+		or plant.watchingTree
+		or t < plant.protectedUntil
+		or t < plant.evolvingUntil
+		or t < plant.ballUntil
 end
 
 local function slotIds(plant: Plant): { string }
@@ -185,18 +194,40 @@ function Plants.sync(plant: Plant)
 	end
 end
 
+-- Each level has its own collision group, so the invisible walls (safe
+-- field, hollow log ends, moon bridge) stop the right plants.
+local function applyCollision(plant: Plant)
+	if plant.model:GetAttribute("CollisionLevel") ~= plant.level then
+		MapBuilder.setPlantLevel(plant.model, plant.level)
+	end
+end
+
 local function applyScale(plant: Plant)
+	-- Any change still to come has been overtaken.
+	plant.evolveToken = nil
 	local scale = Plants.scale(plant)
 	PlantModel.setLook(plant.model, plant.level)
 	if math.abs(plant.model:GetScale() - scale) > 0.001 then
 		plant.model:ScaleTo(scale)
 	end
-	-- Too big to pass under the moon bridge: its barriers stop it.
-	-- Each level has its own collision group, so the invisible walls
-	-- (safe field, hollow log ends, moon bridge) stop the right plants.
-	if plant.model:GetAttribute("CollisionLevel") ~= plant.level then
-		MapBuilder.setPlantLevel(plant.model, plant.level)
-	end
+	applyCollision(plant)
+end
+
+-- Growing up (Config/Evolution): every player's game plays the leaves, and
+-- the plant's own the camera. Its new look comes a moment later, behind the
+-- leaves, and nothing can attack it until it is over.
+local function evolve(plant: Plant, now: number)
+	local token = {}
+	plant.evolveToken = token
+	plant.evolvingUntil = now + Evolution.safe
+	applyCollision(plant)
+	Effects.sendAll("evolve", { model = plant.model, level = plant.level })
+	task.delay(Evolution.swapAt, function()
+		if plant.evolveToken == token and plant.alive then
+			applyScale(plant)
+			Plants.sync(plant)
+		end
+	end)
 end
 
 -- Sets a plant's rings, handling level ups and level drops. Returns the
@@ -211,7 +242,12 @@ function Plants.setRings(plant: Plant, rings: number, cause: string): { string }
 		plant.level = newLevel
 		local info = Levels.list[newLevel]
 		popped = Slots.resize(plant.slots, info.attackSlots, info.defenceSlots)
-		applyScale(plant)
+		if newLevel > oldLevel then
+			-- Behind the leaves, a moment later.
+			evolve(plant, now)
+		else
+			applyScale(plant)
+		end
 		local player = plant.player
 		if newLevel > oldLevel then
 			Effects.notify(player, `You grew into a {info.name}!`, "good")
@@ -472,6 +508,7 @@ local function resetTimers(plant: Plant, now: number)
 	plant.lastBiteAt = now - 10
 	plant.spawnedAt = now
 	plant.protectedUntil = now
+	plant.evolvingUntil = 0
 	plant.lockoutUntil = 0
 	plant.holdUntil = 0
 	plant.flyUntil = 0
@@ -543,6 +580,8 @@ function Plants.register(model: Model, player: Player?, name: string): Plant?
 		lastBiteAt = nil,
 		spawnedAt = 0,
 		protectedUntil = 0,
+		evolvingUntil = 0,
+		evolveToken = nil,
 		lockoutUntil = 0,
 		holdUntil = 0,
 		watchingTree = false,
@@ -602,6 +641,7 @@ local function makeLeaderstats(player: Player)
 end
 
 function Plants.start()
+	PlantModel.shareLooks()
 	local function onPlayer(player: Player)
 		makeLeaderstats(player)
 		player:SetAttribute("JoinedAt", Plants.now())

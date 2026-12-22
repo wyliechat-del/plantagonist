@@ -45,6 +45,11 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   (`scripts/models/preview/seedling-clip.mjs`) film that same code. Joints
   are named `Bone...` because Roblox mixes up a joint and a mesh of the same
   name.
+- Which level wears which imported plant is `levels` in its Config; the
+  server lists the looks in `PlantModel` (RIGS) and the client in
+  `Controllers/Seedlings` (LOOKS). All are tagged `BendyPlant`. A plant
+  growing up is `Config/Evolution`, `Rules/Evolution` and the client's
+  `Controllers/Evolutions`.
 - Budteryx (level 2) is `build_budteryx.py`, `budteryx_config.py` and
   `Rules/BudteryxMotion`, which adds to `Rules/SeedlingMotion`. Bones can't
   change size, so parts that grow (its wings) have bones along their edges.
@@ -115,3 +120,6 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   that respects CanCollide misses it too, so the feet stayed hidden in
   build 29. Ground that plants stand on must collide and be queryable, with
   the `StepGround` attribute.
+- Don't name a part of a plant's look after one of the character's own parts
+  ("Head"). Studio repeated "Several joints in '<plant>' move a part named
+  'Head'" in Output until build 30. They are PlantHead and PlantPot now.

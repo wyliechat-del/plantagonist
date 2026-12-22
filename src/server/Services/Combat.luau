@@ -93,6 +93,7 @@ end
 local function canAct(plant: Plant, now: number): boolean
 	return plant.alive
 		and not plant.watchingTree
+		and now >= plant.evolvingUntil
 		and now - plant.spawnedAt >= PlantsConfig.spawnBiteDelay
 end
 
@@ -275,7 +276,7 @@ end
 -- `target`, or to the spot a snap at the air reaches. The biter's own game
 -- shows it at the click.
 local function showBite(attacker: Plant, target: Instance?, point: Vector3?)
-	if PlantModel.isSeedling(attacker.model) then
+	if PlantModel.isRigged(attacker.model) then
 		Effects.sendOthers(
 			attacker.player,
 			"bite",

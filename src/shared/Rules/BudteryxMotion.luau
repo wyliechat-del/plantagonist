@@ -90,6 +90,50 @@ function BudteryxMotion.game(
 end
 
 --[[
+	Bored, as in SeedlingMotion.bored (`B` is Config/Budteryx.bored), but it
+	is the petal lips that open a little with each smack.
+]]
+function BudteryxMotion.bored(Motion: any, B: any, c: any, t: number): any
+	c.jaw = B.jawShut
+	c = Motion.bored(B, c, t)
+	c.lips = clamp((c.jaw - B.jawShut) / B.smackWide, 0, 1)
+	return c
+end
+
+--[[
+	Growing out of a Seedling, `t` seconds after the new look appears, on top
+	of the controls `c`. It starts low, with short legs, arms and tail and a
+	small orange collar round the inner mouth; the collar grows, closes over
+	the mouth, and the eyes open. `config` is Config/Budteryx. Returns nil
+	once it is over.
+]]
+function BudteryxMotion.grow(Motion: any, config: any, model: any, c: any, t: number): any
+	local G = config.grow
+	if t >= G.stop then
+		return nil
+	end
+	local lerp, track = Motion.maths.lerp, Motion.track
+	local limbs = track(t, { { G.limbsFrom, 0 }, { G.limbsUntil, 1 } })
+	local long = lerp(G.limbsStart, 1, limbs)
+	c.legOut = lerp(G.legsStart, 1, limbs)
+	-- Short legs, so nearer the ground.
+	c.at -= v3(0, (1 - c.legOut) * (config.stand + model.legAt[2]), 0)
+	c.stretch *= long
+	c.grow *= long
+	c.tailLong = lerp(G.tailStart, 1, track(t, { { G.tailFrom, 0 }, { G.tailUntil, 1 } }))
+	c.head = v3(c.head.x, c.head.y * lerp(G.neckStart, 1, limbs), c.head.z)
+	c.petalLong = lerp(G.petalStart, 1, track(t, { { G.petalsFrom, 0 }, { G.petalsUntil, 1 } }))
+	c.bloom = track(t, { { G.closeFrom, 1 }, { G.closeUntil, 0 } })
+	-- The mouth gapes as the petals grow, and shuts before they close.
+	c.gape = track(t, { { 0, 8 }, { G.petalsUntil * 0.6, G.gape }, { G.closeFrom + 0.1, 4 } })
+	-- The eyes open last: wide, then the usual glare.
+	local lids = track(t, { { G.eyesFrom, 0 }, { G.eyesFrom + 0.2, 1 }, { G.stop, 0.45 } })
+	c.openR, c.openL = lids, lids
+	c.tremble = track(t, { { 0, 0.6 }, { G.closeUntil, 0 } })
+	return c
+end
+
+--[[
 	A bite, `t` seconds in, as in SeedlingMotion.bite: `target` is where the
 	mouth goes. Part of the way is the neck, the rest the mouth's own stalk.
 ]]
@@ -160,7 +204,8 @@ function BudteryxMotion.step(
 
 	-- The Seedling's own parts. Its jaw stays shut: here that is the inner
 	-- mouth's, below.
-	local jaw = if bite then lerp(4, bite.jaw, bite.hold) else 4
+	local calm = c.gape or 4 + (c.lips or 0) * config.bored.jawWide
+	local jaw = if bite then lerp(calm, bite.jaw, bite.hold) else calm
 	c = table.clone(c)
 	c.jaw = 0
 	if bite then
@@ -222,19 +267,23 @@ function BudteryxMotion.step(
 
 	-- Petals: from the bud to the flower, the tips flopping.
 	local wide = 0
+	local lips, size = c.lips or 0, c.petalLong or 1
 	for k, petal in model.buds do
-		local open = 0
+		local open = c.bloom or 0
 		if bite then
-			open = bite.flower[k]
+			open = max(open, bite.flower[k])
 		end
 		wide = max(wide, open)
 		-- A little life in the shut bud: it breathes.
 		open += 0.012 * (1 - min(open, 1)) * (1 + sin(t * 2.1 + k))
+		local bud = open
 		for _, b in petal do
 			local a, z = b.shut, b.open
+			-- Only the lips part when it smacks them.
+			open = bud + lips * config.bored.lips[b.row] * (1 - min(bud, 1))
 			local p = v3(lerp(a[1], z[1], open), lerp(a[2], z[2], open), lerp(a[3], z[3], open))
 			local r = v3(lerp(a[4], z[4], open), lerp(a[5], z[5], open), lerp(a[6], z[6], open))
-			local f = turned(maths, bones[b.parent], p, r)
+			local f = turned(maths, bones[b.parent], p * size, r)
 			if b.middle and b.row >= 4 then
 				local much = flops[k] * (if b.row == 4 then 0.45 else 1)
 				f = spin(f, f.x, rad(much))
@@ -314,7 +363,7 @@ function BudteryxMotion.step(
 				+ c.tailWave * 0.35 * f * sin(c.tailAt * 2 - f * 3)
 		)
 		local a = rad(tail.z * f + c.tailWave * f * f * sin(c.tailAt - f * 2.6))
-		p += dir(level, v3(math.cos(e) * sin(a), sin(e), math.cos(e) * math.cos(a))) * (model.size.tailLength / steps)
+		p += dir(level, v3(math.cos(e) * sin(a), sin(e), math.cos(e) * math.cos(a))) * (model.size.tailLength * (c.tailLong or 1) / steps)
 		line[i + 1] = p
 	end
 	local twist = rad(c.tailWave * 0.9 * sin(c.tailAt - 2.2))
@@ -324,7 +373,7 @@ function BudteryxMotion.step(
 		{
 			Eyes = wide < config.eyesUntil,
 			Lids = wide < config.eyesUntil,
-			Mouth = wide > config.mouthFrom,
+			Mouth = wide > config.mouthFrom or lips > config.bored.mouthFrom,
 		}
 end
 

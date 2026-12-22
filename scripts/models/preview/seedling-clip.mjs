@@ -5,7 +5,7 @@
 // standing bored ("bored") or a flight ("fly").
 // Usage (from the repo root):
 //   node scripts/models/preview/seedling-clip.mjs models/plants/Seedling.glb OUT_DIR wake|short|move|bite|bored|fly [name]
-// Budteryx (budteryx-frames.luau): models/plants/Budteryx.glb OUT_DIR show|slow [name]
+// Budteryx (budteryx-frames.luau): models/plants/Budteryx.glb OUT_DIR show|slow|idle|evolve [name]
 // Env: AT="0,1.2,4.6" draws only those times (seconds) as one contact sheet,
 // SIZE="640x640", VIEW='{"azimuth":0,"distance":6}' overrides the camera.
 import { createRequire } from "node:module";
@@ -52,6 +52,8 @@ function camera({ t, at }) {
   const k = (...keys) => track(t, keys);
   if (clip === "show") return { azimuth: k([0, 42], [3, 58], [5.4, 58], [6, 68], [7.4, 68], [9, 58], [10.6, 66], [12.4, 60]), elevation: 7,
     distance: k([0, 19], [7.4, 21], [8.6, 24], [12, 22]), aim: [0, 3.3 + at[1] * 0.8, at[2] - k([0, 0.2], [2.9, 0.6], [3.2, 1.8], [5.3, 1.8], [5.8, 0.4])] };
+  if (clip === "idle") return { azimuth: 14, elevation: 9, distance: 15, aim: [0, 3.9, -0.4] };
+  if (clip === "evolve") return { azimuth: 38, elevation: 9, distance: 17, aim: [0, 3.4, -0.4] };
   if (clip === "slow") return { azimuth: 50, elevation: 6, distance: 17.5, aim: [0, 3.7, -2] };
   if (clip === "move") return { azimuth: 62, elevation: 9, distance: 15.5, aim: [0, 2.7 + at[1] * 0.6, at[2] - 0.5] };
   if (clip === "fly") return { azimuth: 62, elevation: 7, distance: 17, aim: [0, 2.7 + at[1], at[2] - 0.3] };

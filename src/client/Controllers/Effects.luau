@@ -22,6 +22,7 @@ local Flight = require(ReplicatedStorage.Shared.Rules.Flight)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 
+local Evolutions = require(script.Parent.Evolutions)
 local Hud = require(script.Parent.Hud)
 local PlantSounds = require(script.Parent.PlantSounds)
 local Seedlings = require(script.Parent.Seedlings)
@@ -133,6 +134,7 @@ local function entryCamera(part: BasePart, facing: Vector3)
 	if camera == nil then
 		return
 	end
+	Evolutions.stopCamera()
 	local token = {}
 	local first = cameraToken == nil
 	cameraToken = token
@@ -405,7 +407,7 @@ end
 -- little for the roar, then goes back.
 local function roar(model: Instance, seconds: number)
 	local visual = model:FindFirstChild("PlantVisual")
-	local head = visual and visual:FindFirstChild("Head")
+	local head = visual and visual:FindFirstChild("PlantHead")
 	if head == nil or not head:IsA("BasePart") then
 		return
 	end
@@ -478,6 +480,10 @@ function Effects.start()
 				info.full == true,
 				if typeof(info.frame) == "CFrame" then info.frame else nil
 			)
+		elseif kind == "evolve" and typeof(info.model) == "Instance" then
+			if info.model:IsA("Model") and type(info.level) == "number" then
+				Evolutions.play(info.model, info.level)
+			end
 		elseif kind == "bite" and typeof(info.model) == "Instance" then
 			Seedlings.bite(
 				info.model,

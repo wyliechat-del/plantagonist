@@ -78,4 +78,44 @@ return function(t)
 		t.expectEqual(still.grow, 1)
 		t.expectEqual(flying.grow, Config.air.wings)
 	end)
+
+	t.test("Budteryx: bored, it opens its lips a little and shows the mouth", function()
+		local shown, widest = false, 0
+		local sim, state = Budteryx.new(Motion, Config, Model), Motion.newState()
+		for i = 1, math.round(Config.bored.stop / DT) do
+			local c = Budteryx.game(Motion, Config, state, DT, 0, 1, false, 0, nil, 0)
+			c = Budteryx.bored(Motion, Config.bored, c, i * DT)
+			widest = math.max(widest, c.lips or 0)
+			local _, show = Budteryx.step(sim, c, DT, true, nil)
+			shown = shown or show.Mouth
+		end
+		t.expect(shown, "the mouth never showed")
+		t.expect(widest > 0 and widest < 1, `the lips open {widest}`)
+	end)
+
+	t.test("Budteryx: grown, it stands as it always does", function()
+		local function grown(from)
+			local sim, state = Budteryx.new(Motion, Config, Model), Motion.newState()
+			local bones, over
+			for i = 1, math.round(6 / DT) do
+				local c = Budteryx.game(Motion, Config, state, DT, 0, 1, false, 0, nil, 0)
+				if from then
+					local g = Budteryx.grow(Motion, Config, Model, c, i * DT)
+					over = g == nil
+					c = g or c
+				end
+				bones = Budteryx.step(sim, c, DT, true, nil)
+				for name, f in bones do
+					t.expect(vector.magnitude(f.p) < 100, `{name} is lost at {i * DT}`)
+				end
+			end
+			return bones, over
+		end
+		local bones, over = grown(true)
+		t.expect(over, "it never stops growing")
+		for name, f in grown(false) do
+			local off = vector.magnitude(f.p - bones[name].p)
+			t.expect(off < 0.3, `{name} is {off} off`)
+		end
+	end)
 end
