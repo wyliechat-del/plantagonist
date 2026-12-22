@@ -1904,37 +1904,50 @@ end
 -- A flying bat's loop (build 27A): its points, and by each point the
 -- height to fly at (BatModel.height above the ground, or over anything
 -- low on the way) and the highest a fright may take it (BatModel.fleeHeight
--- above the ground, kept under roofs, tunnels, decks and bridges). The
--- ground in a tunnel is its floor, not the rock over it; over the river
--- it is the water.
+-- above the ground). Both stay `ceilingGap` under anything over it: a
+-- tunnel's roof or mouth, the moon bridge's arch, a deck, the shed's door
+-- frame (build 27F: it flew up into a tunnel mouth's rock, and over the
+-- moon bridge). The ground in a tunnel is its floor, not the rock over
+-- it; over the river it is the water (under the bridges, not their
+-- decks); ground much higher than the map's floor where the loop passes
+-- close to a cliff is the cliff top, not ground, so it is the floor too.
 local function batLoop(points: { { number } }): BatLoop
 	local path = BatFlight.sample(points, BatPaths.step)
-	local cruise, tops = {}, {}
+	local cruise, roofs = {}, {}
 	local reach = BatModel.obstacleReach
 	for n = 1, path.count do
 		local x, z = path.x[n], path.z[n]
 		local ground = if MapRules.inTunnel(Map, HillsShape, x, z)
 			then Map.groundY
-			else MapBuilder.groundOrWaterY(x, z)
+			else MapBuilder.groundUnderBridgesY(x, z, true)
+		if ground > Map.groundY + reach then
+			ground = Map.groundY
+		end
 		local height = ground + BatModel.height
+		local clear = ground + 1
 		local low = batRay(Vector3.new(x, ground + reach, z), Vector3.new(0, -reach - 0.5, 0))
 		if low then
 			height = math.max(height, low.Y + BatModel.obstacleGap)
+			clear = math.max(clear, low.Y + 0.1)
 		end
 		cruise[n] = height
-		local top = ground + BatModel.fleeHeight
-		local roof = batRay(Vector3.new(x, height, z), Vector3.new(0, BatModel.fleeHeight, 0))
-		if roof then
-			top = math.min(top, roof.Y - BatModel.ceilingGap)
+		local roof = ground + BatModel.fleeHeight
+		local hit = batRay(Vector3.new(x, clear, z), Vector3.new(0, BatModel.fleeHeight + reach, 0))
+		if hit then
+			roof = math.min(roof, hit.Y - BatModel.ceilingGap)
 		end
-		tops[n] = -top
+		-- Kept negative so easing takes the lowest nearby: the bat is under
+		-- a roof's edge before it gets there.
+		roofs[n] = -roof
 	end
 	local smooth = math.max(1, math.round(BatModel.smoothStuds / path.step))
 	cruise = BatFlight.ease(cruise, smooth)
-	-- Eased the other way: lowest nearby, so it stays under a roof edge.
-	tops = BatFlight.ease(tops, smooth)
+	roofs = BatFlight.ease(roofs, smooth)
+	local tops = {}
 	for n = 1, path.count do
-		tops[n] = math.max(cruise[n], -tops[n])
+		local roof = -roofs[n]
+		cruise[n] = math.min(cruise[n], roof)
+		tops[n] = math.max(cruise[n], roof)
 	end
 	return { path = path, cruise = cruise, top = tops }
 end

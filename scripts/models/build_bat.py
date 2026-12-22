@@ -25,7 +25,8 @@ membrane never tears open:
 
 Motion (keys: [time 0..1, offset, scale, quaternion [x, y, z, w]], each wing
 part turning about the shoulder):
-  Normal (always, STROKE_SECONDS + GLIDE_SECONDS): one round stroke (the
+  Normal (always, NORMAL_STROKES x STROKE_SECONDS + GLIDE_SECONDS; one stroke
+  and a 1 s glide until build 27F): round strokes (the
   arm spins round the shoulder with the wing folded: under the body,
   forward, up over the head, back; then it stretches out wide), then a 1 s
   glide on the outstretched wings with the hands drooping (tips below the
@@ -219,8 +220,9 @@ STROKE = (
     (0.72, -55.0, 215.0, -18.0, 1.0),  # fully stretched out at 1 o'clock (Wylie v5)
     (1.0, 4.0, 360.0, -18.0, 1.0),     # swept back and down, out wide
 )
-STROKE_SECONDS = 0.9
-GLIDE_SECONDS = 1.0
+STROKE_SECONDS = 0.75                # build 27F (Wylie: lazy at 10 st/s): 2 slightly quicker strokes
+NORMAL_STROKES = 2                   # strokes before each glide (1 until build 27F)
+GLIDE_SECONDS = 0.6                  # and a shorter glide (1.0 until build 27F)
 GLIDE_WOBBLE = 3.0
 BOB = 0.3                           # body lift while the wing goes under and forward (studs)
 DIP = 0.12                          # and drop while it goes over and back
@@ -363,8 +365,8 @@ def build():
             parts[name + tag] = m if side == 1 else kit.mirror_x(m)
             colours[name + tag] = col
 
-    normal = timeline(1, STROKE_SECONDS, GLIDE_SECONDS)
-    loop = STROKE_SECONDS + GLIDE_SECONDS
+    normal = timeline(NORMAL_STROKES, STROKE_SECONDS, GLIDE_SECONDS)
+    loop = NORMAL_STROKES * STROKE_SECONDS + GLIDE_SECONDS
     flee = timeline(FLEE_STROKES, FLEE_STROKE_SECONDS, FLEE_GLIDE)
     flee_s = FLEE_STROKES * FLEE_STROKE_SECONDS + FLEE_GLIDE
     moving = [
@@ -392,7 +394,7 @@ def build():
             moving.append({"parts": group, "hinge": hinge, "linear": True, "onEvent": "flee",
                            "keys": wing_keys(flee, flee_s, side, is_outer)})
     extras = {"moving": moving, "loopSeconds": round(loop, 3), "eventSeconds": {"flee": round(flee_s, 3)},
-              "strokeSeconds": STROKE_SECONDS, "glideSeconds": GLIDE_SECONDS,
+              "strokeSeconds": STROKE_SECONDS, "strokes": NORMAL_STROKES, "glideSeconds": GLIDE_SECONDS,
               "fleeRise": FLEE_RISE, "motionFrames": int(round(loop * 25)), "eventFrames": {"flee": int(round(flee_s * 25))},
               "motionView": {"azimuth": -35, "elevation": 18}, "eventViews": {"flee": {"azimuth": -60, "elevation": 10, "zoom": 2.2}},
               "previewViews": {"three-quarter": {"azimuth": -35, "elevation": 22}},

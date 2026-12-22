@@ -7,11 +7,12 @@
 	Config/BatPaths.
 
 	Wylie's bat: yellow body, olive wings, ears, snout and legs, black eyes
-	with glints. Each loop is one round wing stroke (fold under the body,
-	lift forward past the head, stretch out wide at 1 o'clock) and a glide
-	with the ears tilted back. Fright: a screech, three quick strokes up
-	to `fleeHeight`, then a 2 s glide back down. The sleeping forest bats
-	are a different creature (plain parts) and don't use this.
+	with glints. Each loop is two round wing strokes (fold under the body,
+	lift forward past the head, stretch out wide at 1 o'clock) and a short
+	glide with the ears tilted back (one stroke and a 1 s glide until build
+	27F). Fright: a screech, three quick strokes up to `fleeHeight`, then a
+	2 s glide back down. The sleeping bats are a different model
+	(Config/SleepingBatModel).
 ]]
 
 local BatModel = {}
@@ -49,11 +50,13 @@ BatModel.sampleStuds = 2
 
 -- Fright (Wylie: twice its height if it can, back down over 2 s): up to
 -- `fleeHeight` above the ground over the flee's strokes
--- (BatMoves.fleeClimbSeconds), then down over its glide. Under a roof,
--- a tunnel or a deck it stops `ceilingGap` below it. It keeps flying its
--- path at the same speed.
+-- (BatMoves.fleeClimbSeconds), then down over its glide. It keeps flying
+-- its path at the same speed. Flying or frightened, its middle stays
+-- `ceilingGap` under a roof, a tunnel's rock, the moon bridge or a deck
+-- (2.5 from build 27F, for the wings at the top of a stroke; 1.5 before,
+-- and then only in a fright).
 BatModel.fleeHeight = 12
-BatModel.ceilingGap = 1.5
+BatModel.ceilingGap = 2.5
 
 -- Seconds before an eaten bat is back at its spawn point (my pick).
 BatModel.respawnSeconds = 10

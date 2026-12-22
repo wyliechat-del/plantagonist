@@ -84,7 +84,7 @@ end
 -- The loop's share where the wings are narrowest (the shed tuck), and
 -- where the stroke ends and the glide begins.
 local tuckShare = BatModel.tuckStroke * BatMoves.strokeSeconds / BatMoves.loopSeconds
-local strokeShare = BatMoves.strokeSeconds / BatMoves.loopSeconds
+local strokeShare = BatMoves.strokes * BatMoves.strokeSeconds / BatMoves.loopSeconds
 
 -- Parts can reach the client a few at a time (streaming), so this runs
 -- again whenever one arrives; a part missed here would stay behind.
