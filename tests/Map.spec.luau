@@ -1586,7 +1586,8 @@ return function(t)
 		t.expectEqual(on(-21, -300, "lilyPad"), "stepMarsh")
 		t.expectEqual(on(-202, -216), "step") -- the marsh path
 		t.expectEqual(on(200, -200), "step") -- the desert
-		t.expectEqual(on(0, 0), "step") -- the conservatory
+		t.expectEqual(on(20, 10), "stepGrass") -- the conservatory
+		t.expectEqual(on(20, 10, "other"), "stepGrass")
 		t.expectEqual(on(50, 0), "stepGrass") -- the safe field
 		t.expectEqual(on(50, -20), "stepGrass")
 		t.expectEqual(on((shed.x0 + shed.x1) / 2, (shed.z0 + shed.z1) / 2, "other"), "stepMarsh")

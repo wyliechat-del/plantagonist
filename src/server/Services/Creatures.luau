@@ -143,6 +143,8 @@ type Cow = {
 	mode: string,
 	timer: number,
 	late: number,
+	-- When it landed on its backside after a toss, until it stands.
+	satAt: number?,
 	turnTo: number,
 	-- Walking home: the points to walk through (MapRules.cowHomePath),
 	-- the next one, and whether it is pushing through its pen's gate.
@@ -210,6 +212,7 @@ function Creatures.pickUpCow(instance: Instance?, holder: BasePart, scale: numbe
 		return false
 	end
 	cow.holder = holder
+	cow.satAt = nil
 	cow.holderScale = scale
 	cow.heldUntil = os.clock() + CreaturesConfig.cows.holdSeconds
 	useGate(cow, false)
@@ -2284,6 +2287,16 @@ local function settleCow(cow: Cow, field: any)
 	setCowLook(cow, "walk")
 end
 
+-- Where a cow tipped back by `pitch` radians goes to rest on the ground at
+-- height `ground` (Rules/Cows.sitOffset).
+local function sitFrame(cow: Cow, facing: CFrame, pitch: number, ground: number): CFrame
+	local forward, up = CowRules.sitOffset(pitch, CreaturesConfig.cows)
+	return CFrame.new(cow.x, ground + up, cow.z)
+		* facing
+		* CFrame.new(0, 0, -forward)
+		* CFrame.Angles(pitch, 0, 0)
+end
+
 -- A cow landed outside the pens: it walks home round what's in the way.
 local function sendCowHome(cow: Cow)
 	local config = CreaturesConfig.cows
@@ -2824,21 +2837,47 @@ local function moveTick(dt: number)
 			if cow.y <= ground and cow.velocity.Y < 0 then
 				cow.flying = false
 				cow.y = ground
-				-- Landed in a pen: lives there now. Landed outside: walks home.
-				local field = MapRules.cowPenAt(Map, cow.x, cow.z)
-				if field or cow.home == nil then
-					settleCow(cow, field or Map.Grassland.cowFields[1])
-				else
-					sendCowHome(cow)
+				cow.satAt = now
+				setCowLook(cow, "sit")
+			else
+				table.insert(parts, cow.part)
+				-- Tumbling over and over as it flies, starting upside down,
+				-- and turning to the sit it lands in just before the ground.
+				local tumble = CFrame.new(cow.x, cow.y, cow.z)
+					* facing
+					* upsideDown
+					* CFrame.Angles(0, 0, now * 8)
+				local left = if cow.velocity.Y < 0
+					then (cow.y - ground) / -cow.velocity.Y
+					else math.huge
+				if left < cowConfig.sitBlend then
+					local sit = sitFrame(
+						cow,
+						facing,
+						math.rad(cowConfig.sitDegrees),
+						cow.y - cowConfig.standHeight
+					)
+					tumble = tumble:Lerp(sit, 1 - left / cowConfig.sitBlend)
 				end
+				table.insert(frames, tumble)
+				continue
 			end
-			table.insert(parts, cow.part)
-			-- Tumbling over and over as it flies, starting upside down.
-			table.insert(
-				frames,
-				CFrame.new(cow.x, cow.y, cow.z) * facing * upsideDown * CFrame.Angles(0, 0, now * 8)
-			)
-			continue
+		end
+		if cow.satAt then
+			local pitch = CowRules.sitPitch(now - cow.satAt, cowConfig)
+			if pitch then
+				table.insert(parts, cow.part)
+				table.insert(frames, sitFrame(cow, facing, pitch, MapBuilder.groundY(cow.x, cow.z)))
+				continue
+			end
+			cow.satAt = nil
+			-- Landed in a pen: lives there now. Landed outside: walks home.
+			local field = MapRules.cowPenAt(Map, cow.x, cow.z)
+			if field or cow.home == nil then
+				settleCow(cow, field or Map.Grassland.cowFields[1])
+			else
+				sendCowHome(cow)
+			end
 		end
 		if cow.field then
 			CowRules.step(cow, dt, cow.field, cowConfig, Util.random)

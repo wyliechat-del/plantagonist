@@ -14,6 +14,32 @@ return function(t)
 		t.expect(Flight.timeUp(Plants, 6 + Plants.flyGlideMaxSeconds, 6), "glide limit ends it")
 	end)
 
+	t.test("big plants fly round the safe field, not over it", function()
+		local edge, turn, speed, dt = Map.Field.radius + 10, Plants.flyFieldTurn, 40, 1 / 60
+		for _, start in { { 150, 0 }, { 150, 30 }, { -120, -110 }, { 0, 100 } } do
+			-- Keys held straight at the middle, or past it to one side.
+			for _, aim in { { 0, 0 }, { 40, 20 }, { -40, 10 } } do
+				local x, z = start[1], start[2]
+				local fromX, fromZ = x, z
+				for _ = 1, 60 * 12 do
+					local dx, dz = aim[1] - x, aim[2] - z
+					local d = math.sqrt(dx * dx + dz * dz)
+					local vx, vz =
+						Flight.roundField(x, z, dx / d * speed, dz / d * speed, edge, turn)
+					t.expect(math.abs(math.sqrt(vx * vx + vz * vz) - speed) < 1e-6, "same speed")
+					x, z = x + vx * dt, z + vz * dt
+					t.expect(math.sqrt(x * x + z * z) > edge - 1, "stays outside")
+				end
+				t.expect(math.abs(x - fromX) + math.abs(z - fromZ) > 1, "keeps moving")
+			end
+		end
+		-- Flying past or away isn't touched; inside, it heads out.
+		local vx, vz, steered = Flight.roundField(120, 0, 0, 40, edge, turn)
+		t.expect(vx == 0 and vz == 40 and not steered, "past it")
+		vx = Flight.roundField(edge - turn, 0, -40, 0, edge, turn)
+		t.expect(vx > 39, "out again")
+	end)
+
 	t.test("from the top platform: level, then a steady drop to the ground", function()
 		local startY, groundY = 80, 0
 		t.expectEqual(Flight.topTargetY(tall, 0.5, startY, groundY), startY)

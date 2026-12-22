@@ -241,6 +241,21 @@ Creatures.cows = table.freeze({
 	-- Half the cow's length, from its middle to its nose or tail (26U).
 	halfLength = 4.5,
 	-- The game turns a held cow upside down (Wylie) about its length.
+	-- A tossed cow lands sitting on its backside (Wylie, build 27I), tipped
+	-- back `sitDegrees`, for `sitSeconds`, then tips forward onto its
+	-- hooves over `standSeconds`. Over the last `sitBlend` seconds of the
+	-- fall it turns from its tumble to the sit. `sitPoints` are the parts
+	-- that can touch the ground, { studs forward of its middle, studs
+	-- above its hooves }: rump, back hooves (back edge), front hooves.
+	sitDegrees = 75,
+	sitSeconds = 0.5,
+	standSeconds = 0.4,
+	sitBlend = 0.2,
+	sitPoints = table.freeze({
+		table.freeze({ -3.05, 1.9 }),
+		table.freeze({ -2.5, 0 }),
+		table.freeze({ 2, 0 }),
+	}),
 })
 
 -- Chameleons (Wylie, build 26N) never move: each sits on a perch from

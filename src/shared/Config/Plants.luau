@@ -53,6 +53,14 @@ Plants.flyGlideMaxSeconds = 4
 -- stud short), and how close to the ground a glide counts as landed.
 Plants.flyHeightGain = 3
 Plants.flyLandingStuds = 0.5
+-- A flying plant too big for the safe field steers round it (build 27I):
+-- `flyFieldGap` studs (plus its own width) outside the field's edge it
+-- flies along the edge, easing into that over the last `flyFieldTurn`
+-- studs. It turns to face the way it flies at `flyFaceSpeed` degrees a
+-- second.
+Plants.flyFieldGap = 6
+Plants.flyFieldTurn = 20
+Plants.flyFaceSpeed = 360
 -- While flying, a ranged shot homes in on the plant nearest the click, within
 -- `guideRadius` studs of it, flying `guideSpeedMultiplier` times faster and
 -- reaching `guideRangeMultiplier` times further. Clicks count as on a plant

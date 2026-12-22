@@ -3,9 +3,10 @@
 	every frame each model part goes to its place from the cow's root part
 	(which the server moves). The root's `CowMode` says what plays, from
 	`CowModeStart`: "walk" (the walk loop on the server's clock plus the
-	root's `CowPhase`), "pause" (the stop: tail swoosh and ears wiggle) or
-	"held" (upside down in a plant's jaws and tumbling after the toss: legs
-	waving and the tail flopped over, looping).
+	root's `CowPhase`), "pause" (the stop: tail swoosh and ears wiggle),
+	"sit" (landed on its backside after a toss, legs still) or "held"
+	(upside down in a plant's jaws and tumbling after the toss: legs waving
+	and the tail flopped over, looping).
 
 	Upright, the model turns to the way the root faces at
 	CowModel.turnSpeed, so a turn on the way home isn't a snap; held, it
@@ -151,8 +152,8 @@ local function step(dt: number)
 		local look = root.CFrame.LookVector
 		local target = math.atan2(-look.X, -look.Z)
 		local frame
-		if mode == "held" then
-			-- Upside down and tumbling: exactly as the server turns it.
+		if mode == "held" or mode == "sit" then
+			-- Upside down, tumbling or sitting: exactly as the server turns it.
 			frame = root.CFrame
 			state.yaw = target
 		else
@@ -169,6 +170,9 @@ local function step(dt: number)
 			event, share = "pause", since / CowMoves.pauseSeconds
 		elseif mode == "held" then
 			event, share = "held", (since % CowMoves.heldSeconds) / CowMoves.heldSeconds
+		elseif mode == "sit" then
+			-- No moves of its own: it only stops the walk loop's legs.
+			event = "sit"
 		end
 		local phase = root:GetAttribute("CowPhase")
 		-- The walk was drawn at scale 1 for CowMoves.walkSpeed; a bigger cow

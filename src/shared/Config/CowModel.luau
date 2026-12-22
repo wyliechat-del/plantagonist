@@ -39,7 +39,7 @@ CowModel.lateMooSeconds = 0.5
 CowModel.labelGap = 1
 -- Tag on each cow's root part, so the client animates it.
 CowModel.tag = "CowModel"
--- Attributes on the root: `CowMode` ("walk", "pause" or "held"),
+-- Attributes on the root: `CowMode` ("walk", "pause", "held" or "sit"),
 -- `CowModeStart` (server time it began) and `CowPhase` (its own walk
 -- phase, so the cows don't all step together).
 

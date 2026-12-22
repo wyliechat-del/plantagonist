@@ -94,6 +94,27 @@ return function(t)
 		end
 	end)
 
+	t.test("a tossed cow sits on its backside, then stands", function()
+		local pitch = Cows.sitPitch(config.sitSeconds - 0.01, config) :: number
+		t.expect(math.abs(math.deg(pitch) - config.sitDegrees) < 1e-6, "sits for sitSeconds")
+		t.expectEqual(Cows.sitPitch(config.sitSeconds + config.standSeconds, config), nil)
+		-- Something always rests on the ground, nothing goes under it.
+		for step = 0, 20 do
+			local at = math.rad(config.sitDegrees) * step / 20
+			local _, up = Cows.sitOffset(at, config)
+			local lowest = math.huge
+			for _, point in config.sitPoints do
+				local height = up
+					+ point[1] * math.sin(at)
+					+ (point[2] - config.standHeight) * math.cos(at)
+				lowest = math.min(lowest, height)
+			end
+			t.expect(math.abs(lowest) < 1e-6, "rests on the ground")
+		end
+		local forward, up = Cows.sitOffset(0, config)
+		t.expect(math.abs(forward) < 1e-9 and math.abs(up - config.standHeight) < 1e-9, "upright")
+	end)
+
 	t.test("a stop lasts pauseSeconds", function()
 		local cow = { x = field.x, z = field.z, heading = 0, mode = "pause", timer = 0, turnTo = 0 }
 		Cows.step(cow, config.pauseSeconds - 0.1, field, config, seeded())

@@ -41,6 +41,8 @@ Sounds.ids = table.freeze({
 	-- Controllers/BullAnts plays it).
 	bullAntSnap = "rbxassetid://131727399246401",
 	swimmer = "rbxassetid://9125702803",
+	-- A river blowfish puffing up (Wylie, build 27I).
+	blowfishPuff = "rbxassetid://115933973933783",
 	chameleonTongue = "rbxassetid://9120086635",
 	skunkSpray = "rbxassetid://127854821731187",
 	-- The skunk's fart as it sprays (Wylie, build 26P; Controllers/Skunks).
@@ -91,7 +93,8 @@ Sounds.pitchBy = table.freeze({})
 Sounds.volumeBy = table.freeze({
 	-- Steps at half volume and misses at 75% (Wylie, build 27H).
 	step = 0.5,
-	stepGrass = 0.5,
+	-- 30% softer again (Wylie, build 27I: grass should be quite soft).
+	stepGrass = 0.35,
 	stepMarsh = 0.5,
 	miss = 0.75,
 	-- 0.8 until build 26R, then 75% of that (Wylie).
@@ -164,6 +167,8 @@ Sounds.creatureFright = table.freeze({
 	-- The skunk's spray sound plays from Controllers/Skunks when the spray
 	-- starts, part way into the flee (build 26O).
 	chameleon = table.freeze({ sound = "chameleonTongue" }),
+	-- It puffs up as the fright starts.
+	blowfish = table.freeze({ sound = "blowfishPuff" }),
 	stickInsect = table.freeze({ sound = "stickInsectFlee" }),
 	-- The beetle stops walking to squirt and fly, so its crawler loop
 	-- stops; Controllers/BombardierBeetles plays the squirt (build 26P).
@@ -181,6 +186,10 @@ Sounds.cowPartName = "Cow"
 -- distances. Which one depends on the ground (build 27H, MapRules
 -- .stepGround), found with a ray `stepRayDepth` studs down.
 Sounds.stepMinSpeed = 2
+-- Roblox adds its own sounds to every player's character. These two, by
+-- name, are muted so only ours play (build 27I: its footsteps played
+-- under our steps, and in the river).
+Sounds.mutedRoblox = table.freeze({ "Running", "Swimming" })
 Sounds.stepRayDepth = 100
 -- A plant going in and out along the river's edge splashes (`riverEnter`)
 -- at most once in this many seconds.

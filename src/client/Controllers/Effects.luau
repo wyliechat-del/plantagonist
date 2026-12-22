@@ -269,8 +269,17 @@ local function fly(seconds: number)
 		groundY += startY - tree.tall.ringTop
 	end
 	local tall = Map.Forest.tallTree
+	-- Too big for the safe field: it steers round it (build 27I).
+	local fieldEdge = Map.Field.radius + PlantsConfig.flyFieldGap + part.Size.X
+	local steering = false
+	local function steer(on: boolean)
+		if steering ~= on then
+			steering = on
+			humanoid.AutoRotate = not on
+		end
+	end
 	local connection
-	connection = RunService.Heartbeat:Connect(function()
+	connection = RunService.Heartbeat:Connect(function(dt: number)
 		local elapsed = os.clock() - started
 		local below = workspace:Raycast(part.Position, Vector3.new(0, -500, 0), params)
 		local height = if below then part.Position.Y - below.Position.Y else math.huge
@@ -289,6 +298,7 @@ local function fly(seconds: number)
 		end
 		if done then
 			connection:Disconnect()
+			steer(false)
 			wings:Destroy()
 			if flightToken == token then
 				flightToken = nil
@@ -297,7 +307,25 @@ local function fly(seconds: number)
 			return
 		end
 		local move = humanoid.MoveDirection * speed
-		wings.VectorVelocity = Vector3.new(move.X, vertical, move.Z)
+		local x, z = move.X, move.Z
+		local steered = false
+		if not MapRules.canBeInField(Map, player:GetAttribute("Level") or 1) then
+			local at = part.Position
+			x, z, steered =
+				Flight.roundField(at.X, at.Z, x, z, fieldEdge, PlantsConfig.flyFieldTurn)
+		end
+		steer(steered)
+		if steered then
+			-- Face the way it flies, not the way the keys point.
+			local look = part.CFrame.LookVector
+			local yaw = Motion.turnToward(
+				math.atan2(-look.X, -look.Z),
+				math.atan2(-x, -z),
+				math.rad(PlantsConfig.flyFaceSpeed) * dt
+			)
+			part.CFrame = CFrame.new(part.Position) * CFrame.Angles(0, yaw, 0)
+		end
+		wings.VectorVelocity = Vector3.new(x, vertical, z)
 	end)
 end
 

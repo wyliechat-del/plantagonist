@@ -72,4 +72,34 @@ function Flight.topOver(
 	return elapsed > tall.flyLevelSeconds and nearGround and y < startY - tall.flyLandBelow
 end
 
+-- The way (vx, vz) a plant at (x, z) flies when it must stay out of the
+-- safe field in the middle of the map: towards the field it may go no
+-- faster than fades out over `turn` studs before `edge` (studs from the
+-- middle), and the rest of its speed goes round the edge, to the side it
+-- already leans to. Past the edge it goes straight out. Also returns
+-- whether it was steered.
+function Flight.roundField(
+	x: number,
+	z: number,
+	vx: number,
+	vz: number,
+	edge: number,
+	turn: number
+): (number, number, boolean)
+	local distance = math.sqrt(x * x + z * z)
+	local speed = math.sqrt(vx * vx + vz * vz)
+	if speed < 1e-6 or distance < 1e-6 then
+		return vx, vz, false
+	end
+	local outX, outZ = x / distance, z / distance
+	local inward = -(vx * outX + vz * outZ)
+	local most = speed * math.clamp((distance - edge) / turn, -1, 1)
+	if inward <= most then
+		return vx, vz, false
+	end
+	local side = if vz * outX - vx * outZ >= 0 then 1 else -1
+	local round = side * math.sqrt(math.max(0, speed * speed - most * most))
+	return -most * outX - round * outZ, -most * outZ + round * outX, true
+end
+
 return Flight

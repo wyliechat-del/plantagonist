@@ -119,6 +119,30 @@ function Cows.step(cow: any, dt: number, field: any, config: any, random: () -> 
 	cow.z += math.sin(cow.heading) * step
 end
 
+-- How far back (radians) a cow that landed `elapsed` seconds ago is
+-- tipped: sitting, then easing forward onto its hooves. nil when it
+-- stands.
+function Cows.sitPitch(elapsed: number, config: any): number?
+	local standing = (elapsed - config.sitSeconds) / config.standSeconds
+	if standing >= 1 then
+		return nil
+	end
+	local share = math.max(0, standing)
+	return math.rad(config.sitDegrees) * (1 - share * share * (3 - 2 * share))
+end
+
+-- Where the middle of a cow tipped back by `pitch` goes so it rests on the
+-- ground: studs forward and studs above the ground (`standHeight` when
+-- upright).
+function Cows.sitOffset(pitch: number, config: any): (number, number)
+	local c, s = math.cos(pitch), math.sin(pitch)
+	local lowest = math.huge
+	for _, point in config.sitPoints do
+		lowest = math.min(lowest, point[1] * s + point[2] * c)
+	end
+	return -config.standHeight * s, config.standHeight * c - lowest
+end
+
 -- Walks a cow towards point { x, z } by `distance` studs, facing it.
 -- Returns true when it gets there.
 function Cows.walkTo(cow: any, point: { number }, distance: number): boolean

@@ -2420,7 +2420,7 @@ end
 -- What a plant at (x, z) walks on, for its step sound (build 27H, Wylie):
 -- "river" (no step), or a sound in Config/Sounds: "stepMarsh", "stepGrass"
 -- or "step" (everything else: the desert, the marsh path, bridges, decks,
--- rocks, logs and the conservatory). `under` is what is right under it:
+-- rocks and logs). `under` is what is right under it:
 -- "ground" (the terrain or the flat ground), "lilyPad" or "other".
 function MapRules.stepGround(map: any, x: number, z: number, under: string): string
 	if under == "lilyPad" then
@@ -2429,13 +2429,15 @@ function MapRules.stepGround(map: any, x: number, z: number, under: string): str
 	if MapRules.inShed(map, x, z) then
 		return "stepMarsh"
 	end
+	local house = map.Conservatory.halfSize
+	if math.abs(x) <= house and math.abs(z) <= house then
+		return "stepGrass"
+	end
 	if under ~= "ground" then
 		return "step"
 	end
 	if MapRules.inField(map, x, z) then
-		local half = map.Conservatory.halfSize
-		local inside = math.abs(x) <= half and math.abs(z) <= half
-		return if inside then "step" else "stepGrass"
+		return "stepGrass"
 	end
 	if MapRules.inRiver(map, x, z) then
 		return "river"

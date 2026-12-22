@@ -99,6 +99,20 @@ local function plantRoots(): { BasePart }
 	return roots
 end
 
+-- Mutes the walking and swimming sounds Roblox puts on a player's root
+-- (Sounds and, in its newer sound system, AudioPlayers).
+local function muteRoblox(root: BasePart)
+	for _, name in Sounds.mutedRoblox do
+		local sound = root:FindFirstChild(name)
+		if sound and (sound:IsA("Sound") or sound:IsA("AudioPlayer")) then
+			local playing = sound :: any
+			if playing.Volume ~= 0 then
+				playing.Volume = 0
+			end
+		end
+	end
+end
+
 local function splash(root: BasePart)
 	local sound = newSound("riverEnter", root, false)
 	if sound then
@@ -123,6 +137,7 @@ local function check(dt: number)
 	local seen: { [BasePart]: boolean } = {}
 	for _, root in plantRoots() do
 		seen[root] = true
+		muteRoblox(root)
 		local state = states[root]
 		local position = root.Position
 		if state == nil then

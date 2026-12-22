@@ -90,3 +90,7 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   missed the hollow logs (12 tall) and the forest rock piles (up to 9.5)
   and flew through them (fixed in build 27G). Logs now get their own rays from
   higher up (`BatModel.logRayHeight`); paths keep clear of rock piles.
+- Roblox puts its own sounds on every player's character ("Running",
+  "Swimming" and more, in HumanoidRootPart). Its footsteps played under
+  ours in every build until 27I. PlantSounds mutes the ones in
+  `Sounds.mutedRoblox`; add a name there if another one gets in the way.
