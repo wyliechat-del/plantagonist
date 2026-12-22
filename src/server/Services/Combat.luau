@@ -260,6 +260,19 @@ local function afterRoar(attacker: Plant, victim: Plant, reach: number, land: ()
 	end)
 end
 
+-- Other players see the bite (Controllers/Seedlings): the neck shoots out to
+-- `target`, or to the spot a snap at the air reaches. The biter's own game
+-- shows it at the click.
+local function showBite(attacker: Plant, target: Instance?, point: Vector3?)
+	if PlantModel.isSeedling(attacker.model) then
+		Effects.sendOthers(
+			attacker.player,
+			"bite",
+			{ model = attacker.model, target = target, point = point }
+		)
+	end
+end
+
 -- A bite at a target (a creature part, a cow or a plant model). With no
 -- target it is a miss at `point`.
 function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boolean
@@ -274,6 +287,7 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 	attacker.grassRevealUntil = now + Map.HidingGrass.revealSeconds
 
 	if target == nil then
+		showBite(attacker, nil, point)
 		miss(attacker, point, now)
 		return false
 	end
@@ -285,6 +299,7 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 			return false
 		end
 		attacker.lastBiteAt = now
+		showBite(attacker, part, part.Position)
 		if attacker.level < CreaturesConfig.cows.pickUpLevel then
 			Effects.notify(
 				attacker.player,
@@ -307,6 +322,7 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 			return false
 		end
 		attacker.lastBiteAt = now
+		showBite(attacker, creature.part, creature.part.Position)
 		eatCreature(attacker, creature)
 		return true
 	end
@@ -320,6 +336,7 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 			return false
 		end
 		attacker.lastBiteAt = now
+		showBite(attacker, victim.model, victim.root.Position)
 		if ballBounce(victim, attacker, now) then
 			return false
 		end

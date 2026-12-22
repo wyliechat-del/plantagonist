@@ -38,6 +38,14 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   `creature_kit.py`) and previewed with `scripts/models/preview/render.mjs`
   before import. Guide: `docs/creatures.md`.
 
+- Plants are one bendy skin moved by bones, not rigid parts:
+  `scripts/models/build_seedling.py` (with `skin_kit.py`) writes
+  `models/plants/Seedling.glb`, `scripts/models/seedling_config.py` its
+  Config. The motion is `Rules/SeedlingMotion`; the previews
+  (`scripts/models/preview/seedling-clip.mjs`) film that same code. Joints
+  are named `Bone...` because Roblox mixes up a joint and a mesh of the same
+  name.
+
 ## Known traps
 - Selene's `roblox` std rejects string requires (`require("./x")`), so `src`
   uses Instance requires and `tests/` is linted with its own

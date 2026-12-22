@@ -3,8 +3,9 @@
 	players', bots) loops a step sound while it walks, at the creature
 	distances (Config/Sounds). The sound goes by the ground it is on
 	(MapRules.stepGround, build 27H); stepping into the river plays a
-	splash once, and there are no steps in the river. The start sound plays once when you first
-	spawn into the game. The laugh (Sounds.ids.laugh) waits for its
+	splash once, and there are no steps in the river. The start sound is the
+	pot breaking in the starting animation (Controllers/Seedlings, build 28).
+	The laugh (Sounds.ids.laugh) waits for its
 	animation; nothing plays it yet.
 ]]
 
@@ -202,7 +203,8 @@ local function check(dt: number)
 	end
 end
 
-local function playStart()
+-- The pottery smash of your own plant's pot.
+function PlantSounds.playStart()
 	local id = Sounds.ids.start
 	if id == nil or id == "" then
 		return
@@ -218,12 +220,6 @@ local function playStart()
 end
 
 function PlantSounds.start()
-	-- Once, on the first spawn into this game.
-	if player.Character then
-		playStart()
-	else
-		player.CharacterAdded:Once(playStart)
-	end
 	local waited = 0
 	RunService.Heartbeat:Connect(function(dt)
 		checkSplashes()

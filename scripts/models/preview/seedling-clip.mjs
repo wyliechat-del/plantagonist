@@ -1,6 +1,9 @@
-// Films the Seedling: the starting animation ("wake") or walking and
-// jumping ("move"). Usage (from the repo root):
-//   node scripts/models/preview/seedling-clip.mjs models/plants/Seedling.glb OUT_DIR wake|move [name]
+// Films the Seedling moving as it does in the game (seedling-frames.luau runs
+// the game's own Rules/SeedlingMotion, so Lune must be installed): the
+// starting animation ("wake", or "short" as after being eaten), walking,
+// running and jumping ("move"), or three bites ("bite").
+// Usage (from the repo root):
+//   node scripts/models/preview/seedling-clip.mjs models/plants/Seedling.glb OUT_DIR wake|short|move|bite [name]
 // Env: AT="0,1.2,4.6" draws only those times (seconds) as one contact sheet,
 // SIZE="640x640", VIEW='{"azimuth":0,"distance":6}' overrides the camera.
 import { createRequire } from "node:module";
@@ -8,7 +11,6 @@ import { createServer } from "node:http";
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { join, extname } from "node:path";
 import { execFileSync } from "node:child_process";
-import { simulate } from "./seedling-motion.mjs";
 const here = new URL(".", import.meta.url).pathname;
 const { chromium } = createRequire(here + "/render.mjs")("playwright");
 const [glbPath, outDir, clip = "wake", name = clip] = process.argv.slice(2);
@@ -33,12 +35,29 @@ page.on("pageerror", (e) => console.error(e.message));
 await page.goto(`http://localhost:${server.address().port}/seedling.html`);
 await page.waitForFunction(() => window.ready);
 await page.evaluate(([i, a, b]) => window.setup("/model.glb", i, a, b), [info, w, h]);
-let { frames } = simulate(info, clip, FPS);
+let { frames, bites } = JSON.parse(execFileSync("lune", ["run", join(here, "seedling-frames.luau"), clip, String(FPS)],
+  { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] }));
+if (bites) await page.evaluate((b) => window.balls(b), bites);
+// Eased between keys [[time, value], ...].
+const track = (t, keys) => {
+  const i = keys.findIndex((k) => t <= k[0]);
+  if (i <= 0) return i ? keys.at(-1)[1] : keys[0][1];
+  const f = (t - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0]);
+  return keys[i - 1][1] + (keys[i][1] - keys[i - 1][1]) * f * f * (3 - 2 * f);
+};
+function camera({ t, at }) {
+  const k = (...keys) => track(t, keys);
+  if (clip === "move") return { azimuth: 62, elevation: 9, distance: 15.5, aim: [0, 2.7 + at[1] * 0.6, at[2] - 0.5] };
+  if (clip === "bite") return { azimuth: 28, elevation: 16, distance: 30, aim: [0, 2.8, -2.5] };
+  return { azimuth: k([0, 40], [2.25, 40], [3.75, 46], [4.55, 40], [5.75, 36], [7.2, 34]), elevation: k([0, 13], [2.45, 11], [3, 9], [7.2, 8]),
+    distance: k([0, 10.6], [1.95, 11.4], [2.51, 15.4], [2.75, 17.6], [3, 16], [3.75, 14], [4.35, 15.4], [4.6, 13.4], [7.2, 12.5]),
+    aim: [0, k([0, 1.95], [0.8, 1.95], [2.45, 2.5], [2.51, 3], [2.75, 3.95], [3, 3.4], [3.75, 3], [4.35, 3.55], [4.6, 3], [7.2, 2.95]), -0.35] };
+}
 if (process.env.AT) frames = process.env.AT.split(",").map((t) => frames[Math.min(frames.length - 1, Math.round(t * FPS))]);
 const extra = JSON.parse(process.env.VIEW || "{}");
 const files = [];
 for (const [i, f] of frames.entries()) {
-  const url = await page.evaluate(([p, v]) => window.frame(p, v), [f, { ...f.view, ...extra }]);
+  const url = await page.evaluate(([p, v]) => window.frame(p, v), [f, { ...camera(f), ...extra }]);
   const file = join(dir, `${String(i).padStart(3, "0")}.jpg`);
   writeFileSync(file, Buffer.from(url.split(",")[1], "base64"));
   files.push(file);

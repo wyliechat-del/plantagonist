@@ -17,6 +17,7 @@ All pieces added under one mesh name become one MeshPart.
 """
 import io
 import json
+import os
 import struct
 
 import numpy as np
@@ -24,6 +25,9 @@ import trimesh
 
 import creature_kit as kit
 
+# Joint names start with this: Roblox mixes up a joint and a mesh (or part)
+# of the same name.
+BONE = "Bone"
 CELLS = 4          # the atlas is CELLS x CELLS squares
 CELL_PX = 256
 
@@ -162,10 +166,13 @@ class Model:
         nodes, meshes = [], []
         for name, rest in self.bones:
             q = trimesh.transformations.quaternion_from_matrix(rest)
-            nodes.append({"name": name, "translation": rest[:3, 3].tolist(),
+            nodes.append({"name": BONE + name, "translation": rest[:3, 3].tolist(),
                           "rotation": [q[1], q[2], q[3], q[0]]})
         n_bones = len(nodes)
-        inverse = np.stack([np.linalg.inv(m).T for _, m in self.bones]).astype(np.float32)
+        # One root joint over all the bones; no points follow it.
+        root = len(nodes)
+        nodes.append({"name": BONE + "Root", "children": list(range(n_bones))})
+        inverse = np.stack([np.linalg.inv(m).T for _, m in self.bones] + [np.eye(4)]).astype(np.float32)
         ibm = accessor(inverse.reshape(-1, 16), "MAT4", 5126)
         info = {"meshes": {}, "triangles": 0}
         for name, pieces in self.meshes.items():
@@ -190,12 +197,13 @@ class Model:
             nodes.append({"name": name, "mesh": len(meshes) - 1, "skin": 0})
             info["meshes"][name] = {"triangles": len(f), "points": len(v)}
             info["triangles"] += len(f)
-        nodes.append({"name": "Plant", "children": list(range(len(nodes)))})
+        nodes.append({"name": os.path.splitext(os.path.basename(path))[0],
+                      "children": list(range(root, len(nodes)))})
         pbr = {"metallicFactor": 0, "roughnessFactor": 0.7}
         gltf = {
             "asset": {"version": "2.0", "generator": "plantagonist skin_kit"},
             "scene": 0, "scenes": [{"nodes": [len(nodes) - 1]}], "nodes": nodes, "meshes": meshes,
-            "skins": [{"joints": list(range(n_bones)), "inverseBindMatrices": ibm}],
+            "skins": [{"joints": list(range(n_bones + 1)), "skeleton": root, "inverseBindMatrices": ibm}],
             "materials": [{"name": "Plant", "pbrMetallicRoughness": {**pbr, "baseColorTexture": {"index": 0}}},
                           {"name": "Line", "pbrMetallicRoughness": {**pbr, "baseColorFactor": [0, 0, 0, 1]}}],
             "textures": [{"source": 0}], "images": [{"bufferView": picture, "mimeType": "image/png"}],

@@ -7,6 +7,7 @@ for _, name in
 	{
 		"Hud",
 		"Controls",
+		"Seedlings",
 		"Effects",
 		"World",
 		"Fruit",

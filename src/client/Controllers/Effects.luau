@@ -1,6 +1,7 @@
 --[[
 	Effects the server asks for: sounds, the root flash, pushes (being tossed
-	or bouncing as a blowfish), bat flight, the entry spin and the miss puff. Pushes and flight run here
+	or bouncing as a blowfish), bat flight, the starting animation (or
+	entry spin) and the miss puff. Pushes and flight run here
 	because each player's own client moves their character.
 ]]
 
@@ -21,6 +22,8 @@ local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 
 local Hud = require(script.Parent.Hud)
+local PlantSounds = require(script.Parent.PlantSounds)
+local Seedlings = require(script.Parent.Seedlings)
 
 local Effects = {}
 
@@ -163,18 +166,37 @@ local function entryCamera(part: BasePart, facing: Vector3)
 	end)
 end
 
-local function spin(seconds: number, turns: number, frame: CFrame?)
-	-- Wait a moment for the character if it's still arriving.
+-- Your character and its root, moved to the spawn spot `frame`. Waits a
+-- moment for them if they're still arriving.
+local function arrived(frame: CFrame?): (Model?, BasePart?)
 	local character = player.Character or player.CharacterAdded:Wait()
 	local part = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if part == nil or humanoid == nil then
-		return
-	end
-	if frame then
+	if part and frame then
 		character:PivotTo(frame)
 		part.AssemblyLinearVelocity = Vector3.zero
 	end
+	return character, part
+end
+
+-- The starting animation (Config/Seedling.wake) with the entry camera, once
+-- the model has loaded.
+local function wake(full: boolean, frame: CFrame?)
+	local character, part = arrived(frame)
+	if character == nil or part == nil then
+		return
+	end
+	Seedlings.wake(character, full, function()
+		entryCamera(part, if frame then frame.LookVector else part.CFrame.LookVector)
+	end)
+end
+
+local function spin(seconds: number, turns: number, frame: CFrame?)
+	local character, part = arrived(frame)
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if part == nil or humanoid == nil then
+		return
+	end
+	PlantSounds.playStart()
 	local token = {}
 	spinToken = token
 	local look = part.CFrame.LookVector
@@ -401,6 +423,18 @@ function Effects.start()
 			missPuff(info.position, if type(info.scale) == "number" then info.scale else 1)
 		elseif kind == "fly" and type(info.seconds) == "number" then
 			fly(info.seconds)
+		elseif kind == "wake" then
+			task.spawn(
+				wake,
+				info.full == true,
+				if typeof(info.frame) == "CFrame" then info.frame else nil
+			)
+		elseif kind == "bite" and typeof(info.model) == "Instance" then
+			Seedlings.bite(
+				info.model,
+				if typeof(info.target) == "Instance" then info.target else nil,
+				if typeof(info.point) == "Vector3" then info.point else nil
+			)
 		elseif kind == "spin" and type(info.seconds) == "number" then
 			task.spawn(
 				spin,

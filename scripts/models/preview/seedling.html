@@ -10,7 +10,7 @@
 </head>
 <body>
 <script type="module">
-// Draws the Seedling in the poses from seedling-motion.mjs.
+// Draws the Seedling in the poses from seedling-frames.luau.
 // setup(url, info, w, h), then frame(pose, view) returns a JPEG data URL.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -59,7 +59,7 @@ window.setup = async (url, info, w, h) => {
   const gltf = await new GLTFLoader().loadAsync(url);
   scene.add(gltf.scene);
   gltf.scene.traverse((o) => {
-    if (o.isBone) { bones[o.name] = o; o.matrixAutoUpdate = false; }
+    if (o.isBone) { bones[o.name.replace(/^Bone/, "")] = o; o.matrixAutoUpdate = false; }
     if (o.isSkinnedMesh) {
       const line = o.name.endsWith("Line");
       o.frustumCulled = false;
@@ -74,6 +74,16 @@ window.setup = async (url, info, w, h) => {
   });
 };
 
+// What it bites, to show the reach: [x, y, z, radius].
+window.balls = (list) => {
+  for (const [x, y, z, r] of list) {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), new THREE.MeshStandardMaterial({ color: 0xd85a4a }));
+    ball.position.set(x, y, z);
+    ball.castShadow = true;
+    scene.add(ball);
+  }
+};
+
 window.frame = (pose, view) => {
   for (const [name, m] of Object.entries(pose.bones)) bones[name].matrix.fromArray(m);
   for (const [name, m] of Object.entries(meshes)) {
@@ -84,6 +94,7 @@ window.frame = (pose, view) => {
   }
   const a = view.azimuth * Math.PI / 180, e = view.elevation * Math.PI / 180, d = view.distance;
   const [x, y, z] = view.aim;
+  scene.fog.near = d + 4; scene.fog.far = d + 22;
   camera.position.set(x + d * Math.cos(e) * Math.sin(a), y + d * Math.sin(e), z - d * Math.cos(e) * Math.cos(a));
   camera.lookAt(x, y, z);
   sun.target.position.set(x, 1, z);

@@ -32,6 +32,7 @@ local PowerUps = require(ReplicatedStorage.Shared.Rules.PowerUps)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local Hud = require(script.Parent.Hud)
+local Seedlings = require(script.Parent.Seedlings)
 local Ui = require(script.Parent.Ui)
 
 local Controls = {}
@@ -177,6 +178,10 @@ end
 
 -- A click or tap in the world.
 local function clickAt(ray: Ray, isTouch: boolean)
+	if player:GetAttribute("HeldLocal") == true then
+		-- Still a pot: it can't bite until its legs are down.
+		return
+	end
 	local slack = if isTouch then ControlsConfig.tapSlackStuds else ControlsConfig.clickSlackStuds
 	if player:GetAttribute("FlyingLocal") == true then
 		-- Aiming from the air is hard, so clicks near a plant count.
@@ -194,6 +199,10 @@ local function clickAt(ray: Ray, isTouch: boolean)
 		-- A primed melee attack waits for a plant; this click is a normal bite.
 	end
 	local target, outOfReach, worldPoint = pickAt(ray, false, biteReach(), slack)
+	if target or not outOfReach then
+		-- The neck goes out at once; the server checks the bite itself.
+		Seedlings.bite(player.Character, target, worldPoint)
+	end
 	if target then
 		Remotes.event("Bite"):FireServer(target, worldPoint)
 	elseif not outOfReach then

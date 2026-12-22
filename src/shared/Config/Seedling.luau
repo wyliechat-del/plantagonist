@@ -1,0 +1,140 @@
+--[[
+	The Seedling (level 1) in the game: its imported model, its starting
+	animation, its bite and its walk (build 28). The motion itself is in
+	Rules/SeedlingMotion; bone places are in Config/SeedlingModel.
+
+	Distances are in the model's own units unless they say studs; one unit is
+	`studsPerUnit` studs at character scale 1.
+]]
+
+local Seedling = {}
+
+-- Imported from models/plants/Seedling.glb into ServerStorage under this
+-- name. Without it, level 1 keeps the placeholder look.
+Seedling.model = "Seedling"
+-- Plants with this look have this tag; bones are named `bonePrefix` + name.
+Seedling.tag = "SeedlingLook"
+Seedling.bonePrefix = "Bone"
+-- The levels that use this model. The rest keep the placeholder look until
+-- their own models are made.
+Seedling.levels = table.freeze({ 1 })
+
+-- Level 1 is character scale 0.6, so 1.42 makes the standing Seedling as
+-- tall as the placeholder was (about 4.4 studs).
+Seedling.studsPerUnit = 1.42
+-- How far the legs hold the pot off the ground.
+Seedling.stand = 0.80
+
+-- Mesh parts that only show during the starting animation, and the parts
+-- that show the black keyline (names ending in this).
+Seedling.wakeOnly = table.freeze({ "PotWhole", "Shards" })
+Seedling.lineEnding = "Line"
+
+-- Parts you can't see, for power up markers and the bee sting: `at` is from
+-- the bone, `size` across.
+Seedling.anchors = table.freeze({
+	Head = table.freeze({ bone = "Head", size = 1.5 }),
+	Pot = table.freeze({ bone = "Pot", size = 1.5 }),
+})
+-- Where power ups show, from the anchor.
+Seedling.points = table.freeze({
+	Head = table.freeze({ anchor = "Head", at = { 0, 0.85, 0 } }),
+	Jaw = table.freeze({ anchor = "Head", at = { 0, -0.15, -1.3 } }),
+	Back = table.freeze({ anchor = "Pot", at = { 0, 1.2, 1.1 } }),
+	Tail = table.freeze({ anchor = "Pot", at = { 0, 0.5, 1.0 } }),
+	Hands = table.freeze({ anchor = "Pot", at = { 1.2, 1.7, 0 } }),
+	Feet = table.freeze({ anchor = "Pot", at = { 0, -0.5, 0 } }),
+})
+
+-- The starting animation: the pot wakes, its bottom breaks, the legs lift
+-- it, it roars. Times are seconds from its start.
+Seedling.wake = table.freeze({
+	blink = 0.8,
+	brace = 1.95,
+	shatter = 2.45,
+	land = 3.0,
+	inhale = 3.75,
+	roar = 4.45,
+	snap = 5.75,
+	stop = 7.2,
+	-- Broken pieces fade out over the last `shardFade` of `shardSeconds`.
+	shardSeconds = 2,
+	shardFade = 0.6,
+	-- The whole of it plays the first time a player joins. After being
+	-- eaten or becoming a tree only the part from `shortFrom` to `shortStop`
+	-- plays: the pot shakes, breaks and the legs land (Wylie, build 28).
+	shortFrom = 1.6,
+	shortStop = 3.1,
+	-- The player is held still until `free`, when the legs are down. Moving
+	-- or biting after that ends the animation (eased over `easeSeconds`).
+	free = 3.0,
+	easeSeconds = 0.25,
+	-- The pottery smash (Sounds.ids.start) plays this long before the pot
+	-- breaks. Raise it if the smash is heard late.
+	smashLead = 0,
+	-- It waits up to this long for the model to load before it starts.
+	loadSeconds = 6,
+})
+
+-- The bite, in seconds from the click: the mouth is wide open by `open`,
+-- the neck is all the way out by `out`, the jaws start to close at
+-- `shutFrom` and are shut at `shut`; after `grip` the neck springs back,
+-- home at `back` and still at `stop`.
+Seedling.bite = table.freeze({
+	open = 0.09,
+	out = 0.13,
+	shutFrom = 0.14,
+	shut = 0.18,
+	grip = 0.05,
+	back = 0.42,
+	stop = 0.6,
+	-- Jaw at its widest, in degrees (the roar is 66).
+	wide = 78,
+	-- How far in front of the head's middle the mouth bites, and how far
+	-- into the target (a share of its size).
+	jaws = 0.95,
+	sink = 0.6,
+	-- The neck reaches from this far over the soil, at least `shortest`
+	-- and at most `longest`; the head stays `lowest` off the ground.
+	-- `longest` covers today's bite reach (Combat.biteReachBaseStuds).
+	fromHeight = 0.5,
+	shortest = 1.6,
+	longest = 14,
+	lowest = 0.75,
+	maxPitch = 55,
+})
+
+-- Walking and running. Speeds are in units a second (a Seedling's own
+-- walking pace in the game is about 20).
+Seedling.gait = table.freeze({
+	still = 0.6,
+	walkSpeed = 2.6,
+	runSpeed = 14,
+	-- How far a foot reaches forwards and back, and the share of each step
+	-- it is on the ground when running (walking is half).
+	walkReach = 0.52,
+	runReach = 0.85,
+	runPlanted = 0.36,
+	-- The most steps a second each leg takes; past this the feet slide.
+	maxSteps = 3.4,
+	startSeconds = 0.18,
+	airSeconds = 0.12,
+	landSeconds = 0.12,
+	flapRate = 9.8,
+	-- Off the ground: the feet are this far over it.
+	airGap = 0.5,
+	-- The loose parts feel this share of the plant's own movement, up to
+	-- `dragMax` units a second.
+	drag = 0.3,
+	dragMax = 6,
+})
+
+-- Springs are worked out in steps no longer than this (seconds).
+Seedling.springStep = 1 / 120
+-- Plants further than `fullWithin` studs from the camera move every
+-- `farEvery` frames; past `freezeBeyond` they stand still.
+Seedling.fullWithin = 70
+Seedling.farEvery = 3
+Seedling.freezeBeyond = 220
+
+return table.freeze(Seedling)

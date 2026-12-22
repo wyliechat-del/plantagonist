@@ -1,0 +1,132 @@
+local CombatConfig = require("../src/shared/Config/Combat")
+local Config = require("../src/shared/Config/Seedling")
+local Model = require("../src/shared/Config/SeedlingModel")
+local PlantsConfig = require("../src/shared/Config/Plants")
+local Rig = require("../src/shared/Rules/Rig")
+local SeedlingMotion = require("../src/shared/Rules/SeedlingMotion")
+
+local v3 = vector.create
+local DT = 1 / 120
+local SOIL = v3(0, Config.stand + Model.size.soilY, 0)
+
+local function near(a: vector, b: vector, within: number): boolean
+	return vector.magnitude(a - b) <= within
+end
+
+-- Every bone has a place, at right angles and not blown up.
+local function check(t, bones, what: string)
+	for name in Model.rest :: any do
+		if string.sub(name, 1, 5) == "Shard" then
+			continue
+		end
+		local f = bones[name]
+		t.expect(f ~= nil, `{what}: no {name}`)
+		t.expect(vector.magnitude(f.p) < 30, `{what}: {name} flew off`)
+		t.expect(math.abs(vector.magnitude(f.x) - 1) < 1e-2, `{what}: {name} x`)
+		t.expect(math.abs(vector.magnitude(f.y) - 1) < 1e-2, `{what}: {name} y`)
+		t.expect(near(vector.cross(f.x, f.y), f.z, 2e-2), `{what}: {name} is mirrored`)
+	end
+end
+
+return function(t)
+	t.test("the starting animation poses every bone, all the way through", function()
+		local sim = SeedlingMotion.new(Model)
+		for i = 0, math.ceil(Config.wake.stop / DT) do
+			local c = SeedlingMotion.wake(Config.wake, Config.stand, i * DT)
+			local bones = SeedlingMotion.step(sim, c, DT, true, nil)
+			check(t, bones, `wake {i * DT}`)
+		end
+	end)
+
+	t.test("the pot stays whole until it braces, and its legs are down when free", function()
+		local W = Config.wake
+		local _, before = SeedlingMotion.wake(W, Config.stand, W.brace - 0.01)
+		t.expect(before.PotWhole and not before.PotBroken and not before.Shards)
+		local _, after = SeedlingMotion.wake(W, Config.stand, W.shatter + 0.1)
+		t.expect(not after.PotWhole and after.PotBroken and after.Shards)
+		local landed = SeedlingMotion.wake(W, Config.stand, W.free)
+		t.expectEqual(landed.legOut, 1)
+		t.expect(W.shortFrom < W.shatter and W.shortStop >= W.land, "short one breaks the pot")
+	end)
+
+	t.test("standing, running, jumping and flying pose every bone", function()
+		local sim, state = SeedlingMotion.new(Model), SeedlingMotion.newState()
+		for i = 0, 1200 do
+			local at = i * DT
+			local speed = if at < 2 then 0 elseif at < 4 then 2.6 else 20
+			local inAir = at > 6 and at < 8
+			local c = SeedlingMotion.game(
+				Config,
+				state,
+				DT,
+				speed,
+				1,
+				inAir,
+				if inAir then 20 * (7 - at) else 0
+			)
+			SeedlingMotion.drag(sim, v3(0, 0, -0.015), 1)
+			local bones = SeedlingMotion.step(sim, c, DT, true, nil)
+			check(t, bones, `game {at}`)
+		end
+	end)
+
+	t.test("a bite reaches the target, wide open, then snaps shut", function()
+		local B = Config.bite
+		for _, target in { v3(0, 1, -3), v3(-6, 1.5, -8), v3(7, 5, 6) } do
+			local out = SeedlingMotion.bite(B, SOIL, target, 1, B.shutFrom)
+			t.expectEqual(out.reach, 1)
+			t.expect(out.jaw > B.wide - 1, "wide open as it arrives")
+			t.expect(near(out.at, target, B.jaws + 1), "the mouth is at the target")
+			local shut = SeedlingMotion.bite(B, SOIL, target, 1, B.shut)
+			t.expectEqual(shut.jaw, 0)
+			t.expect(SeedlingMotion.bite(B, SOIL, target, 1, B.stop) == nil, "over")
+			local sim, state = SeedlingMotion.new(Model), SeedlingMotion.newState()
+			for i = 0, math.floor(B.stop / DT) do
+				local c = SeedlingMotion.game(Config, state, DT, 0, 1, false, 0)
+				local bite = SeedlingMotion.bite(B, SOIL, target, 1, i * DT)
+				local bones = SeedlingMotion.step(sim, c, DT, true, bite)
+				check(t, bones, `bite {i * DT}`)
+				-- The neck stays joined to the head.
+				t.expect(near(bones.Neck17.p, bones.Head.p, 0.05), "neck meets head")
+			end
+		end
+	end)
+
+	t.test("a bite is over before the next one, and reaches as far as bites do", function()
+		t.expect(Config.bite.stop < CombatConfig.biteCooldown)
+		local scale = PlantsConfig.scaleByLevel[1]
+		local reach = CombatConfig.biteReachBaseStuds
+			+ CombatConfig.biteReachStudsPerLevel
+			+ PlantsConfig.radiusAtScale1 * scale
+		t.expect(Config.bite.longest >= reach / (Config.studsPerUnit * scale))
+	end)
+
+	t.test("the broken pieces land on the ground", function()
+		local bones = {}
+		SeedlingMotion.shards(Model, 3, bones)
+		for i in Model.shards do
+			local y = bones[`Shard{i}`].p.y
+			t.expect(y > 0 and y < 0.2, `piece {i} is at {y}`)
+		end
+	end)
+
+	t.test("an imported model's size, place and turn are found from its bones", function()
+		local rest = Model.rest
+		-- Twice the size, on its side, moved.
+		local x, y, z = v3(0, 0, 1), v3(-1, 0, 0), v3(0, -1, 0)
+		local function place(name: string): vector
+			local r = (rest :: any)[name]
+			return v3(5, 6, 7) + (x * r[1] + y * r[2] + z * r[3]) * 2
+		end
+		local w, low, high = rest.LegR1[1], rest.LegR1[2], rest.Head[2]
+		local found = Rig.solve(place("LegR1"), place("LegL1"), place("Head"), w, low, high)
+		t.expect(found ~= nil)
+		t.expect(math.abs(found.scale - 2) < 1e-4)
+		t.expect(near(found.origin, v3(5, 6, 7), 1e-4))
+		t.expect(near(found.x, x, 1e-4) and near(found.y, y, 1e-4) and near(found.z, z, 1e-4))
+		t.expect(
+			Rig.solve(place("LegR1"), place("LegL1"), place("Head"), w * 2, low, high) == nil,
+			"the wrong shape is refused"
+		)
+	end)
+end

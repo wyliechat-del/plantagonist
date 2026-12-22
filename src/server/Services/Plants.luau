@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
+local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Npc = require(ReplicatedStorage.Shared.Config.Npc)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
@@ -186,6 +187,7 @@ end
 
 local function applyScale(plant: Plant)
 	local scale = Plants.scale(plant)
+	PlantModel.setLook(plant.model, plant.level)
 	if math.abs(plant.model:GetScale() - scale) > 0.001 then
 		plant.model:ScaleTo(scale)
 	end
@@ -313,12 +315,51 @@ function Plants.teleport(plant: Plant, position: Vector3)
 	plant.model:PivotTo(CFrame.new(position))
 end
 
--- Puts a plant at a spawn spot (in a random conservatory corner) and spins it
--- round once (Map.Conservatory.spawn). A player's own client spins their
+-- The starting animation (build 28, Config/Seedling.wake): the pot breaks and
+-- the legs lift it. `full` is all of it, for a player's first time in this
+-- game; otherwise the short one. A player's own game plays it and holds them
+-- still until the legs are down; other players' games see it from the
+-- attributes. The server holds a bot.
+local function wake(plant: Plant, frame: CFrame, full: boolean)
+	plant.model:SetAttribute("WakeFull", full)
+	plant.model:SetAttribute("WakeAt", Plants.now())
+	if plant.player then
+		Effects.send(plant.player, "wake", { full = full, frame = frame })
+		return
+	end
+	local token = {}
+	plant.spinToken = token
+	plant.root.Anchored = true
+	local held = Seedling.wake.free - (if full then 0 else Seedling.wake.shortFrom)
+	task.delay(held, function()
+		if plant.spinToken ~= token then
+			return
+		end
+		plant.spinToken = nil
+		if plant.heldToken == nil and plant.root.Parent then
+			plant.root.Anchored = false
+		end
+	end)
+end
+
+-- Players who have seen the whole starting animation in this game.
+local hasWoken: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+-- Puts a plant at a spawn spot (in a random conservatory corner) and plays the
+-- starting animation. A plant with the placeholder look spins round once
+-- instead (Map.Conservatory.spawn): a player's own client spins their
 -- character; the server spins a bot.
 function Plants.arrive(plant: Plant)
 	local frame = MapBuilder.spawnFrame()
 	plant.model:PivotTo(frame)
+	if PlantModel.isSeedling(plant.model) then
+		local first = plant.player ~= nil and not hasWoken[plant.player]
+		if plant.player then
+			hasWoken[plant.player] = true
+		end
+		wake(plant, frame, first)
+		return
+	end
 	local spawn = Map.Conservatory.spawn
 	if plant.player then
 		-- The player's own game moves the character too: it controls the
