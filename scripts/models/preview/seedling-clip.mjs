@@ -5,12 +5,13 @@
 // standing bored ("bored") or a flight ("fly").
 // Usage (from the repo root):
 //   node scripts/models/preview/seedling-clip.mjs models/plants/Seedling.glb OUT_DIR wake|short|move|bite|bored|fly [name]
+// Budteryx (budteryx-frames.luau): models/plants/Budteryx.glb OUT_DIR show|slow [name]
 // Env: AT="0,1.2,4.6" draws only those times (seconds) as one contact sheet,
 // SIZE="640x640", VIEW='{"azimuth":0,"distance":6}' overrides the camera.
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
-import { join, extname } from "node:path";
+import { join, extname, basename } from "node:path";
 import { execFileSync } from "node:child_process";
 const here = new URL(".", import.meta.url).pathname;
 const { chromium } = createRequire(here + "/render.mjs")("playwright");
@@ -18,6 +19,7 @@ const [glbPath, outDir, clip = "wake", name = clip] = process.argv.slice(2);
 const info = JSON.parse(readFileSync(glbPath.replace(/\.glb$/, ".json"), "utf8"));
 const [w, h] = (process.env.SIZE || "640x640").split("x").map(Number);
 const FPS = 25;
+const plant = basename(glbPath, ".glb").toLowerCase();
 const dir = join(outDir, `frames-${name}`);
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
@@ -36,7 +38,7 @@ page.on("pageerror", (e) => console.error(e.message));
 await page.goto(`http://localhost:${server.address().port}/seedling.html`);
 await page.waitForFunction(() => window.ready);
 await page.evaluate(([i, a, b]) => window.setup("/model.glb", i, a, b), [info, w, h]);
-let { frames, bites } = JSON.parse(execFileSync("lune", ["run", join(here, "seedling-frames.luau"), clip, String(FPS)],
+let { frames, bites } = JSON.parse(execFileSync("lune", ["run", join(here, `${plant}-frames.luau`), clip, String(FPS)],
   { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] }));
 if (bites) await page.evaluate((b) => window.balls(b), bites);
 // Eased between keys [[time, value], ...].
@@ -48,6 +50,9 @@ const track = (t, keys) => {
 };
 function camera({ t, at }) {
   const k = (...keys) => track(t, keys);
+  if (clip === "show") return { azimuth: k([0, 42], [3, 58], [5.4, 58], [6, 68], [7.4, 68], [9, 58], [10.6, 66], [12.4, 60]), elevation: 7,
+    distance: k([0, 19], [7.4, 21], [8.6, 24], [12, 22]), aim: [0, 3.3 + at[1] * 0.8, at[2] - k([0, 0.2], [2.9, 0.6], [3.2, 1.8], [5.3, 1.8], [5.8, 0.4])] };
+  if (clip === "slow") return { azimuth: 50, elevation: 6, distance: 17.5, aim: [0, 3.7, -2] };
   if (clip === "move") return { azimuth: 62, elevation: 9, distance: 15.5, aim: [0, 2.7 + at[1] * 0.6, at[2] - 0.5] };
   if (clip === "fly") return { azimuth: 62, elevation: 7, distance: 17, aim: [0, 2.7 + at[1], at[2] - 0.3] };
   if (clip === "bored") return { azimuth: 12, elevation: 14, distance: 12.5, aim: [0, 2.8, -0.35] };

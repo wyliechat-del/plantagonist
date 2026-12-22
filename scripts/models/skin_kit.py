@@ -2,7 +2,7 @@
 
 The creatures are rigid pieces on hinges. The plants have to bend smoothly
 (neck, leaf arms, tentacle legs), so their meshes follow bones instead: each
-point of the mesh is pulled along by one or two bones. Studio's importer
+point of the mesh is pulled along by one to four bones. Studio's importer
 turns the bones in a GLB into Bone objects that a script can move.
 
 Roblox bones can move and turn but not scale, so nothing here scales a bone.
@@ -12,7 +12,7 @@ Axes match Roblox: +Y up, -Z is the front, 1 unit = 1 stud.
 A Model collects pieces. Every piece is a trimesh plus:
   cell, uv    which square of the shared picture (the atlas) colours it, and
               where in the square each point sits (0 to 1 both ways)
-  joints      up to two bones per point, with weights
+  joints      up to four bones per point, with weights
 All pieces added under one mesh name become one MeshPart.
 """
 import io
@@ -121,10 +121,23 @@ class Model:
         first = self.bone_at[f"{name}1"]
         return np.c_[first + i, first + i + 1], np.c_[1 - (q - i), q - i]
 
+    def across_grid(self, name, rows, qs, share, q):
+        """Weights for points on a sheet of bones: `rows` along it, and one
+        at each of the places `qs` across it (-1 to 1). The bones are called
+        name + row + "_" + column, both from 1."""
+        r = np.clip(share, 0, 1) * (rows - 1)
+        i = np.minimum(r.astype(int), rows - 2)
+        c = np.interp(q, qs, np.arange(len(qs)))
+        j = np.minimum(c.astype(int), len(qs) - 2)
+        r, c = r - i, c - j
+        at = lambda a, b: np.array([self.bone_at[f"{name}{x + 1}_{y + 1}"] for x, y in zip(a, b)])
+        return (np.c_[at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)],
+                np.c_[(1 - r) * (1 - c), r * (1 - c), (1 - r) * c, r * c])
+
     def add(self, mesh_name, mesh, cell, uv, skin, line=0.0, angle=40, face=None):
         """line: thickness of the black keyline round this piece (0 = none).
         face: lean the shading this way, so thin parts stay bright all round."""
-        joints, weights = skin
+        joints, weights = (np.pad(a, ((0, 0), (0, 4 - a.shape[1]))) for a in skin)
         idx, normals, faces = smooth_corners(mesh, angle)
         if face is not None:
             normals = normals * 0.35 + np.asarray(face)
@@ -184,7 +197,7 @@ class Model:
             f = np.vstack(all_f)
             j4 = np.zeros((len(v), 4), np.uint16)
             w4 = np.zeros((len(v), 4), np.float32)
-            j4[:, :2], w4[:, :2] = j, w
+            j4[:], w4[:] = j, w
             j4[w4 == 0] = 0
             attr = {"POSITION": accessor(v.astype(np.float32), "VEC3", 5126, 34962, True),
                     "NORMAL": accessor(n.astype(np.float32), "VEC3", 5126, 34962),

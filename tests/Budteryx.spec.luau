@@ -1,0 +1,81 @@
+local Config = require("../src/shared/Config/Budteryx")
+local Model = require("../src/shared/Config/BudteryxModel")
+local Budteryx = require("../src/shared/Rules/BudteryxMotion")
+local Motion = require("../src/shared/Rules/SeedlingMotion")
+
+local DT = 1 / 120
+local SOIL = vector.create(0, Config.stand + Model.size.soilY, 0)
+
+-- Steps a plant for `seconds`; returns its last bones, meshes and controls.
+local function run(seconds, inAir, target)
+	local sim, state = Budteryx.new(Motion, Config, Model), Motion.newState()
+	local bones, show, c
+	for i = 1, math.round(seconds / DT) do
+		c = Budteryx.game(
+			Motion,
+			Config,
+			state,
+			DT,
+			0,
+			1,
+			inAir,
+			0,
+			if inAir then 8 else nil,
+			if inAir then 8 else 0
+		)
+		local bite = if target
+			then Budteryx.bite(Motion, Config.bite, SOIL, target, 0, i * DT)
+			else nil
+		bones, show = Budteryx.step(sim, c, DT, true, bite)
+	end
+	return bones, show, c
+end
+
+return function(t)
+	t.test("Budteryx: every bone in the model gets a place, and no others", function()
+		local bones = run(0.5, false)
+		for name in Model.rest do
+			local f = bones[name]
+			t.expect(f ~= nil, `{name} has no place`)
+			t.expect(vector.magnitude(f.p) < 100, `{name} is far away or not a number`)
+		end
+		for name in bones do
+			t.expect(Model.rest[name] ~= nil, `{name} isn't in the model`)
+		end
+	end)
+
+	t.test(
+		"Budteryx: standing, the feet are on the ground and the inner mouth is hidden",
+		function()
+			local bones, show = run(1, false)
+			for name, f in bones do
+				t.expect(f.p.y > -0.01, `{name} is under the ground`)
+			end
+			t.expectEqual(show.Mouth, false)
+			t.expectEqual(show.Eyes, true)
+		end
+	)
+
+	t.test("Budteryx: a bite puts the mouth, not the flower, at the target", function()
+		local target = vector.create(1, 3, -6)
+		local bones, show = run(Config.bite.shut, false, target)
+		local mouth = vector.magnitude(bones.Mouth.p - target)
+		t.expect(mouth < Config.bite.jaws + 0.3, `the mouth is {mouth} from the target`)
+		t.expect(vector.magnitude(bones.Head.p - bones.Mouth.p) > 1.5, "the stalk didn't stretch")
+		t.expectEqual(show.Mouth, true)
+		t.expectEqual(show.Eyes, false)
+	end)
+
+	t.test("Budteryx: in the air the head goes forward, the tail up and the wings grow", function()
+		local ground, _, still = run(1.5, false)
+		local air, _, flying = run(1.5, true)
+		t.expect(air.Head.p.z < ground.Head.p.z - 1, "the head didn't go forward")
+		local tip = `Tail{Model.count.tail}`
+		t.expect(
+			air[tip].p.y - air.Tail1.p.y > ground[tip].p.y - ground.Tail1.p.y + 0.5,
+			"the tail didn't go up"
+		)
+		t.expectEqual(still.grow, 1)
+		t.expectEqual(flying.grow, Config.air.wings)
+	end)
+end

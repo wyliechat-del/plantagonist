@@ -228,6 +228,27 @@ local function names(prefix: string, count: number): { string }
 	return list
 end
 
+-- The maths, for the other plants' motion (Rules/BudteryxMotion).
+SeedlingMotion.maths = table.freeze({
+	lerp = lerp,
+	smooth = smooth,
+	unit = unit,
+	turnAbout = turnAbout,
+	spin = spin,
+	facing = facing,
+	dir = dir,
+	put = put,
+	child = child,
+	newSpring = newSpring,
+	chase = chase,
+	newSpring3 = newSpring3,
+	chase3 = chase3,
+	bend = bend,
+	relax = relax,
+	lay = lay,
+	names = names,
+})
+
 -- What the plant does when nothing else is going on.
 function SeedlingMotion.rest(): Controls
 	return {
@@ -308,8 +329,8 @@ function SeedlingMotion.new(model: any): Sim
 			z = v3(petal.z[1], petal.z[2], petal.z[3]),
 		}
 	end
-	local function place(list: { number }): vector
-		return v3(list[1], list[2], list[3])
+	local function place(list: { number }?): vector?
+		return if list then v3(list[1], list[2], list[3]) else nil
 	end
 	return {
 		model = model,
@@ -468,7 +489,7 @@ function SeedlingMotion.step(
 
 	-- Eyes: gaze, and lids that droop at a slant.
 	local eye = sim.eye
-	for _, side in SIDES do
+	for _, side in if eye then SIDES else {} do
 		local n, s = side[1], side[2]
 		local at = child(h, v3(eye.at[1] * s, eye.at[2], eye.at[3]))
 		bones[`Eye{n}`] =
@@ -542,7 +563,9 @@ function SeedlingMotion.step(
 		end
 		local a = rad(sweep)
 		lay(bones, sim[`Leaf{n}`], relax(points, 3), dir(body, v3(sin(a), 0, s * cos(a))), 0)
-		bones[`Sprig{n}`] = spin(child(body, sim[`sprig{n}`]), body.x, rad(sprig) * s)
+		if sim.sprigR then
+			bones[`Sprig{n}`] = spin(child(body, sim[`sprig{n}`]), body.x, rad(sprig) * s)
+		end
 	end
 
 	-- Legs: from the hip down to the heel, then the leaf foot along the

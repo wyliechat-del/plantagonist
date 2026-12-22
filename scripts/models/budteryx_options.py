@@ -79,10 +79,10 @@ def curve(points, n=40):
     return np.stack([np.interp(np.linspace(0, at[-1], n), at, q[:, i]) for i in range(3)], 1), at[-1]
 
 
-def along(points, width, thick, across, fold, sections=10):
+def along(points, width, thick, across, fold, sections=10, count=40):
     """A leaf or stem laid along a line of points. width, thick: (share,
     size) keys. Returns the mesh and each point's share and across place."""
-    line, _ = curve(points)
+    line, _ = curve(points, count)
     s = np.linspace(0, 1, len(line))
     m, side = bent_strip(s, np.interp(s, *zip(*width)), np.interp(s, *zip(*thick)), fold, sections=sections)
     t = np.gradient(line, axis=0)
