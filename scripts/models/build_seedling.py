@@ -578,15 +578,15 @@ def build():
     # Collar: rounded petals, cupped forward a little.
     for k in range(PETALS):
         s = np.linspace(0, 1, 9)
-        length = 0.86 + 0.05 * (-1) ** k
-        w = 0.05 + 0.265 * np.sin(np.clip(s * 1.02, 0, 1) ** 1.25 * math.pi * 0.93) ** 0.75
+        length = 0.68 + 0.05 * (-1) ** k
+        w = 0.045 + 0.205 * np.sin(np.clip(s * 1.02, 0, 1) ** 1.25 * math.pi * 0.93) ** 0.75
         w[-1] = 0.07
         m, across = bent_strip(s * length, w, np.full(9, 0.032), 0.22, sections=8)
         m.vertices[:, 2] -= 0.10 * (m.vertices[:, 1] / length) ** 2
         share = m.vertices[:, 1] / length
         m.apply_transform(petal_rest[k])
         m.fix_normals()
-        M.add("Plant", m, "petal", np.c_[share * 0, share], M.rigid(f"Petal{k + 1}", len(share)), 0.017, angle=70, face=(0, 0.5, -0.8))
+        M.add("Plant", m, "petal", np.c_[share * 0, share], M.rigid(f"Petal{k + 1}", len(share)), 0.017, angle=70)
 
     # Leaves: the two arms, and two small sprigs.
     def leaf_shape(length, wide, count):

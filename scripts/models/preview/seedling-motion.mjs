@@ -173,7 +173,7 @@ class Plant {
     // bows instead of folding.
     const reach = Math.min(size.neckLength, len(sub(top, soil)) * 1.16 + 0.12);
     const neckIn = unit(add(mul(h.z, -1), h.y, c.nape));
-    lay(bones, "Neck", count.neck, bend(soil, unit(add(body.y, dir(body, c.neckLean))), top, neckIn, reach, 0.85), body.x);
+    lay(bones, "Neck", count.neck, relax(bend(soil, unit(add(body.y, dir(body, c.neckLean))), top, neckIn, reach, 0.85), 36), body.x);
 
     // Eyes: gaze, and lids that droop at a slant.
     const look = head.eyeLook ?? {};
@@ -366,8 +366,8 @@ function wake(t) {
   c.view = {
     azimuth: k([0, 40], [S - 0.2, 40], [W.inhale, 46], [W.roar + 0.1, 40], [W.snap, 36], [W.end, 34]),
     elevation: k([0, 13], [S, 11], [W.land, 9], [W.end, 8]),
-    distance: k([0, 10.6], [W.brace, 11], [S + 0.06, 14], [S + 0.3, 16], [W.land, 14.6], [W.inhale, 12.8], [W.roar - 0.1, 14], [W.roar + 0.15, 12.2], [W.snap + 0.1, 12.2], [W.end, 11.4]),
-    aim: [0, k([0, 1.95], [S, 2.1], [S + 0.06, 2.6], [S + 0.3, 3.55], [W.land, 3.0], [W.inhale, 2.6], [W.roar - 0.1, 3.15], [W.roar + 0.15, 2.6], [W.end, 2.55]) + 0.03 * c.tremble * sin(t * 88), -0.35] };
+    distance: k([0, 10.6], [W.brace, 11], [S + 0.06, 14], [S + 0.3, 16], [W.land, 14.6], [W.inhale, 12.8], [W.roar - 0.1, 14], [W.roar + 0.15, 12.2], [W.snap + 0.1, 12.2], [W.end, 11.4]) * k([0.8, 1], [1.4, 1.1]),
+    aim: [0, k([0, 1.95], [S, 2.1], [S + 0.06, 2.6], [S + 0.3, 3.55], [W.land, 3.0], [W.inhale, 2.6], [W.roar - 0.1, 3.15], [W.roar + 0.15, 2.6], [W.end, 2.55]) + k([0.8, 0], [1.4, 0.4]) + 0.03 * c.tremble * sin(t * 88), -0.35] };
   return c;
 }
 
@@ -459,7 +459,7 @@ function move(t, state) {
   state.next = {};
   c.show = { PotWhole: false, Cracks: true, Shards: false };
   c.view = { azimuth: k([0, 52], [M.crouch, 40], [M.leap + 0.5, 22], [M.land + 0.4, 28], [M.end, 50]), elevation: k([0, 10], [M.leap + 0.4, 7], [M.end, 10]),
-    distance: k([0, 11.6], [M.leap, 12.4], [M.leap + 0.15, 16], [M.leap + 0.6, 16], [M.land + 0.3, 12.6], [M.end, 11.6]), aim: [0, 2.35 + air * 0.85, state.z - 0.5] };
+    distance: k([0, 11.6], [M.leap, 12.4], [M.leap + 0.15, 16], [M.leap + 0.6, 16], [M.land + 0.3, 12.6], [M.end, 11.6]) * 1.1, aim: [0, 2.7 + air * 0.85, state.z - 0.5] };
   return c;
 }
 
