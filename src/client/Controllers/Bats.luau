@@ -9,9 +9,10 @@
 	The wings play the stroke and glide loop (Config/BatMoves). In a
 	fright (`FleeStart`, `FleeSeconds` on the root) they play the flee's
 	quick strokes and glide, blended in and out over
-	BatModel.fleeBlendSeconds. Near the potting shed the wings hold the
-	stroke's narrowest pose (BatModel.tuckStroke) to fit through the doors,
-	and the stroke carries on from there after it.
+	BatModel.fleeBlendSeconds. At each potting shed door the wings hold
+	the stroke's narrowest pose (BatModel.tuckStroke) to fit through, the
+	bat glides between the doors, and the stroke carries on from the
+	narrow pose after it.
 
 	While the wings aren't flapping the client sets `Gliding` on the root
 	(locally), so Controllers/CreatureSounds only plays the flap sound
@@ -85,6 +86,8 @@ end
 -- where the stroke ends and the glide begins.
 local tuckShare = BatModel.tuckStroke * BatMoves.strokeSeconds / BatMoves.loopSeconds
 local strokeShare = BatMoves.strokes * BatMoves.strokeSeconds / BatMoves.loopSeconds
+-- The glide's middle: the wings' pose inside the shed.
+local glideShare = (strokeShare + 1) / 2
 
 -- Parts can reach the client a few at a time (streaming), so this runs
 -- again whenever one arrives; a part missed here would stay behind.
@@ -229,12 +232,14 @@ local function step(dt: number)
 			)
 		end
 
-		-- Near the shed the wings hold their narrowest pose; the stroke
-		-- goes on from there afterwards.
+		-- At each shed door the wings hold their narrowest pose, and
+		-- between the doors the bat glides (build 27G, Wylie); the stroke
+		-- goes on from the narrow pose once it is out.
 		local position = level.Position
 		local tuck =
-			BatFlight.tuck(shed, BatModel.tuckMargin, BatModel.tuckEase, position.X, position.Z)
-		if tuck >= 0.999 then
+			BatFlight.doorTuck(shed, BatModel.tuckMargin, BatModel.tuckEase, position.X, position.Z)
+		local inside = BatFlight.inBox(shed, position.X, position.Z)
+		if tuck >= 0.999 or inside then
 			state.clock = tuckShare * BatMoves.loopSeconds
 		else
 			state.clock += dt
@@ -243,7 +248,7 @@ local function step(dt: number)
 
 		local flapping = if elapsed
 			then elapsed < BatMoves.fleeClimbSeconds
-			else share < strokeShare and tuck < 0.5
+			else share < strokeShare and tuck < 0.5 and not inside
 		if state.gliding ~= not flapping then
 			state.gliding = not flapping
 			root:SetAttribute("Gliding", not flapping)
@@ -254,7 +259,7 @@ local function step(dt: number)
 		local mirror = signs.X * signs.Y * signs.Z
 		local turns = {}
 		for index, group in BatMoves.groups do
-			local current = pose(group.loop, share)
+			local current = pose(group.loop, if inside then glideShare else share)
 			if tuck > 0 then
 				current = blend(current, pose(group.loop, tuckShare), tuck)
 			end

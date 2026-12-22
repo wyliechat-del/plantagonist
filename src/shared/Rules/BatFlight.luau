@@ -155,15 +155,23 @@ function BatFlight.lift(elapsed: number, climb: number, glide: number): number
 	return f * f * (3 - 2 * f)
 end
 
--- How far into the shed tuck a bat at (x, z) is (0 to 1): 1 within
--- `margin` studs of the box { x0, z0, x1, z1 }, easing to 0 over the
--- next `ease` studs.
-function BatFlight.tuck(box: any, margin: number, ease: number, x: number, z: number): number
-	local outX = math.max(box.x0 - x, 0, x - box.x1)
-	local outZ = math.max(box.z0 - z, 0, z - box.z1)
-	local out = math.sqrt(outX * outX + outZ * outZ)
+-- How far into a door tuck a bat at (x, z) is (0 to 1), for a shed box
+-- { x0, z0, x1, z1 } with a door in the middle of each end wall (x0 and
+-- x1): 1 within `margin` studs of either door, easing to 0 over the next
+-- `ease` studs (build 27G, Wylie: folded at each door, a glide inside).
+function BatFlight.doorTuck(box: any, margin: number, ease: number, x: number, z: number): number
+	local middle = (box.z0 + box.z1) / 2
+	local out = math.huge
+	for _, doorX in { box.x0, box.x1 } do
+		out = math.min(out, math.sqrt((x - doorX) ^ 2 + (z - middle) ^ 2))
+	end
 	local f = math.clamp((margin + ease - out) / ease, 0, 1)
 	return f * f * (3 - 2 * f)
+end
+
+-- Whether (x, z) is inside the box { x0, z0, x1, z1 }.
+function BatFlight.inBox(box: any, x: number, z: number): boolean
+	return x >= box.x0 and x <= box.x1 and z >= box.z0 and z <= box.z1
 end
 
 -- The roll into a turn (degrees) for a `turn` of radians a stud:

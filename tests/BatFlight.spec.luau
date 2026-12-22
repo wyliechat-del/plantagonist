@@ -54,14 +54,19 @@ return function(t)
 		t.expectEqual(BatFlight.lift(3.65, 1.65, 2), 0)
 	end)
 
-	t.test("the wings tuck near the shed and open away from it", function()
+	t.test("the wings tuck at the shed doors and open away from them", function()
 		local shed = Map.Grassland.shed
 		local middle = (shed.z0 + shed.z1) / 2
-		t.expectEqual(BatFlight.tuck(shed, 6, 4, 250, middle), 1)
-		t.expectEqual(BatFlight.tuck(shed, 6, 4, shed.x0 - 6, middle), 1)
-		local easing = BatFlight.tuck(shed, 6, 4, shed.x0 - 8, middle)
+		t.expectEqual(BatFlight.doorTuck(shed, 6, 4, shed.x0, middle), 1)
+		t.expectEqual(BatFlight.doorTuck(shed, 6, 4, shed.x1 + 6, middle), 1)
+		t.expectEqual(BatFlight.doorTuck(shed, 6, 4, shed.x0 + 6, middle), 1)
+		local easing = BatFlight.doorTuck(shed, 6, 4, shed.x0 - 8, middle)
 		t.expect(easing > 0 and easing < 1)
-		t.expectEqual(BatFlight.tuck(shed, 6, 4, shed.x0 - 10, middle), 0)
+		t.expectEqual(BatFlight.doorTuck(shed, 6, 4, shed.x0 - 10, middle), 0)
+		-- Open (gliding) in the middle of the shed.
+		t.expectEqual(BatFlight.doorTuck(shed, 6, 4, (shed.x0 + shed.x1) / 2, middle), 0)
+		t.expect(BatFlight.inBox(shed, (shed.x0 + shed.x1) / 2, middle))
+		t.expect(not BatFlight.inBox(shed, shed.x0 - 1, middle))
 	end)
 
 	t.test("the grassland bat flies through both shed doors", function()

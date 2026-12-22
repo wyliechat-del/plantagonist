@@ -45,6 +45,11 @@ BatModel.height = 6
 BatModel.obstacleReach = 8
 BatModel.obstacleGap = 2.5
 BatModel.smoothStuds = 8
+-- Hollow logs are flown over (build 27G, Wylie): rays look down from
+-- `logRayHeight` above the ground under the bat's middle and under each
+-- wing, `wingReach` out (its wings are about 8.6 across).
+BatModel.logRayHeight = 20
+BatModel.wingReach = 4.3
 -- Studs between the height samples taken along each path at the start.
 BatModel.sampleStuds = 2
 
@@ -71,9 +76,11 @@ BatModel.bankFollow = 6
 
 -- Through the potting shed (Wylie: line up the doors with the narrow point
 -- of the stroke, even if the stroke pauses): within `tuckMargin` studs of
--- the shed the wings hold the stroke's pose at `tuckStroke` (share of the
--- stroke, about 3.2 studs across), easing into it over the `tuckEase`
--- studs before that, and out of it the same way after.
+-- either door the wings hold the stroke's pose at `tuckStroke` (share of
+-- the stroke, about 3.2 studs across), easing into it over the `tuckEase`
+-- studs before that, and out of it the same way after. Between the doors
+-- it glides, wings out (build 27G, Wylie; until then they stayed folded
+-- the whole way through).
 BatModel.tuckStroke = 0.4
 BatModel.tuckMargin = 6
 BatModel.tuckEase = 4

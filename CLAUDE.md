@@ -85,3 +85,8 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   a repeated function name in any Rules module, and MapBuilder.start runs
   each part through `buildStep`, so one failure is named in Output and the
   rest still builds. Search for a name before adding a function.
+- A downward ray that starts inside a part doesn't hit it. The flying
+  bat's height ray starts `obstacleReach` (8) over the ground, so it
+  missed the hollow logs (12 tall) and the forest rock piles (up to 9.5)
+  and flew through them (fixed in build 27G). Logs now get their own rays from
+  higher up (`BatModel.logRayHeight`); paths keep clear of rock piles.

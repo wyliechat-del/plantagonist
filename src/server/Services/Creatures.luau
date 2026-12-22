@@ -1883,6 +1883,10 @@ local batRayParams = RaycastParams.new()
 batRayParams.FilterType = Enum.RaycastFilterType.Exclude
 batRayParams.IgnoreWater = true
 
+-- The hollow logs, which a flying bat goes over (build 27G).
+local batLogParams = RaycastParams.new()
+batLogParams.FilterType = Enum.RaycastFilterType.Include
+
 -- The first solid thing a ray from `from` along `direction` meets, looking
 -- past see-through parts. Returns where, or nil.
 local function batRay(from: Vector3, direction: Vector3): Vector3?
@@ -1911,12 +1915,18 @@ end
 -- it; over the river it is the water (under the bridges, not their
 -- decks); ground much higher than the map's floor where the loop passes
 -- close to a cliff is the cliff top, not ground, so it is the floor too.
+-- A hollow log under any part of the wings is flown over (build 27G: the
+-- height ray started inside the log, so the bat went through it).
 local function batLoop(points: { { number } }): BatLoop
 	local path = BatFlight.sample(points, BatPaths.step)
 	local cruise, roofs = {}, {}
 	local reach = BatModel.obstacleReach
 	for n = 1, path.count do
 		local x, z = path.x[n], path.z[n]
+		local ahead, behind = n % path.count + 1, (n - 2) % path.count + 1
+		local across =
+			Vector3.new(-(path.z[ahead] - path.z[behind]), 0, path.x[ahead] - path.x[behind])
+		across = if across.Magnitude > 0 then across.Unit else Vector3.xAxis
 		local ground = if MapRules.inTunnel(Map, HillsShape, x, z)
 			then Map.groundY
 			else MapBuilder.groundUnderBridgesY(x, z, true)
@@ -1930,12 +1940,20 @@ local function batLoop(points: { { number } }): BatLoop
 			height = math.max(height, low.Y + BatModel.obstacleGap)
 			clear = math.max(clear, low.Y + 0.1)
 		end
-		cruise[n] = height
-		local roof = ground + BatModel.fleeHeight
-		local hit = batRay(Vector3.new(x, clear, z), Vector3.new(0, BatModel.fleeHeight + reach, 0))
-		if hit then
-			roof = math.min(roof, hit.Y - BatModel.ceilingGap)
+		local logReach = BatModel.logRayHeight
+		for _, side in { -1, 0, 1 } do
+			local from = Vector3.new(x, ground + logReach, z) + across * (side * BatModel.wingReach)
+			local log = workspace:Raycast(from, Vector3.new(0, -logReach - 0.5, 0), batLogParams)
+			if log then
+				height = math.max(height, log.Position.Y + BatModel.obstacleGap)
+				clear = math.max(clear, log.Position.Y + 0.1)
+			end
 		end
+		cruise[n] = height
+		-- The lowest it may go under anything over it (with nothing over
+		-- it, the map's wall height: open sky).
+		local hit = batRay(Vector3.new(x, clear, z), Vector3.new(0, BatModel.fleeHeight + reach, 0))
+		local roof = if hit then hit.Y - BatModel.ceilingGap else ground + Map.wallHeight
 		-- Kept negative so easing takes the lowest nearby: the bat is under
 		-- a roof's edge before it gets there.
 		roofs[n] = -roof
@@ -1944,10 +1962,14 @@ local function batLoop(points: { { number } }): BatLoop
 	cruise = BatFlight.ease(cruise, smooth)
 	roofs = BatFlight.ease(roofs, smooth)
 	local tops = {}
+	-- A fright climbs `fleeHeight` over the ground, or over what it is
+	-- flying over (a log), up to the roof.
+	local climb = BatModel.fleeHeight - BatModel.height
 	for n = 1, path.count do
 		local roof = -roofs[n]
-		cruise[n] = math.min(cruise[n], roof)
-		tops[n] = math.max(cruise[n], roof)
+		local height = cruise[n]
+		cruise[n] = math.min(height, roof)
+		tops[n] = math.max(cruise[n], math.min(height + climb, roof))
 	end
 	return { path = path, cruise = cruise, top = tops }
 end
@@ -2989,6 +3011,7 @@ function Creatures.start()
 		spawnRoosting(roost)
 	end
 	batRayParams.FilterDescendantsInstances = { folder }
+	batLogParams.FilterDescendantsInstances = { MapBuilder.hollowLogs() :: Instance }
 	for _, plant in Plants.all() do
 		if plant.root.Parent then
 			batRayParams:AddToFilter(plant.root.Parent)

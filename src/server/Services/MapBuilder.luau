@@ -5803,6 +5803,12 @@ function MapBuilder.shotParams(): RaycastParams
 	return shotParams
 end
 
+-- The hollow logs' folder (the flying bats go over them), or nil before
+-- the map is built.
+function MapBuilder.hollowLogs(): Instance?
+	return folder:FindFirstChild("HollowLogs")
+end
+
 function MapBuilder.biteParams(): RaycastParams
 	return biteParams
 end
