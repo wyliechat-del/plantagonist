@@ -171,23 +171,23 @@ local function boneWorld(bone: Bone): CFrame
 end
 
 -- How an imported model stands now (Rules/Rig), from its two leg roots and
--- its head.
+-- the bone at its top.
 local function placingOf(look: RigLook, bones: { [string]: Bone }): Rig.Placing?
 	local prefix = look.config.bonePrefix
 	local right = bones[prefix .. "LegR1"]
 	local left = bones[prefix .. "LegL1"]
-	local head = bones[prefix .. "Head"]
-	if not (right and left and head) then
+	local top = bones[prefix .. look.config.topBone]
+	if not (right and left and top) then
 		return nil
 	end
 	local rest = look.rest
 	return Rig.solve(
 		boneWorld(right).Position :: any,
 		boneWorld(left).Position :: any,
-		boneWorld(head).Position :: any,
+		boneWorld(top).Position :: any,
 		rest.LegR1[1],
 		rest.LegR1[2],
-		rest.Head[2]
+		rest[look.config.topBone][2]
 	)
 end
 
@@ -237,7 +237,7 @@ local function buildRig(look: RigLook, visual: Model, root: BasePart, humanoid: 
 			count += 1
 		end
 		tellOnce(
-			`{config.model} has {count} bones but its legs and head don't fit; level {level} keeps the placeholder.`,
+			`{config.model} has {count} bones but its legs and {config.topBone} are missing or don't fit; level {level} keeps the placeholder.`,
 			true
 		)
 		model:Destroy()
@@ -369,7 +369,10 @@ local function buildRig(look: RigLook, visual: Model, root: BasePart, humanoid: 
 
 	local missing = {}
 	for name in look.rest :: any do
-		if bones[config.bonePrefix .. name] == nil then
+		if
+			bones[config.bonePrefix .. name] == nil
+			and table.find(config.unskinned, name) == nil
+		then
 			table.insert(missing, name)
 		end
 	end

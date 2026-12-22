@@ -16,6 +16,12 @@ Seedling.model = "Seedling"
 -- are named `bonePrefix` + name.
 Seedling.tag = "BendyPlant"
 Seedling.bonePrefix = "Bone"
+-- The game finds how the import was turned and scaled from the two leg
+-- roots and this bone, straight over their middle. All three must move part
+-- of the mesh: Studio's import leaves out bones that don't, and `unskinned`
+-- lists those.
+Seedling.topBone = "Head"
+Seedling.unskinned = table.freeze({})
 -- The levels that use this model. The rest keep the placeholder look until
 -- their own models are made.
 Seedling.levels = table.freeze({ 1 })

@@ -82,7 +82,7 @@ type State = {
 	meshes: { [string]: { BasePart } },
 	anchors: { { weld: Weld, bone: string } },
 	-- Two bones that tell the model's size, and that size (see measure).
-	head: Bone?,
+	top: Bone?,
 	leg: Bone?,
 	units: number,
 	sim: any,
@@ -209,13 +209,13 @@ end
 -- Studs per unit of the model as it is now, measured between two of its
 -- bones: it changes with the plant's scale.
 local function measure(state: State): number
-	local head, leg = state.head, state.leg
-	if head == nil or leg == nil or head.Parent == nil or leg.Parent == nil then
+	local top, leg = state.top, state.leg
+	if top == nil or leg == nil or top.Parent == nil or leg.Parent == nil then
 		return 0
 	end
 	local restOf = state.look.restOf
-	return (boneWorld(head).Position - boneWorld(leg).Position).Magnitude
-		/ (restOf.Head.Position - restOf.LegR1.Position).Magnitude
+	return (boneWorld(top).Position - boneWorld(leg).Position).Magnitude
+		/ (restOf[state.look.config.topBone].Position - restOf.LegR1.Position).Magnitude
 end
 
 -- Lists the model's bones, meshes and anchors. They can arrive a few at a
@@ -237,7 +237,8 @@ local function relist(state: State)
 		return
 	end
 	state.frame = found
-	state.head = visual:FindFirstChild(Seedling.bonePrefix .. "Head", true) :: Bone?
+	local topName = Seedling.bonePrefix .. state.look.config.topBone
+	state.top = visual:FindFirstChild(topName, true) :: Bone?
 	state.leg = visual:FindFirstChild(Seedling.bonePrefix .. "LegR1", true) :: Bone?
 	local units = measure(state)
 	state.units = units
@@ -296,7 +297,7 @@ local function newState(character: Model): State
 		bones = {},
 		meshes = {},
 		anchors = {},
-		head = nil,
+		top = nil,
 		leg = nil,
 		units = 0,
 		sim = look.new(),

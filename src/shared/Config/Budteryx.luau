@@ -13,6 +13,10 @@ local Budteryx = {}
 -- name. Without it, level 2 keeps the placeholder look.
 Budteryx.model = "Budteryx"
 Budteryx.bonePrefix = "Bone"
+-- The head bone moves nothing itself (the petals do), so Studio leaves it
+-- out when it imports the model. The top of the neck measures it instead.
+Budteryx.topBone = "Neck12"
+Budteryx.unskinned = table.freeze({ "Head" })
 Budteryx.levels = table.freeze({ 2 })
 -- Level 2 is character scale 0.8, so this makes it as tall standing as the
 -- placeholder was (about 5.9 studs).

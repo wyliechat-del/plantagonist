@@ -123,3 +123,8 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
 - Don't name a part of a plant's look after one of the character's own parts
   ("Head"). Studio repeated "Several joints in '<plant>' move a part named
   'Head'" in Output until build 30. They are PlantHead and PlantPot now.
+- Studio's 3D import leaves out bones that move no part of the mesh (unless
+  "Keep Zero Influence Bones" is ticked). Budteryx's head bone went missing
+  that way, and level 2 kept the placeholder in build 30. The bones that the
+  game measures a model by (`LegR1`, `LegL1`, `topBone`) must have mesh on
+  them; `tests/PlantImport.spec.luau` checks each `.glb`.
