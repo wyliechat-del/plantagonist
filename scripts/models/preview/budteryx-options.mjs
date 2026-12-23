@@ -9,11 +9,12 @@
 // Its draft 2 (option 5): NAME=bushiraptor-draft-2 COLS=2 ASPECT=1.4 VIEWS=shut5,stand5,front5,target5,walk5,fly5
 // Snaposauras Rex (snaposauras_options.py): PRE=snaposauras-option COLS=2 ASPECT=1.25 VIEWS=shut6,side6,front6,face6,bite6,chest6,walk6,fly6
 // Its draft 2 (option 5): NAME=snaposauras-draft-2 COLS=3 ASPECT=1.25 SIZE=800 SCALE=1.15 VIEWS=shut6,side6,front6,face6,top6,back6,bite6,walk6,fly6
+// Its draft 3 (option 6): NAME=snaposauras-draft-3 and the same with VIEWS=shut7,side7,front7,face7,look7,chest7,top7,bite7,fly7
 // Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front, COLS=how many side by side,
 // ASPECT=1 (width over height of each picture)
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join, extname } from "node:path";
 const here = new URL(".", import.meta.url).pathname;
 const { chromium } = createRequire(here + "/render.mjs")("playwright");
@@ -68,6 +69,16 @@ const VIEWS = {
   fly6: { model: "fly", azimuth: 34, elevation: 26, distance: 36, aim: [0, 9.0, 0], sun: [-5, -9, 22], up: 2.5, wide: 13 },
   back6: { model: "shut", azimuth: 140, elevation: 14, distance: 36, aim: [0, 5.2, 0.6], sun: [7, 6, 17], wide: 13 },
   face6: { model: "shut", azimuth: 34, elevation: 6, distance: 14, aim: [0, 3.0, -7.2], sun: [-5, -9, 17], wide: 13 },
+  // Its draft 3 holds its head up, further forward.
+  shut7: { model: "shut", azimuth: 48, elevation: 7, distance: 32, aim: [0, 5.9, -1.4], sun: [-5, -9, 17], wide: 13 },
+  side7: { model: "shut", azimuth: 90, elevation: 4, distance: 37, aim: [0, 5.7, -1.0], sun: [6, -7, 17], wide: 13 },
+  front7: { model: "shut", azimuth: -14, elevation: 13, distance: 30, aim: [-0.4, 5.6, -1.5], sun: [-4, -9, 17], wide: 13 },
+  face7: { model: "shut", azimuth: 42, elevation: 9, distance: 11.5, aim: [0, 6.8, -7.6], sun: [-5, -9, 17], wide: 13 },
+  look7: { model: "shut", azimuth: 8, elevation: 22, distance: 12, aim: [0, 6.9, -7.6], sun: [-5, -9, 17], wide: 13 },
+  chest7: { model: "shut", azimuth: 66, elevation: 0, distance: 15, aim: [0, 5.6, -3.0], sun: [-6, -7, 14], wide: 13 },
+  top7: { model: "shut", azimuth: 118, elevation: 30, distance: 20, aim: [0, 7.9, -1.4], sun: [6, -7, 17], wide: 13 },
+  bite7: { model: "bite", azimuth: 52, elevation: 3, distance: 29, aim: [0, 6.4, -7.6], sun: [-5, -9, 17], wide: 13 },
+  fly7: { model: "fly", azimuth: 34, elevation: 26, distance: 37, aim: [0, 9.0, -0.4], sun: [-5, -9, 22], up: 2.5, wide: 13 },
   top6: { model: "shut", azimuth: 60, elevation: 42, distance: 17, aim: [0, 7.4, -0.8], sun: [-5, -9, 17], wide: 13 },
   chest6: { model: "shut", azimuth: 62, elevation: 0, distance: 14, aim: [0, 5.4, -2.6], sun: [-6, -7, 14], wide: 13 },
   front: { model: "shut", azimuth: 8, elevation: 5, distance: 19.5, aim: [0, 3.35, 0] },
@@ -97,6 +108,9 @@ for (const n of which) {
     await page.waitForFunction(() => window.ready);
     await page.evaluate(([u, s, t]) => window.setup(u, {}, s, t), [`/models/option${n}-${view.model}.glb`, size * scale, tall * scale]);
     if (view.balls) await page.evaluate((b) => window.balls(b), view.balls);
+    const about = join(models, `option${n}-${view.model}.json`);
+    const { glow } = existsSync(about) ? JSON.parse(readFileSync(about)) : {};
+    if (glow?.length) await page.evaluate(([g, up]) => window.glow(g, up), [glow, view.up ?? 0]);
     shots.push(await page.evaluate(([p, w]) => window.frame(p, w), [{ bones: { Pot: [...identity.slice(0, 13), view.up ?? 0, 0, 1] }, show: {} }, view]));
     await page.close();
   }

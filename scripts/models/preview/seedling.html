@@ -79,12 +79,31 @@ function dress(model, bones, meshes) {
       o.receiveShadow = !line;
       const map = o.material.map;
       if (map) { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; }
-      o.material = line ? new THREE.MeshBasicMaterial({ color: 0x0c140a })
+      o.material = o.name.startsWith("Glow") ? new THREE.MeshBasicMaterial({ map }) : line ? new THREE.MeshBasicMaterial({ color: 0x0c140a })
         : new THREE.MeshStandardMaterial({ map, roughness: o.name === "Eyes" ? 0.25 : 0.62 });
       meshes[o.name] = o;
     }
   });
 }
+
+// What shines, over the model's own colour: [x, y, z, size].
+window.glow = (list, up) => {
+  const spot = document.createElement("canvas");
+  spot.width = spot.height = 128;
+  const g = spot.getContext("2d"), fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [at, a] of [[0, 0.75], [0.25, 0.45], [0.55, 0.16], [1, 0]]) fade.addColorStop(at, `rgba(255,${Math.round(170 - at * 90)},30,${a})`);
+  g.fillStyle = fade; g.fillRect(0, 0, 128, 128);
+  const map = new THREE.CanvasTexture(spot);
+  map.colorSpace = THREE.SRGBColorSpace;
+  for (const [x, y, z, r] of list) {
+    const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthWrite: false, fog: false }));
+    halo.position.set(x, y + up, z);
+    halo.scale.setScalar(r * 2);
+    const light = new THREE.PointLight(0xff8a20, r > 1 ? 16 : 0.35, r * 3.2, 1.6);
+    light.position.copy(halo.position);
+    scene.add(halo, light);
+  }
+};
 
 // What it bites, to show the reach: [x, y, z, radius].
 const bitten = [];
