@@ -322,7 +322,9 @@ function BudteryxMotion.step(
 
 	-- The inner mouth, on its stalk.
 	local out = if bite then bite.stalk else 0
-	local home = put(head, v3(0, 0.05, 0.12))
+	-- Bored, it sits further forward, over the backs of the eyes.
+	local B = config.bored
+	local home = put(head, v3(0, 0.05 + B.mouthUp * sim.apart, 0.12 - B.mouthOut * sim.apart))
 	local mouthAt = if bite then home + (bite.mouth - home) * out else home
 	local tip = facing(ORIGIN, 0, jaw * 0.42, 0)
 	local mouth = child({ p = mouthAt, x = head.x, y = head.y, z = head.z }, ORIGIN, tip)

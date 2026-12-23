@@ -28,6 +28,7 @@ import sys
 
 import numpy as np
 import trimesh
+from scipy.spatial import cKDTree
 from scipy.spatial.transform import Rotation
 from trimesh.transformations import euler_matrix, rotation_matrix
 
@@ -52,6 +53,12 @@ SEPALS = 6
 ROWS = 5                                    # bones along each petal
 # Bones across: more on the top petal, which wraps furthest round.
 ACROSS = [(-1, -.5, 0, .5, 1)] + [(-1, 0, 1)] * 4
+# The upper lid turns from open to 14 degrees wider. Shut is 46 the other way,
+# but what that needs of its back isn't kept: it would show inside the head.
+# A second skin just under it, that stays still, is there when it shuts; it
+# starts this many degrees further back.
+LID_TURNS = (0, 14)
+UNDER_LID = 16
 # The flaps: how far along the petals they are (0 to 1), how high the corners of
 # the smile are (degrees), how low its middle, and how far they bulge forwards.
 FLAP_AT, SMILE_CORNER, SMILE_LOW, FLAP_BULGE = 0.68, 14, -0.13, 0.16
@@ -204,7 +211,39 @@ def build():
         hinge = edge(90 if name == "FlapTop" else -90)
         M.bone(name, at(HEAD_AT + (0, middle_y + hinge[1], flap_z)))
 
-    # Eyes on the top petal, each following one of its bones.
+    # Eyes on the top petal, each following one of its bones. What would hang
+    # down inside the head is cut away, or it shows when the lips part.
+    s, q = np.meshgrid(np.linspace(.02, .98, 90), np.linspace(-1, 1, 90), indexing="ij")
+    skin_at = bud.shut(O["petals"][0], s, q)
+    skin_out = np.cross(np.gradient(skin_at, axis=1), np.gradient(skin_at, axis=0))
+    skin_out /= np.maximum(np.linalg.norm(skin_out, axis=2, keepdims=True), 1e-9)
+    skin_at, skin_out = skin_at.reshape(-1, 3), skin_out.reshape(-1, 3)
+    if (skin_out * (skin_at - (0, 0, skin_at[:, 2].mean()))).sum(1).mean() < 0:
+        skin_out = -skin_out
+    near_skin = cKDTree(skin_at)
+
+    def height(v):
+        """How far points in the head's space are outside the top petal, and
+        which way out is."""
+        _, i = near_skin.query(v - HEAD_AT)
+        return ((v - HEAD_AT - skin_at[i]) * skin_out[i]).sum(1), skin_out[i]
+
+    def trim(m, uv, turns, pivot, tuck_in):
+        """Cuts away what stays inside the head at all the lid's `turns`
+        (degrees), and tucks the cut edge `tuck_in` into the petal."""
+        outside = np.zeros(len(m.vertices), bool)
+        for turn in turns:
+            v = trimesh.transform_points(m.vertices, pivot @ rotation_matrix(rad(turn), (1, 0, 0)) @ np.linalg.inv(pivot))
+            outside |= height(v)[0] > -.01
+        faces = m.faces[outside[m.faces].any(1)]
+        used, faces = np.unique(faces, return_inverse=True)
+        v = m.vertices[used].copy()
+        deep, way = height(v)
+        tuck = ~outside[used] & (deep < -tuck_in)
+        v[tuck] -= way[tuck] * (deep[tuck] + tuck_in)[:, None]
+        cut = trimesh.Trimesh(v, faces.reshape(-1, 3), process=False)
+        return cut, uv[used]
+
     e = O["eye"]
     eyes = {}
     for n, s in (("R", 1), ("L", -1)):
@@ -228,7 +267,12 @@ def build():
             bone = "Eye" if name == "Eyes" else "Lid" if top else "Under"
             m = m.copy()
             m.apply_transform(place)
-            m.fix_normals()
+            if bone == "Lid":
+                skin = m.copy()
+                skin.apply_transform(place @ rotation_matrix(rad(UNDER_LID), (1, 0, 0)) @ np.diag([.955, .955, .955, 1]) @ np.linalg.inv(place))
+                skin, plain = trim(skin, np.c_[uv[:, 0] * 0 + .8, uv[:, 1]], (0,), place, .02)
+                M.add("Lids", skin, cell, plain, M.rigid("Under" + n, len(plain)), 0, angle=60)
+            m, uv = trim(m, uv, LID_TURNS if bone == "Lid" else (0,), place, .055 if bone == "Lid" else .02)
             M.add("Eyes" if name == "Eyes" else "Lids", m, cell, uv, M.rigid(bone + n, len(uv)), line, angle=60)
 
     # ---- Shapes ----

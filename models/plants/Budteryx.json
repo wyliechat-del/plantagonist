@@ -1,16 +1,16 @@
 {
  "meshes": {
   "Eyes": {
-   "triangles": 1920,
-   "points": 964
+   "triangles": 888,
+   "points": 494
   },
   "Lids": {
-   "triangles": 3936,
-   "points": 2488
+   "triangles": 2719,
+   "points": 1856
   },
   "LidsLine": {
-   "triangles": 3936,
-   "points": 1976
+   "triangles": 1756,
+   "points": 955
   },
   "Plant": {
    "triangles": 16896,
@@ -45,7 +45,7 @@
    "points": 900
   }
  },
- "triangles": 62472,
+ "triangles": 58043,
  "bones": [
   "Pot",
   "Roots",

@@ -188,6 +188,10 @@ Budteryx.bored = table.freeze({
 	-- them. `jawShut` is the shut jaw's angle.
 	lips = table.freeze({ 0, 0.02, 0.13, 0.22, 0.2 }),
 	jawWide = 14,
+	-- The inner mouth moves this far forward and up, so it covers the backs of
+	-- the eyeballs inside the head (build 31A, Wylie).
+	mouthOut = 0.4,
+	mouthUp = 0.08,
 	jawShut = 3,
 })
 
