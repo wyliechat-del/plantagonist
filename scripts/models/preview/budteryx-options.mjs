@@ -3,6 +3,7 @@
 // Usage (from the repo root):
 //   node scripts/models/preview/budteryx-options.mjs MODELS_DIR OUT_DIR [option numbers, e.g. 1234]
 // Draft 2 (option 5): NAME=budteryx-draft-2 TITLE="Budteryx draft 2" VIEWS=shut,bite,fly
+// Saplodocus (saplodocus_options.py): PRE=saplodocus-option VIEWS=shut3,open3,lip3
 // Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
@@ -19,6 +20,11 @@ const VIEWS = {
   fly: { model: "fly", azimuth: 24, elevation: 1, distance: 20.5, aim: [0, 4.3, 0.3], sun: [-3, -8], up: 1.1 },
   body: { model: "shut", azimuth: 38, elevation: 4, distance: 9, aim: [0, 2.4, 0], sun: [-3, -8] },
   face: { model: "shut", azimuth: 36, elevation: 6, distance: 8, aim: [0, 5.75, -1.6], sun: [-3, -8] },
+  // Saplodocus: its open head from the front and from the side.
+  shut3: { model: "shut", azimuth: 52, elevation: 7, distance: 19, aim: [0, 3.75, 0.3], sun: [-3, -8] },
+  open3: { model: "bite", azimuth: 24, elevation: 4, distance: 19, aim: [0, 3.95, -0.4], sun: [-3, -8] },
+  lip3: { model: "bite", azimuth: 66, elevation: 6, distance: 13, aim: [0, 5.3, -1.3], sun: [-3, -8] },
+  body3: { model: "shut", azimuth: 40, elevation: 6, distance: 8, aim: [0, 2.6, 0], sun: [-3, -8] },
   side: { model: "shut", azimuth: 90, elevation: 4, distance: 19.5, aim: [0, 3.35, 0.1] },
   front: { model: "shut", azimuth: 8, elevation: 5, distance: 19.5, aim: [0, 3.35, 0] },
 };
@@ -51,7 +57,7 @@ for (const n of which) {
   await page.setContent(`<style>body{margin:0;display:flex;font:700 ${size / 18}px sans-serif;color:#33402f}img{width:${size}px;height:${size}px}b{position:absolute;left:${size / 28}px;top:${size / 32}px}</style>`
     + shots.map((s) => `<img src="${s}">`).join("") + `<b>${process.env.TITLE || `Option ${n}`}</b>`);
   await page.waitForFunction(() => [...document.images].every((i) => i.complete));
-  writeFileSync(join(outDir, `${process.env.NAME || `budteryx-option-${n}`}.png`), await page.screenshot());
+  writeFileSync(join(outDir, `${process.env.NAME || `${process.env.PRE || "budteryx-option"}-${n}`}.png`), await page.screenshot());
   await page.close();
 }
 await browser.close();
