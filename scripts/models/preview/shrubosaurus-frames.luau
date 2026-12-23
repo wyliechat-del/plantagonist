@@ -22,6 +22,9 @@ local OldConfig = require("../../../src/shared/Config/Saplodocus")
 local OldModel = require("../../../src/shared/Config/SaplodocusModel")
 local Saplodocus = require("../../../src/shared/Rules/SaplodocusMotion")
 
+-- How a level 4 plant's change goes, as in the game.
+local CHANGE = EvolutionRules.forLevel(Evolution, 4)
+
 local clip = process.args[1] or "walk"
 local fps = tonumber(process.args[2]) or 25
 local DT = 1 / 200
@@ -66,13 +69,13 @@ local oldState = Motion.newState()
 local function stepOld(t: number, dt: number, draw: boolean)
 	local c = Saplodocus.game(Motion, OldConfig, oldState, dt, 0, 1, false, 0)
 	if t > EVOLVE then
-		c = Saplodocus.leave(Motion, OldConfig.leave, c, t - EVOLVE, Config.grow.swapAt)
+		c = Saplodocus.leave(Motion, OldConfig.leave, c, t - EVOLVE, CHANGE.swapAt)
 	end
 	return Saplodocus.step(old, c, dt, draw, nil)
 end
 -- The plant's scale in the game goes from level 3's to level 4's.
 local function scaleAt(t: number): number
-	return track(t - EVOLVE, { { Config.grow.swapAt, 1.1 }, { 3.5, 1.6 } })
+	return EvolutionRules.scaleAt(CHANGE, 1.1, 1.6, t - EVOLVE)
 end
 
 local z, y = 0, 0
@@ -105,8 +108,8 @@ local function step(t: number, dt: number, draw: boolean)
 	if clip == "idle" and t > 0.4 and t < 0.4 + Config.bored.stop then
 		c = Shrubosaurus.bored(Motion, Config.bored, c, t - 0.4)
 	end
-	if clip == "evolve" and t > EVOLVE + Config.grow.swapAt then
-		c = Shrubosaurus.grow(Motion, Config.grow, c, t - EVOLVE - Config.grow.swapAt) or c
+	if clip == "evolve" and t > EVOLVE + CHANGE.swapAt then
+		c = Shrubosaurus.grow(Motion, Config.grow, c, t - EVOLVE - CHANGE.swapAt) or c
 		young = c.young or 0
 	end
 	local bite
@@ -160,9 +163,9 @@ local function flat(bones: any, z: number, y: number)
 end
 local function leavesAt(t: number, scale: number)
 	local list = {}
-	local L = Config.grow.leaves
+	local L = CHANGE.leaves
 	local tall = 7.5 * scale
-	local burst = Config.grow.burst
+	local burst = CHANGE.flash
 	local config = { leaves = L, burst = burst }
 	for k = 1, L.count + burst.count do
 		local at, turn, size
@@ -170,7 +173,7 @@ local function leavesAt(t: number, scale: number)
 			at, turn, size = EvolutionRules.leaf(config, k, t)
 		else
 			at, turn, size =
-				EvolutionRules.burstLeaf(config, k - L.count, t - Config.grow.burstAt)
+				EvolutionRules.burstLeaf(config, k - L.count, t - CHANGE.flashAt)
 		end
 		if at then
 			local colour = L.colours[k % #L.colours + 1]
@@ -190,7 +193,7 @@ for i = 0, math.round(LENGTH[clip] * 200) - 1 do
 	local start = os.clock()
 	local draw = i % every == 0
 	local t = i * DT
-	local before = clip == "evolve" and t <= EVOLVE + Config.grow.swapAt
+	local before = clip == "evolve" and t <= EVOLVE + CHANGE.swapAt
 	local bones, other, show
 	if before then
 		other, show = stepOld(t, DT, draw)

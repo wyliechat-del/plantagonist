@@ -12,6 +12,36 @@ local function smooth(f: number): number
 	return f * f * (3 - 2 * f)
 end
 
+-- The settings for growing up to `level`: the usual ones, with that level's
+-- own (config.byLevel) in their place.
+function Evolution.forLevel(config: any, level: number): any
+	local own = config.byLevel[level]
+	if own == nil then
+		return config
+	end
+	local all = table.clone(config)
+	for name, value in own do
+		if type(value) == "table" and type(config[name]) == "table" then
+			local both = table.clone(config[name])
+			for key, item in value do
+				both[key] = item
+			end
+			value = both
+		end
+		all[name] = value
+	end
+	return all
+end
+
+-- A plant's scale `t` seconds into growing up from scale `from` to `to`.
+-- `config` is from forLevel.
+function Evolution.scaleAt(config: any, from: number, to: number, t: number): number
+	if config.growSeconds <= 0 then
+		return if t < config.swapAt then from else to
+	end
+	return from + (to - from) * smooth((t - config.swapAt) / config.growSeconds)
+end
+
 --[[
 	The camera `t` seconds in: which way round the plant it is (`yaw`, 0 is
 	towards -Z), how far up (`pitch`), how far away, and how far over the

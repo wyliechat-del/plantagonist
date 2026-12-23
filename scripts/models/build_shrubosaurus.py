@@ -13,6 +13,8 @@ Rules/ShrubosaurusMotion moves it.
 Meshes (each with a black keyline mesh "<name>Line"):
   Plant   neck, legs, tentacles, leaves
   Skirt   the petals
+  Young   the petals again, in the colours they had as the Saplodocus's
+          flower; no keyline. Shown only while it grows up, fading out
   Vines   the swirl underneath, and the vines wound round everything
   Skull   both halves of the head, the tongue and the skin of the cheeks
   Teeth   the main head's teeth
@@ -38,7 +40,7 @@ import saplodocus_options as P
 import shrubosaurus_options as H
 from build_budteryx import at, turn_vector
 from saplodocus_options import spike, tube
-from skin_kit import Atlas, Model, bent_strip
+from skin_kit import CELL_PX, Atlas, Model, bent_strip
 
 rad = math.radians
 O = H.OPTIONS[5]
@@ -86,9 +88,28 @@ def petals():
     return out
 
 
+def paint_young(atlas):
+    """The skirt's splotches in the old flower's colours: yellow orange
+    outside, and red to orange on what was the inside of the mouth."""
+    cx, cy = atlas.at["bud"]
+    skirt = atlas.img[cy * CELL_PX:(cy + 1) * CELL_PX, cx * CELL_PX:(cx + 1) * CELL_PX].astype(float)
+
+    def young(u, v):
+        inside = u < .5
+        # Splotches are the dark parts.
+        spot = np.clip((225 - skirt[..., 0]) / 70, 0, 1) * np.where(inside, .75, .85)
+        red = np.where(inside, np.clip(1.15 - v * 1.5, 0, 1), 0)
+        base = np.array([240 + 2 * red, 158 - 70 * red, 44 + 36 * red])
+        return base + (np.array((176, 44, 22.0))[:, None, None] - base) * spot
+    # The picture is full; this square is for an eyelid that isn't used here.
+    atlas.at["young"] = atlas.at.pop("budlid")
+    P.repaint(atlas, "young", young)
+
+
 def build():
     atlas = Atlas()
     H.paint(atlas, O)
+    paint_young(atlas)
     M = Model(atlas)
     skirt = petals()
 
@@ -211,7 +232,7 @@ def build():
 
     # The petals.
     for k, p in enumerate(skirt):
-        grid = H.skirt(p["way"], p["long"], p["half"], p["hang"], TOP + p["up"], p["ring"], n=20, k=9)
+        grid = H.skirt(p["way"], p["long"], p["half"], p["hang"], TOP + p["up"], p["ring"], n=12 if p["under"] else 16, k=6 if p["under"] else 8)
         m, uv, first = B.sheet(grid, .036)
         up = first > .5
         n = np.asarray(m.vertex_normals)[(uv[:, 0] < .3) & (uv[:, 0] > .1) & (np.abs(uv[:, 1]) < .5) & up]
@@ -219,7 +240,12 @@ def build():
             up = ~up
         x = np.clip(uv[:, 1] * .5 + .5, .02, .98) * .5
         share = np.interp(uv[:, 0], ROWS, np.linspace(0, 1, len(ROWS)))
-        M.add("Skirt", m, "bud", np.c_[np.where(up, x, .5 + x), uv[:, 0]], M.along_chain(f"Skirt{k + 1}_", len(ROWS), share), LINE, angle=60)
+        paint, skin = np.c_[np.where(up, x, .5 + x), uv[:, 0]], M.along_chain(f"Skirt{k + 1}_", len(ROWS), share)
+        M.add("Skirt", m, "bud", paint, skin, LINE, angle=60)
+        # Just outside the skirt, so the two surfaces don't flicker.
+        m = m.copy()
+        m.vertices = m.vertices + np.asarray(m.vertex_normals) * .010
+        M.add("Young", m, "young", paint, skin, 0, angle=60)
 
     # Leaves: round the foot of the neck, and down the back of it.
     def leaf(points, width, bone, rest, across=(1, 0, 0), cup=.22):
@@ -313,7 +339,7 @@ def skull(M):
         M.add(mesh, m, cell, uv, skin, line, **more)
 
     for upper, bone in ((True, "Head"), (False, "Jaw")):
-        m, uv = head.half(upper, 3300 if upper else 2100)
+        m, uv = head.half(upper, 2300 if upper else 1500)
         put("Skull", m, "skin" if upper else "chin", uv, M.rigid(bone, len(uv)), angle=55)
         for t, share in head.teeth(upper):
             put("Teeth", t, "tooth", np.c_[share * 0 + .5, share], M.rigid(bone, len(share)), .009, angle=80, face=(0, .6, -.8))

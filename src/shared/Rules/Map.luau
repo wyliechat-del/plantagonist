@@ -331,6 +331,40 @@ function MapRules.inTunnel(map: any, hills: any, x: number, z: number): boolean
 	return onRidge and math.abs(across) <= map.Hills.ridgeTunnelWidth / 2
 end
 
+-- The invisible walls across the tunnel mouths: the middle of each, the way
+-- it runs (dx, dz) and how wide it is.
+function MapRules.tunnelWalls(
+	map: any,
+	hills: any
+): { { x: number, z: number, dx: number, dz: number, width: number } }
+	local walls = {}
+	for _, mouth in map.Hills.tunnelMouths do
+		local a, b = mouth[1], mouth[2]
+		local x, z = b[1] - a[1], b[2] - a[2]
+		local width = math.sqrt(x * x + z * z)
+		table.insert(walls, {
+			x = (a[1] + b[1]) / 2,
+			z = (a[2] + b[2]) / 2,
+			dx = x / width,
+			dz = z / width,
+			width = width,
+		})
+	end
+	-- Just inside both ends of the straight tunnel.
+	local ridge = hills.ridge
+	local along = (ridge.length - map.Hills.tunnelWallThickness) / 2
+	for _, side in { -1, 1 } do
+		table.insert(walls, {
+			x = ridge.x + side * along * ridge.dx,
+			z = ridge.z + side * along * ridge.dz,
+			dx = -ridge.dz,
+			dz = ridge.dx,
+			width = map.Hills.ridgeTunnelWidth,
+		})
+	end
+	return walls
+end
+
 -- Where a plant at (x, z) in a tunnel or the cave gets out: walks the
 -- tunnel outward in a grid of `tunnelExitStep` squares to the nearest
 -- open ground (not tunnel, no rock or ramp, not river), then goes

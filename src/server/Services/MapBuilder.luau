@@ -58,7 +58,8 @@ local GROUND = Map.groundY
 -- invisible wall, which stops only the plant levels it should: pen and
 -- shed walls stop every plant, the safe field wall plants above
 -- Map.Field.maxLevel, the hollow log end walls plants above
--- Map.Forest.logMaxLevel, and the moon bridge barriers plants above
+-- Map.Forest.logMaxLevel, the tunnel mouth walls plants above
+-- Map.Hills.tunnelMaxLevel, and the moon bridge barriers plants above
 -- Map.MoonBridge.passUnderMaxLevel. Nothing else (Default) bumps them.
 local function plantGroup(level: number): string
 	return Map.Grassland.penFence.plantGroupPrefix .. tostring(level)
@@ -75,6 +76,7 @@ local function ensureCollisionGroups()
 		{ Map.Field.wallGroup, Map.Field.maxLevel },
 		{ Map.Forest.logWallGroup, Map.Forest.logMaxLevel },
 		{ Map.MoonBridge.barrierGroup, Map.MoonBridge.passUnderMaxLevel },
+		{ Map.Hills.tunnelWallGroup, Map.Hills.tunnelMaxLevel },
 	}
 	for _, wall in walls do
 		PhysicsService:RegisterCollisionGroup(wall[1])
@@ -2865,6 +2867,28 @@ local function hillsRidge(parent: Instance)
 	end
 end
 
+-- Invisible walls across the tunnel mouths: only plants too big for the
+-- tunnels bump them.
+local function hillsTunnelWalls(parent: Instance)
+	local hills = Map.Hills
+	ensureCollisionGroups()
+	for _, wall in MapRules.tunnelWalls(Map, HillsShape) do
+		local middle = Vector3.new(wall.x, GROUND + hills.tunnelClearance / 2, wall.z)
+		local across = Vector3.new(wall.dx, 0, wall.dz)
+		Util.part({
+			Name = "TunnelMouthWall",
+			Size = Vector3.new(wall.width, hills.tunnelClearance, hills.tunnelWallThickness),
+			CFrame = CFrame.fromMatrix(middle, across, Vector3.yAxis),
+			Transparency = 1,
+			CanCollide = true,
+			CanQuery = false,
+			CanTouch = false,
+			CollisionGroup = hills.tunnelWallGroup,
+			Parent = parent,
+		})
+	end
+end
+
 -- A miner's lantern on a bracket, on a wall at (x, z) facing (nx, nz),
 -- hanging at `y` (world height).
 local function wallLantern(
@@ -3760,6 +3784,7 @@ local function buildHills()
 	hillsSlabs(hills)
 	hillsRamps(hills)
 	hillsRidge(hills)
+	hillsTunnelWalls(hills)
 	hillsCliffWall(hills)
 	-- Things set on the built surface.
 	surfaceParams.FilterDescendantsInstances = { decor }

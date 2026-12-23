@@ -13,6 +13,8 @@ local Rig = require("../src/shared/Rules/Rig")
 local Seedling = require("../src/shared/Config/Seedling")
 local Saplodocus = require("../src/shared/Config/Saplodocus")
 local SaplodocusModel = require("../src/shared/Config/SaplodocusModel")
+local Shrubosaurus = require("../src/shared/Config/Shrubosaurus")
+local ShrubosaurusModel = require("../src/shared/Config/ShrubosaurusModel")
 local SeedlingModel = require("../src/shared/Config/SeedlingModel")
 
 local U16 = 5123
@@ -57,6 +59,7 @@ return function(t)
 			{ config = Seedling, model = SeedlingModel },
 			{ config = Budteryx, model = BudteryxModel },
 			{ config = Saplodocus, model = SaplodocusModel },
+			{ config = Shrubosaurus, model = ShrubosaurusModel },
 		}
 	do
 		local config, rest = look.config, look.model.rest

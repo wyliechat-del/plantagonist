@@ -1,14 +1,42 @@
 --[[
-	Shrubosaurus (level 4): how it moves. Not in the game yet: only the
-	previews use it (2026-12-23). The motion is Rules/ShrubosaurusMotion, on
-	top of the Seedling's (Rules/SeedlingMotion); bone places are in
-	Config/ShrubosaurusModel.
+	Shrubosaurus (level 4) in the game (build 33): its imported model and how
+	it moves. The motion is Rules/ShrubosaurusMotion, on top of the Seedling's
+	(Rules/SeedlingMotion); bone places are in Config/ShrubosaurusModel.
 
 	Distances are in the model's own units, times in seconds, angles in
 	degrees. Settings that Config/Seedling has too are explained there.
 ]]
 
 local Shrubosaurus = {}
+
+-- Imported from models/plants/Shrubosaurus.glb into ServerStorage under this
+-- name. Without it, level 4 keeps the placeholder look.
+Shrubosaurus.model = "Shrubosaurus"
+Shrubosaurus.bonePrefix = "Bone"
+Shrubosaurus.topBone = "Neck12"
+-- Bones that move nothing themselves, which Studio leaves out.
+Shrubosaurus.unskinned = table.freeze({})
+Shrubosaurus.levels = table.freeze({ 4 })
+-- Hidden until the client shows them: the skirt in the old flower's colours,
+-- which fades out as it grows out of a Saplodocus.
+Shrubosaurus.wakeOnly = table.freeze({ "Young" })
+Shrubosaurus.lineEnding = "Line"
+
+Shrubosaurus.anchors = table.freeze({
+	PlantHead = table.freeze({ bone = "Head", size = 1.7 }),
+	PlantPot = table.freeze({ bone = "Pot", size = 1.5 }),
+})
+Shrubosaurus.points = table.freeze({
+	Head = table.freeze({ anchor = "PlantHead", at = { 0, 1.0, -0.5 } }),
+	Jaw = table.freeze({ anchor = "PlantHead", at = { 0, -0.7, -1.3 } }),
+	Back = table.freeze({ anchor = "PlantPot", at = { 0, 1.7, 0.9 } }),
+	Tail = table.freeze({ anchor = "PlantPot", at = { 0, 1.2, 2.2 } }),
+	Hands = table.freeze({ anchor = "PlantPot", at = { 1.7, 2.2, -0.9 } }),
+	Feet = table.freeze({ anchor = "PlantPot", at = { 0, -1, 0 } }),
+})
+Shrubosaurus.footSearch = 1
+Shrubosaurus.footRate = 18
+Shrubosaurus.terrainLift = 0.25
 
 -- Level 4 is character scale 1.6, so this makes it as tall standing as the
 -- placeholder is (about 11.8 studs).
@@ -194,6 +222,9 @@ Shrubosaurus.bite = table.freeze({
 -- Bored: the two tentacle mouths yawn, one after the other, and the main
 -- head turns to look at each as it does (Wylie).
 Shrubosaurus.bored = table.freeze({
+	after = 5,
+	turnSeconds = 0.45,
+	-- No sounds yet: `sound` (a name in Config/Sounds.ids) and `soundAt`.
 	stop = 6.3,
 	-- When each yawn starts, right then left, and how long until it is wide,
 	-- starts to shut, and is shut.
@@ -218,12 +249,11 @@ Shrubosaurus.bored = table.freeze({
 })
 
 -- Growing out of a Saplodocus (Wylie: its head peels open backwards and
--- becomes the skirt). The new look takes over `swapAt` seconds into the
--- change, with its skirt shut round the new head like the old flower. Every
--- other time is seconds after that. The `...Start` numbers are shares of the
+-- becomes the skirt). The new look takes over (Config/Evolution.byLevel) with
+-- its skirt shut round the new head like the old flower. Times are seconds
+-- after that. The `...Start` numbers are shares of the
 -- full size.
 Shrubosaurus.grow = table.freeze({
-	swapAt = 1.25,
 	stop = 4.15,
 	-- The petals peel open from their tips, fold right back, and slide down
 	-- the neck to the hips.
@@ -275,44 +305,6 @@ Shrubosaurus.grow = table.freeze({
 	finOver = 0.22,
 	finFlat = 62,
 	tremble = 1.1,
-	-- A burst of leaves round the flower, as in Config/Evolution.burst, as the
-	-- new look takes over.
-	burstAt = 1.13,
-	burst = table.freeze({
-		count = 90,
-		seconds = 0.55,
-		middle = 1.08,
-		start = 0.08,
-		near = 0.12,
-		far = 0.4,
-		rise = 0.2,
-		fall = 0.3,
-		size = 1.25,
-	}),
-	-- The leaves, as in Config/Evolution.leaves, but kept low, round the body
-	-- and legs, so the peeling flower can be seen.
-	leaves = table.freeze({
-		count = 165,
-		first = 0.35,
-		last = 2.9,
-		seconds = 1.1,
-		low = -0.05,
-		high = 0.76,
-		near = 0.24,
-		far = 0.56,
-		turns = 1.3,
-		length = 0.12,
-		width = 0.06,
-		thick = 0.01,
-		tumble = 1.4,
-		colours = table.freeze({
-			table.freeze({ 142, 208, 78 }),
-			table.freeze({ 98, 184, 66 }),
-			table.freeze({ 190, 232, 112 }),
-			table.freeze({ 58, 142, 52 }),
-			table.freeze({ 236, 130, 40 }),
-		}),
-	}),
 })
 
 return table.freeze(Shrubosaurus)

@@ -22,7 +22,6 @@ local Seedlings = require(script.Parent.Seedlings)
 local Evolutions = {}
 
 local player = Players.LocalPlayer
-local LEAVES = Config.leaves
 
 type Leaf = { part: Part, mesh: SpecialMesh, size: Vector3 }
 
@@ -31,7 +30,15 @@ local function colour(rgb: { number }): Color3
 end
 
 -- The leaves (and, if the pot smashes, bits of it), waiting out of sight.
-local function makeLeaves(folder: Instance, tall: number, count: number, smash: boolean): { Leaf }
+-- `config` is Config/Evolution or a level's own (Rules/Evolution.forLevel).
+local function makeLeaves(
+	config: any,
+	folder: Instance,
+	tall: number,
+	count: number,
+	smash: boolean
+): { Leaf }
+	local LEAVES = config.leaves
 	local list = {}
 	for i = 1, count do
 		local isPot = smash and i % LEAVES.potEvery == 0
@@ -65,9 +72,10 @@ local function feetOf(model: Model, root: BasePart): Vector3
 end
 
 -- Flies `count` leaves for `seconds`, each where `place` (Rules/Evolution)
--- says, round a plant as tall as `level`. They
+-- says, round a plant as tall as `level`, or as it grows that tall. They
 -- go along with it if `follows`.
 local function flyLeaves(
+	config: any,
 	model: Model,
 	root: BasePart,
 	level: number,
@@ -78,14 +86,22 @@ local function flyLeaves(
 	place: (any, number, number) -> (vector?, vector?, number?)
 )
 	local camera = workspace.CurrentCamera
-	if camera == nil or (camera.CFrame.Position - root.Position).Magnitude > LEAVES.seenWithin then
+	if
+		camera == nil
+		or (camera.CFrame.Position - root.Position).Magnitude > config.leaves.seenWithin
+	then
 		return
 	end
-	local tall = PlantsConfig.heightAtScale1 * PlantsConfig.scaleByLevel[level]
+	local full = PlantsConfig.scaleByLevel[level]
+	local tall = PlantsConfig.heightAtScale1 * full
+	-- The leaves grow with a plant that grows bit by bit.
+	local from = if follows and config.growSeconds > 0
+		then PlantsConfig.scaleByLevel[math.max(level - 1, 1)]
+		else full
 	local folder = Instance.new("Folder")
 	folder.Name = "EvolveLeaves"
 	folder.Parent = workspace
-	local leaves = makeLeaves(folder, tall, count, smash)
+	local leaves = makeLeaves(config, folder, tall, count, smash)
 	-- The burst stays where it happened: the plant may be tossed away.
 	local feet = feetOf(model, root)
 	local start = os.clock()
@@ -100,12 +116,13 @@ local function flyLeaves(
 		if follows then
 			feet = feetOf(model, root)
 		end
+		local grown = EvolutionRules.scaleAt(config, from, full, t) / full
 		for i, leaf in leaves do
-			local at, turn, size = place(Config, i, t)
+			local at, turn, size = place(config, i, t)
 			if at and turn and size then
-				leaf.part.CFrame = CFrame.new(feet + (at :: any) * tall)
+				leaf.part.CFrame = CFrame.new(feet + (at :: any) * tall * grown)
 					* CFrame.Angles(turn.x, turn.y, turn.z)
-				leaf.mesh.Scale = leaf.size * size
+				leaf.mesh.Scale = leaf.size * size * grown
 				leaf.part.Transparency = 0
 			else
 				leaf.part.Transparency = 1
@@ -134,6 +151,7 @@ function Evolutions.shrink(model: Model, level: number)
 	end
 	local burst = Config.burst
 	flyLeaves(
+		Config,
 		model,
 		root,
 		level,
@@ -150,7 +168,7 @@ function Evolutions.stopCamera()
 	cameraToken = nil
 end
 
-local function swing(root: BasePart, level: number)
+local function swing(config: any, root: BasePart, level: number)
 	local camera = workspace.CurrentCamera
 	-- Something else has the camera (an arrival, the vine, a new tree).
 	if
@@ -194,14 +212,14 @@ local function swing(root: BasePart, level: number)
 			return
 		end
 		local t = os.clock() - start
-		if t >= Config.camera.back or root.Parent == nil then
+		if t >= config.camera.back or root.Parent == nil then
 			connection:Disconnect()
 			cameraToken = nil
 			-- The normal camera takes it up from where it is.
 			camera.CameraType = Enum.CameraType.Custom
 			return
 		end
-		local view = EvolutionRules.camera(Config, from, facing, tall, middle, t)
+		local view = EvolutionRules.camera(config, from, facing, tall, middle, t)
 		local aim = root.Position + Vector3.new(0, view.height, 0)
 		local flat = math.cos(view.pitch)
 		local way = Vector3.new(
@@ -226,23 +244,44 @@ function Evolutions.play(model: Model, level: number)
 	end
 	local isMine = model == player.Character
 	local smash = table.find(Config.smash, level) ~= nil
+	local config = EvolutionRules.forLevel(Config, level)
+	local leaves, flash = config.leaves, config.flash
 	flyLeaves(
+		config,
 		model,
 		root,
 		level,
-		LEAVES.count,
-		LEAVES.last + LEAVES.seconds,
+		leaves.count,
+		leaves.last + leaves.seconds,
 		smash,
 		true,
 		EvolutionRules.leaf
 	)
+	if flash then
+		-- A burst as the new look takes over.
+		local bursting = table.clone(config)
+		bursting.burst = flash
+		flyLeaves(
+			bursting,
+			model,
+			root,
+			level,
+			flash.count,
+			config.flashAt + flash.seconds,
+			false,
+			true,
+			function(all, i, t)
+				return EvolutionRules.burstLeaf(all, i, t - all.flashAt)
+			end
+		)
+	end
 	Seedlings.evolve(model, level, isMine)
 	if not isMine then
 		return
 	end
-	swing(root, level)
+	swing(config, root, level)
 	if smash then
-		task.delay(math.max(0, Config.swapAt - Seedling.wake.smashLead), PlantSounds.playStart)
+		task.delay(math.max(0, config.swapAt - Seedling.wake.smashLead), PlantSounds.playStart)
 	end
 end
 

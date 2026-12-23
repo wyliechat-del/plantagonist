@@ -1,16 +1,17 @@
 --[[
 	Moves every plant that wears a model with bones (tagged Seedling.tag):
 	yours, other players' and bots'. `LOOKS` lists them: the Seedling (level
-	1), Budteryx (level 2, build 30) and Saplodocus (level 3, build 32). Each
-	frame the look's own motion (Rules/SeedlingMotion, Rules/BudteryxMotion,
-	Rules/SaplodocusMotion) says where the bones go for what the plant is
+	1), Budteryx (level 2, build 30), Saplodocus (level 3, build 32) and
+	Shrubosaurus (level 4, build 33). Each frame the look's own motion
+	(Rules/SeedlingMotion, Rules/BudteryxMotion, Rules/SaplodocusMotion,
+	Rules/ShrubosaurusMotion) says where the bones go for what the plant is
 	doing (standing, walking, running, in the air, biting or in its starting
 	animation) and this lays the model's bones there.
 
 	The server stands the model on the ground and marks its feet with the
 	attachment SeedlingFrame. Bones are moved from that and from where each
 	one rests (Config/SeedlingModel, Config/BudteryxModel,
-	Config/SaplodocusModel), so it doesn't matter which mesh part the import
+	Config/SaplodocusModel, Config/ShrubosaurusModel), so it doesn't matter which mesh part the import
 	put them in or how it turned them.
 ]]
 
@@ -30,11 +31,15 @@ local Saplodocus = require(ReplicatedStorage.Shared.Config.Saplodocus)
 local SaplodocusModel = require(ReplicatedStorage.Shared.Config.SaplodocusModel)
 local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local SeedlingModel = require(ReplicatedStorage.Shared.Config.SeedlingModel)
+local Shrubosaurus = require(ReplicatedStorage.Shared.Config.Shrubosaurus)
+local ShrubosaurusModel = require(ReplicatedStorage.Shared.Config.ShrubosaurusModel)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
 local BiteRules = require(ReplicatedStorage.Shared.Rules.Bite)
 local BudteryxMotion = require(ReplicatedStorage.Shared.Rules.BudteryxMotion)
+local EvolutionRules = require(ReplicatedStorage.Shared.Rules.Evolution)
 local SaplodocusMotion = require(ReplicatedStorage.Shared.Rules.SaplodocusMotion)
 local SeedlingMotion = require(ReplicatedStorage.Shared.Rules.SeedlingMotion)
+local ShrubosaurusMotion = require(ReplicatedStorage.Shared.Rules.ShrubosaurusMotion)
 
 local PlantSounds = require(script.Parent.PlantSounds)
 
@@ -59,9 +64,12 @@ type Wake = {
 	-- Where the plant stood when the pot broke: the pieces stay there.
 	brokeAt: CFrame?,
 }
+-- Which meshes show: yes, no, or how much (0 to 1) of one that fades.
+type Shown = { [string]: boolean | number }
 -- What differs between the looks. `step` returns the bones and which meshes
 -- show (nil for always the same ones); `grow` is only for looks that grow
--- out of the one before.
+-- out of the one before, and `leave` for one that gets ready to be grown out
+-- of (seconds in, and when the next look takes over), up to level `leaveFor`.
 type Look = {
 	name: string,
 	config: any,
@@ -72,8 +80,10 @@ type Look = {
 	game: (any, number, number, number, boolean, number, number?, number?) -> any,
 	bored: (any, number) -> any,
 	bite: (any, any, any, number, number) -> any,
-	step: (any, any, number, boolean, any) -> (any, { [string]: boolean }?),
+	step: (any, any, number, boolean, any) -> (any, Shown?),
 	grow: ((any, number) -> any)?,
+	leave: ((any, number, number) -> any)?,
+	leaveFor: number?,
 }
 type State = {
 	character: Model,
@@ -121,7 +131,10 @@ local begun: Model? = nil
 local loaded = false
 
 -- Plants growing up a level: when each began (os.clock), and to which level.
-local evolving: { [Model]: { at: number, level: number } } = setmetatable({}, { __mode = "k" }) :: any
+local evolving: { [Model]: { at: number, level: number, times: any } } = setmetatable(
+	{},
+	{ __mode = "k" }
+) :: any
 -- Your own plant is held still until this time while it grows up.
 local heldUntil = 0
 
@@ -226,6 +239,48 @@ local LOOKS: { [string]: Look } = {
 		step = SaplodocusMotion.step,
 		grow = function(controls, t)
 			return SaplodocusMotion.grow(SeedlingMotion, Saplodocus, SaplodocusModel, controls, t)
+		end,
+		leave = function(controls, t, stop)
+			return SaplodocusMotion.leave(SeedlingMotion, Saplodocus.leave, controls, t, stop)
+		end,
+		leaveFor = Shrubosaurus.levels[1],
+	},
+	Shrubosaurus = {
+		name = "Shrubosaurus",
+		config = Shrubosaurus,
+		model = ShrubosaurusModel,
+		restOf = restFrames(ShrubosaurusModel),
+		new = function()
+			return ShrubosaurusMotion.new(SeedlingMotion, Shrubosaurus, ShrubosaurusModel)
+		end,
+		drag = ShrubosaurusMotion.drag,
+		game = function(motion, dt, speed, ahead, inAir, rise, height, over)
+			return ShrubosaurusMotion.game(
+				SeedlingMotion,
+				Shrubosaurus,
+				motion,
+				dt,
+				speed,
+				ahead,
+				inAir,
+				rise,
+				height,
+				over
+			)
+		end,
+		bored = function(controls, t)
+			return ShrubosaurusMotion.bored(SeedlingMotion, Shrubosaurus.bored, controls, t)
+		end,
+		bite = function(config, soil, target, radius, t)
+			return ShrubosaurusMotion.bite(SeedlingMotion, config, soil, target, radius, t)
+		end,
+		step = function(sim, controls, dt, draw, bite)
+			-- The old flower's colours fade out as it grows.
+			return ShrubosaurusMotion.step(sim, controls, dt, draw, bite),
+				{ Young = controls.young or 0 }
+		end,
+		grow = function(controls, t)
+			return ShrubosaurusMotion.grow(SeedlingMotion, Shrubosaurus.grow, controls, t)
 		end,
 	},
 }
@@ -394,14 +449,14 @@ end
 -- Shows and hides the parts that come and go (the pot's whole and broken
 -- parts, eyes, and what is inside a mouth). `fade` is how see-through
 -- the broken pieces are.
-local function show(state: State, parts: { [string]: boolean }, fade: number)
+local function show(state: State, parts: Shown, fade: number)
 	-- Parts that always show say how see-through the plant is now.
 	local whole = state.meshes.Pot or state.meshes.Plant
 	local body = whole and whole[1]
 	local normal = if body then body.Transparency else 0
 	local key = `{math.floor(fade * 20)}{normal}`
 	for name, on in parts do
-		key ..= `{name}{on}`
+		key ..= `{name}{if type(on) == "number" then math.floor(on * 100) else on}`
 	end
 	if key == state.shown then
 		return
@@ -411,7 +466,9 @@ local function show(state: State, parts: { [string]: boolean }, fade: number)
 		local list: { BasePart } = state.meshes[name] or {}
 		for _, part in list do
 			local amount = if on then normal else 1
-			if on and name == "Shards" then
+			if type(on) == "number" then
+				amount = math.max(normal, 1 - on)
+			elseif on and name == "Shards" then
 				amount = math.max(normal, fade)
 			end
 			part.Transparency = amount
@@ -538,7 +595,7 @@ local function boredom(
 	if isMine and t < bored.turnSeconds then
 		faceCamera(root, math.min(1, dt / (bored.turnSeconds - t)))
 	end
-	if before < bored.soundAt and t >= bored.soundAt then
+	if bored.sound and before < bored.soundAt and t >= bored.soundAt then
 		-- A plant hiding in the grass isn't given away.
 		if isMine or state.character:GetAttribute("InGrass") ~= true then
 			state.smack = PlantSounds.bored(root, bored.sound)
@@ -604,7 +661,9 @@ local function animate(state: State, dt: number, isMine: boolean)
 		controls = look.bored(controls, bored)
 	end
 	if evolve then
-		-- The old look shakes until it changes; the new one grows.
+		-- The old look shakes until it changes (or has its own way to go);
+		-- the new one grows.
+		local times = evolve.times
 		local since = os.clock() - evolve.at
 		local isNew = table.find(config.levels, evolve.level) ~= nil
 		if look.grow and isNew and state.grewAt == nil then
@@ -616,9 +675,14 @@ local function animate(state: State, dt: number, isMine: boolean)
 		if grown then
 			controls = grown
 		elseif not isNew then
-			controls.tremble = Evolution.tremble * math.min(since / Evolution.swapAt, 1)
+			local gone = math.min(since, times.swapAt)
+			if look.leave and look.leaveFor == evolve.level then
+				controls = look.leave(controls, gone, times.swapAt)
+			else
+				controls.tremble = times.tremble * gone / times.swapAt
+			end
 		end
-		if since > Evolution.safe then
+		if since > times.safe then
 			evolving[state.character] = nil
 			state.grewAt = nil
 		end
@@ -931,13 +995,14 @@ end
 -- The plant starts to grow up a level (Controllers/Evolutions).
 function Seedlings.evolve(model: Model, level: number, isMine: boolean)
 	local now = os.clock()
-	evolving[model] = { at = now, level = level }
+	local times = EvolutionRules.forLevel(Evolution, level)
+	evolving[model] = { at = now, level = level, times = times }
 	local state = states[model]
 	if state then
 		state.bite, state.grewAt = nil, nil
 	end
 	if isMine then
-		heldUntil = now + Evolution.free
+		heldUntil = now + times.free
 	end
 end
 

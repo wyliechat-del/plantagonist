@@ -37,20 +37,24 @@
    "points": 2188
   },
   "Skirt": {
-   "triangles": 7160,
-   "points": 5217
+   "triangles": 3960,
+   "points": 3195
   },
   "SkirtLine": {
-   "triangles": 7160,
-   "points": 3600
+   "triangles": 3960,
+   "points": 2000
+  },
+  "Young": {
+   "triangles": 3960,
+   "points": 3212
   },
   "Skull": {
-   "triangles": 7448,
-   "points": 4548
+   "triangles": 5848,
+   "points": 3688
   },
   "SkullLine": {
-   "triangles": 6344,
-   "points": 3180
+   "triangles": 4744,
+   "points": 2380
   },
   "Teeth": {
    "triangles": 1650,
@@ -61,7 +65,7 @@
    "points": 891
   }
  },
- "triangles": 70264,
+ "triangles": 64624,
  "bones": [
   "Pot",
   "Neck1",

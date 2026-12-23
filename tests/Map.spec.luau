@@ -892,6 +892,69 @@ return function(t)
 		)
 	end)
 
+	t.test("walls shut every tunnel mouth to plants too big for them", function()
+		local hills = Map.Hills
+		local walls = MapRules.tunnelWalls(Map, HillsShape)
+		t.expectEqual(#walls, 6)
+		local grid = MapRules.hillsGrid(Map, HillsShape)
+		local cell = hills.terrainCell
+		local function kind(x: number, z: number): string
+			local onRidge, _, across = MapRules.ridgeOffset(HillsShape, x, z)
+			if onRidge then
+				if math.abs(across) <= hills.ridgeTunnelWidth / 2 then
+					return "tunnel"
+				elseif math.abs(across) <= MapRules.ridgeBandHalf(Map) then
+					return "rock"
+				end
+			end
+			local row = grid[math.floor(-z / cell) + 1]
+			local entry = row and row[math.floor(x / cell) + 1]
+			if entry == nil or entry[2] == 0 then
+				return "open"
+			end
+			return if entry[1] > 0 then "tunnel" else "rock"
+		end
+		local function shut(x: number, z: number): boolean
+			for _, wall in walls do
+				local rx, rz = x - wall.x, z - wall.z
+				if
+					math.abs(rx * wall.dx + rz * wall.dz) <= wall.width / 2
+					and math.abs(rx * wall.dz - rz * wall.dx) <= hills.tunnelWallThickness / 2
+				then
+					return true
+				end
+			end
+			return false
+		end
+		-- Walking from inside each tunnel, open ground is never reached.
+		local ridge = HillsShape.ridge
+		for _, from in { { 284, -120 }, { 120, -265 }, { ridge.x, ridge.z } } do
+			t.expectEqual(kind(from[1], from[2]), "tunnel")
+			local seen = {}
+			local queue = { from }
+			local head = 1
+			local out = false
+			while head <= #queue and not out do
+				local x, z = queue[head][1], queue[head][2]
+				head += 1
+				out = kind(x, z) == "open"
+				for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+					local nx, nz = x + d[1], z + d[2]
+					local key = nx * 1000 + nz
+					if not seen[key] and kind(nx, nz) ~= "rock" and not shut(nx, nz) then
+						seen[key] = true
+						table.insert(queue, { nx, nz })
+					end
+				end
+			end
+			t.expect(not out, `a way out of the tunnel at {from[1]}, {from[2]}`)
+			t.expect(head > 300, "it looked round the tunnel")
+		end
+		-- A plant put out of a tunnel lands clear of the walls.
+		local x, z = MapRules.tunnelExit(Map, HillsShape, 284, -140)
+		t.expect(x ~= nil and z ~= nil and not shut(x, z), "clear of the wall")
+	end)
+
 	t.test("hills areas: rises, tunnels, cave and the bottom left hill", function()
 		t.expectEqual(
 			MapRules.areaAt(Map, Map.Hills.pillar.x, Map.Hills.pillar.z, HillsShape),

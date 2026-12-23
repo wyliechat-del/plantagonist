@@ -1,5 +1,6 @@
 local Config = require("../src/shared/Config/Evolution")
 local Evolution = require("../src/shared/Rules/Evolution")
+local Shrubosaurus = require("../src/shared/Config/Shrubosaurus")
 
 return function(t)
 	t.test("Evolution: the camera leaves from the player's view and comes back to it", function()
@@ -59,7 +60,38 @@ return function(t)
 	end)
 
 	t.test("Evolution: nobody can be attacked before they can move again", function()
-		t.expect(Config.swapAt < Config.free and Config.free <= Config.safe)
-		t.expect(Config.camera.back <= Config.safe)
+		for level = 2, 6 do
+			local all = Evolution.forLevel(Config, level)
+			t.expect(all.swapAt < all.free and all.free <= all.safe)
+			t.expect(all.swapAt + all.growSeconds <= all.free, "it grows after it can move")
+			t.expect(all.camera.back <= all.safe)
+			t.expect(all.leaves.last + all.leaves.seconds <= all.safe)
+		end
+	end)
+
+	t.test("Evolution: a level's own settings replace only what they name", function()
+		t.expect(Evolution.forLevel(Config, 3) == Config)
+		local all = Evolution.forLevel(Config, 4)
+		t.expectEqual(all.free, Config.byLevel[4].free)
+		t.expectEqual(all.camera.back, Config.byLevel[4].camera.back)
+		t.expectEqual(all.camera.turn, Config.camera.turn)
+		t.expectEqual(all.leaves.tumble, Config.leaves.tumble)
+		t.expectEqual(all.burst, Config.burst)
+		-- The new plant's own animation is over when the player can move.
+		t.expect(math.abs(all.swapAt + Shrubosaurus.grow.stop - all.free) < 1e-6)
+	end)
+
+	t.test("Evolution: level 4 grows to its size bit by bit, the others at once", function()
+		local all = Evolution.forLevel(Config, 4)
+		t.expectEqual(Evolution.scaleAt(all, 1, 2, all.swapAt), 1)
+		t.expectEqual(Evolution.scaleAt(all, 1, 2, all.swapAt + all.growSeconds), 2)
+		local last = 1
+		for i = 1, 20 do
+			local now = Evolution.scaleAt(all, 1, 2, all.swapAt + all.growSeconds * i / 20)
+			t.expect(now > last and now - last < 0.1, "a jump in size")
+			last = now
+		end
+		t.expectEqual(Evolution.scaleAt(Config, 1, 2, Config.swapAt - 0.01), 1)
+		t.expectEqual(Evolution.scaleAt(Config, 1, 2, Config.swapAt), 2)
 	end)
 end

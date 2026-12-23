@@ -41,7 +41,7 @@ await page.goto(`http://localhost:${server.address().port}/seedling.html`);
 await page.waitForFunction(() => window.ready);
 await page.evaluate(([i, a, b]) => window.setup("/model.glb", i, a, b), [info, w, h]);
 // Shrubosaurus is filmed growing out of the plant before it.
-if (plant === "shrubosaurus" && clip === "evolve") { await page.evaluate(() => window.addOther("/other.glb")); await page.evaluate(() => window.addYoung()); }
+if (plant === "shrubosaurus" && clip === "evolve") await page.evaluate(() => window.addOther("/other.glb"));
 let { frames, bites } = JSON.parse(execFileSync("lune", ["run", join(here, `${plant}-frames.luau`), clip, String(FPS)],
   { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] }));
 if (bites) await page.evaluate((b) => window.balls(b), bites);

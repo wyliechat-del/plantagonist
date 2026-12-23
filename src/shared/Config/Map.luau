@@ -728,6 +728,20 @@ Map.Hills = table.freeze({
 	tunnelExitStep = 2,
 	tunnelExitReach = 300,
 	tunnelExitMargin = 6,
+	-- Invisible walls across the six tunnel mouths (build 33, collision
+	-- group `tunnelWallGroup`) stop plants above `tunnelMaxLevel`; smaller
+	-- plants pass through. They are this thick (studs).
+	tunnelWallGroup = "TunnelWall",
+	tunnelWallThickness = 2,
+	-- Where they stand, as { x, z } from rock to rock: both ends of the
+	-- tunnel on the right, then of the big one with the cave. (The bottom
+	-- left hill's tunnel is straight, so its two come from its shape.)
+	tunnelMouths = {
+		{ { 281, -146 }, { 303, -146 } },
+		{ { 265, -94 }, { 287, -94 } },
+		{ { 74, -273 }, { 74, -295 } },
+		{ { 166, -241 }, { 166, -263 } },
+	},
 	-- The cave in the middle of the big tunnel: a taller arch.
 	caveWallHeight = 9,
 	caveClearance = 14,

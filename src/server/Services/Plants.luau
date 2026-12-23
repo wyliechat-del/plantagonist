@@ -18,6 +18,7 @@ local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local Evolution = require(ReplicatedStorage.Shared.Config.Evolution)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Npc = require(ReplicatedStorage.Shared.Config.Npc)
+local EvolutionRules = require(ReplicatedStorage.Shared.Rules.Evolution)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 local PowerUps = require(ReplicatedStorage.Shared.Rules.PowerUps)
@@ -215,18 +216,38 @@ end
 
 -- Growing up (Config/Evolution): every player's game plays the leaves, and
 -- the plant's own the camera. Its new look comes a moment later, behind the
--- leaves, and nothing can attack it until it is over.
+-- leaves, and nothing can attack it until it is over. Some levels then grow to
+-- their new size bit by bit (Evolution.byLevel).
 local function evolve(plant: Plant, now: number)
 	local token = {}
 	plant.evolveToken = token
-	plant.evolvingUntil = now + Evolution.safe
+	local times = EvolutionRules.forLevel(Evolution, plant.level)
+	plant.evolvingUntil = now + times.safe
 	applyCollision(plant)
 	Effects.sendAll("evolve", { model = plant.model, level = plant.level })
-	task.delay(Evolution.swapAt, function()
-		if plant.evolveToken == token and plant.alive then
-			applyScale(plant)
-			Plants.sync(plant)
+	local function current(): boolean
+		return plant.evolveToken == token and plant.alive and plant.model.Parent ~= nil
+	end
+	task.delay(times.swapAt, function()
+		if not current() then
+			return
 		end
+		local start = os.clock()
+		local from, to = plant.model:GetScale(), Plants.scale(plant)
+		if times.growSeconds > 0 then
+			PlantModel.setLook(plant.model, plant.level)
+			Plants.sync(plant)
+			while os.clock() - start < times.growSeconds do
+				task.wait(times.growStep)
+				if not current() then
+					return
+				end
+				local t = times.swapAt + os.clock() - start
+				plant.model:ScaleTo(EvolutionRules.scaleAt(times, from, to, t))
+			end
+		end
+		applyScale(plant)
+		Plants.sync(plant)
 	end)
 end
 

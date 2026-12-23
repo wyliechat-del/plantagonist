@@ -11,6 +11,10 @@ local Evolution = {}
 Evolution.swapAt = 1.1
 Evolution.free = 3.5
 Evolution.safe = 4
+-- How long the plant takes to reach its new size from `swapAt`, in steps of
+-- `growStep`. 0 is all at once.
+Evolution.growSeconds = 0
+Evolution.growStep = 0.1
 
 -- The camera: gets there by `there`, stays until `leave` and is back where
 -- it was by `back`. `turn` is how far round from the plant's front it goes
@@ -81,6 +85,53 @@ Evolution.burst = table.freeze({
 	rise = 0.35,
 	fall = 0.55,
 	size = 0.8,
+})
+
+-- Levels whose change differs: these settings replace the ones above
+-- (Rules/Evolution.forLevel).
+Evolution.byLevel = table.freeze({
+	-- The Saplodocus's flower peels back into the Shrubosaurus's skirt
+	-- (Config/Shrubosaurus.grow), which takes longer and is meant to be seen.
+	[4] = table.freeze({
+		swapAt = 1.25,
+		free = 5.4,
+		safe = 5.9,
+		growSeconds = 2.25,
+		camera = table.freeze({ leave = 4.7, back = 5.4 }),
+		-- Kept low, round the body and legs.
+		leaves = table.freeze({
+			count = 165,
+			first = 0.35,
+			last = 2.9,
+			high = 0.76,
+			near = 0.24,
+			far = 0.56,
+			length = 0.12,
+			width = 0.06,
+			thick = 0.01,
+			colours = table.freeze({
+				table.freeze({ 142, 208, 78 }),
+				table.freeze({ 98, 184, 66 }),
+				table.freeze({ 190, 232, 112 }),
+				table.freeze({ 58, 142, 52 }),
+				table.freeze({ 236, 130, 40 }),
+			}),
+		}),
+		-- A burst round the flower from `flashAt`, which hides the moment the
+		-- new look takes over. Settings as in `burst`.
+		flashAt = 1.13,
+		flash = table.freeze({
+			count = 90,
+			seconds = 0.55,
+			middle = 1.08,
+			start = 0.08,
+			near = 0.12,
+			far = 0.4,
+			rise = 0.2,
+			fall = 0.3,
+			size = 1.25,
+		}),
+	}),
 })
 
 return table.freeze(Evolution)
