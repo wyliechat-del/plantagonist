@@ -345,12 +345,15 @@ Bushiraptor.grow = table.freeze({
 	stop = 3.3,
 	-- How far from the hips each part of the body is as it stands upright
 	-- (its share from the tail to the neck), at first and with the neck drawn
-	-- in. The thick part is hidden under the skirt.
+	-- in. All of the vines stay under the petals, which hide where they end
+	-- (Wylie), and only the smooth neck stands up out of them, at first
+	-- `neckLong` times its own length.
+	neckLong = 3.3,
 	short = table.freeze({ 0.3, 1.3 }),
 	neck = table.freeze({
 		table.freeze({ 0.61, 0 }),
-		table.freeze({ 0.85, 1.1 }),
-		table.freeze({ 1, 3.4 }),
+		table.freeze({ 0.85, 0.85 }),
+		table.freeze({ 1, 1.15 }),
 	}),
 	neckShort = table.freeze({
 		table.freeze({ 0.61, 0 }),
@@ -358,9 +361,7 @@ Bushiraptor.grow = table.freeze({
 		table.freeze({ 1, 1.5 }),
 	}),
 	headAhead = 0.45,
-	-- The petals start at this share of the body, this far out and this much
-	-- longer, hanging at these slopes, and fold forwards round the head.
-	slideFrom = 0.85,
+	-- The petals start this far out and this much longer, hanging at these slopes, and fold forwards round the head.
 	ringStart = 0.56,
 	petalStart = 1.12,
 	hang = table.freeze({
@@ -401,10 +402,12 @@ Bushiraptor.grow = table.freeze({
 		table.freeze({ 0.52, 0.50, -0.42 }),
 		table.freeze({ 0.72, 0.60, -0.6 }),
 	}),
-	-- The two new ones shoot out from inside the chest (this share of the
-	-- body), at first a little too far.
+	-- The two new ones shoot out from inside the body (this share along
+	-- it, and this far back, so no teeth show before), at first a little too
+	-- far.
 	sprout = table.freeze({ 1.3, 1.65 }),
-	sproutFrom = 0.8,
+	sproutFrom = 0.66,
+	sproutDeep = 0.6,
 	sproutPast = 1.22,
 	gape = 38,
 	tail = table.freeze({ 1.05, 2.1 }),

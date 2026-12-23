@@ -685,6 +685,7 @@ function BushiraptorMotion.step(
 	heading += v3(1.1 * shake * sin(t * 88), 0.8 * shake * sin(t * 71), 0)
 	local top = ring.p + ring.y * size.neckLength + ring.z * c.headUp
 	if grow then
+		top += ring.y * (size.neckLength * (grow.G.neckLong - 1) * (1 - grow.short))
 		top += dir(body, v3(0, 0, -grow.G.headAhead * sin(rad(grow.tip))))
 	end
 	if bite then
@@ -728,7 +729,6 @@ function BushiraptorMotion.step(
 	local collar, around, petalLong = ring, size.ring, 1
 	if grow then
 		local G = grow.G
-		collar = on(lerp(G.slideFrom, 1, grow.short))
 		around = lerp(G.ringStart, size.ring, grow.short)
 		petalLong = lerp(G.petalStart, 1, grow.fold)
 	end
@@ -865,8 +865,9 @@ function BushiraptorMotion.step(
 			if grow then
 				-- Curled up inside the body until they sprout.
 				local inside = on(grow.G.sproutFrom)
-				from = inside.p + (from - inside.p) * grow.sprout
-				local first = inside.p + inside.y * 0.3
+				local deep = inside.p - inside.y * grow.G.sproutDeep
+				from = deep + (from - deep) * grow.sprout
+				local first = deep + inside.y * 0.3
 				hand = first + (hand - first) * grow.sprout
 				way = unit(inside.y + (way - inside.y) * grow.sprout)
 				leave = unit(inside.y + (leave - inside.y) * grow.sprout)
