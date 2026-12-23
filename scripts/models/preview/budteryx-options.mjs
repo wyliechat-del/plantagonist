@@ -7,6 +7,7 @@
 // Shrubosaurus (shrubosaurus_options.py): PRE=shrubosaurus-option COLS=2 VIEWS=shut4,front4,open4,fly4
 // Bushiraptor (bushiraptor_options.py): PRE=bushiraptor-option COLS=2 ASPECT=1.4 VIEWS=shut5,side5,front5,fly5
 // Its draft 2 (option 5): NAME=bushiraptor-draft-2 COLS=2 ASPECT=1.4 VIEWS=shut5,stand5,front5,target5,walk5,fly5
+// Snaposauras Rex (snaposauras_options.py): PRE=snaposauras-option COLS=2 ASPECT=1.25 VIEWS=shut6,side6,front6,face6,bite6,chest6,walk6,fly6
 // Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front, COLS=how many side by side,
 // ASPECT=1 (width over height of each picture)
 import { createRequire } from "node:module";
@@ -57,6 +58,16 @@ const VIEWS = {
   back5: { model: "shut", azimuth: 132, elevation: 16, distance: 22, aim: [0, 3.4, 0.4], sun: [6, 5], wide: 9 },
   fly5: { model: "fly", azimuth: 143, elevation: 34, distance: 27, aim: [0, 6.6, -0.3], sun: [5, 3], up: 3, wide: 9 },
   side: { model: "shut", azimuth: 90, elevation: 4, distance: 19.5, aim: [0, 3.35, 0.1] },
+  // Snaposauras Rex: twice as tall again. The third sun number is its height.
+  shut6: { model: "shut", azimuth: 48, elevation: 8, distance: 31, aim: [0, 5.8, -0.8], sun: [-5, -9, 17], wide: 13 },
+  side6: { model: "shut", azimuth: 90, elevation: 4, distance: 34, aim: [0, 5.5, -0.4], sun: [6, -7, 17], wide: 13 },
+  front6: { model: "shut", azimuth: -14, elevation: 3, distance: 29, aim: [-0.4, 5.6, -1.5], sun: [-4, -9, 17], wide: 13 },
+  bite6: { model: "bite", azimuth: 52, elevation: 3, distance: 28, aim: [0, 5.9, -6.6], sun: [-5, -9, 17], wide: 13 },
+  walk6: { model: "walk", azimuth: 58, elevation: 38, distance: 34, aim: [0, 4.6, -0.6], sun: [-5, -9, 17], wide: 13 },
+  fly6: { model: "fly", azimuth: 34, elevation: 26, distance: 36, aim: [0, 9.0, 0], sun: [-5, -9, 22], up: 2.5, wide: 13 },
+  back6: { model: "shut", azimuth: 140, elevation: 14, distance: 36, aim: [0, 5.2, 0.6], sun: [7, 6, 17], wide: 13 },
+  face6: { model: "shut", azimuth: 34, elevation: 6, distance: 14, aim: [0, 3.0, -7.2], sun: [-5, -9, 17], wide: 13 },
+  chest6: { model: "shut", azimuth: 62, elevation: 0, distance: 14, aim: [0, 5.4, -2.6], sun: [-6, -7, 14], wide: 13 },
   front: { model: "shut", azimuth: 8, elevation: 5, distance: 19.5, aim: [0, 3.35, 0] },
 };
 const tall = Math.round(size / Number(process.env.ASPECT || 1));

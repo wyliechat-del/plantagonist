@@ -146,7 +146,7 @@ window.frame = (pose, view) => {
     sun.shadow.camera.updateProjectionMatrix();
   }
   sun.target.position.set(x, 1, z);
-  sun.position.set(x + (view.sun?.[0] ?? -1), 9, z + (view.sun?.[1] ?? -9));
+  sun.position.set(x + (view.sun?.[0] ?? -1), view.sun?.[2] ?? 9, z + (view.sun?.[1] ?? -9));
   renderer.render(scene, camera);
   return renderer.domElement.toDataURL("image/jpeg", 0.93);
 };
