@@ -135,6 +135,12 @@ window.frame = (pose, view) => {
   scene.fog.near = d + 4; scene.fog.far = d + 22;
   camera.position.set(x + d * Math.cos(e) * Math.sin(a), y + d * Math.sin(e), z - d * Math.cos(e) * Math.cos(a));
   camera.lookAt(x, y, z);
+  // Shadows reach further for a big plant.
+  const wide = view.wide ?? 5;
+  if (sun.shadow.camera.right !== wide) {
+    Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide + 1, bottom: 1 - wide });
+    sun.shadow.camera.updateProjectionMatrix();
+  }
   sun.target.position.set(x, 1, z);
   sun.position.set(x + (view.sun?.[0] ?? -1), 9, z + (view.sun?.[1] ?? -9));
   renderer.render(scene, camera);

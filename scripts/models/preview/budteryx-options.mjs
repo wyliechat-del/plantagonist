@@ -5,7 +5,9 @@
 // Draft 2 (option 5): NAME=budteryx-draft-2 TITLE="Budteryx draft 2" VIEWS=shut,bite,fly
 // Saplodocus (saplodocus_options.py): PRE=saplodocus-option VIEWS=shut3,open3,lip3
 // Shrubosaurus (shrubosaurus_options.py): PRE=shrubosaurus-option COLS=2 VIEWS=shut4,front4,open4,fly4
-// Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front, COLS=how many side by side
+// Bushipaptor (bushipaptor_options.py): PRE=bushipaptor-option COLS=2 ASPECT=1.4 VIEWS=shut5,side5,front5,fly5
+// Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front, COLS=how many side by side,
+// ASPECT=1 (width over height of each picture)
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -41,9 +43,18 @@ const VIEWS = {
   back4: { model: "shut", azimuth: 128, elevation: 14, distance: 19, aim: [0, 3.45, 0], sun: [5, 6] },
   under4: { model: "fly", azimuth: 32, elevation: -50, distance: 12, aim: [0, 4.3, 0], sun: [-3, -8], up: 2 },
   jaw4: { model: "bite", azimuth: 55, elevation: 4, distance: 9, aim: [0, 5.6, -1.9], sun: [-3, -8] },
+  // Bushipaptor: long, so seen from further away. From the side one of its
+  // small mouths strikes.
+  shut5: { model: "shut", azimuth: 44, elevation: 9, distance: 22, aim: [0.3, 3.0, -1.3], sun: [-3, -8], wide: 9 },
+  side5: { model: "bite", azimuth: 90, elevation: 5, distance: 29.5, aim: [0, 3.0, -0.6], sun: [4, -7], wide: 9 },
+  front5: { model: "shut", azimuth: 7, elevation: 5, distance: 21, aim: [0, 3.7, 0], sun: [-3, -8], wide: 9 },
+  below5: { model: "fly", azimuth: 22, elevation: -24, distance: 26, aim: [0, 6.8, 0], sun: [-3, -8], up: 3, wide: 9 },
+  back5: { model: "shut", azimuth: 132, elevation: 16, distance: 22, aim: [0, 3.4, 0.4], sun: [6, 5], wide: 9 },
+  fly5: { model: "fly", azimuth: 143, elevation: 34, distance: 27, aim: [0, 6.6, -0.3], sun: [5, 3], up: 3, wide: 9 },
   side: { model: "shut", azimuth: 90, elevation: 4, distance: 19.5, aim: [0, 3.35, 0.1] },
   front: { model: "shut", azimuth: 8, elevation: 5, distance: 19.5, aim: [0, 3.35, 0] },
 };
+const tall = Math.round(size / Number(process.env.ASPECT || 1));
 const views = (process.env.VIEWS || "shut,bite").split(",");
 const cols = Number(process.env.COLS || views.length);
 mkdirSync(outDir, { recursive: true });
@@ -62,16 +73,16 @@ for (const n of which) {
   const shots = [];
   for (const v of views) {
     const view = VIEWS[v];
-    const page = await browser.newPage({ viewport: { width: size, height: size } });
+    const page = await browser.newPage({ viewport: { width: size, height: tall } });
     page.on("pageerror", (e) => console.error(e.message));
     await page.goto(`http://localhost:${server.address().port}/seedling.html`);
     await page.waitForFunction(() => window.ready);
-    await page.evaluate(([u, s]) => window.setup(u, {}, s, s), [`/models/option${n}-${view.model}.glb`, size * scale]);
+    await page.evaluate(([u, s, t]) => window.setup(u, {}, s, t), [`/models/option${n}-${view.model}.glb`, size * scale, tall * scale]);
     shots.push(await page.evaluate(([p, w]) => window.frame(p, w), [{ bones: { Pot: [...identity.slice(0, 13), view.up ?? 0, 0, 1] }, show: {} }, view]));
     await page.close();
   }
-  const page = await browser.newPage({ viewport: { width: size * cols, height: size * Math.ceil(views.length / cols) }, deviceScaleFactor: scale });
-  await page.setContent(`<style>body{margin:0;display:flex;flex-wrap:wrap;font:700 ${size / 18}px sans-serif;color:#33402f}img{width:${size}px;height:${size}px}b{position:absolute;left:${size / 28}px;top:${size / 32}px}</style>`
+  const page = await browser.newPage({ viewport: { width: size * cols, height: tall * Math.ceil(views.length / cols) }, deviceScaleFactor: scale });
+  await page.setContent(`<style>body{margin:0;display:flex;flex-wrap:wrap;font:700 ${size / 18}px sans-serif;color:#33402f}img{width:${size}px;height:${tall}px}b{position:absolute;left:${size / 28}px;top:${size / 32}px}</style>`
     + shots.map((s) => `<img src="${s}">`).join("") + `<b>${process.env.TITLE || `Option ${n}`}</b>`);
   await page.waitForFunction(() => [...document.images].every((i) => i.complete));
   writeFileSync(join(outDir, `${process.env.NAME || `${process.env.PRE || "budteryx-option"}-${n}`}.png`), await page.screenshot());
