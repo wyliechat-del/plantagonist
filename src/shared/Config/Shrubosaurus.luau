@@ -21,8 +21,10 @@ Shrubosaurus.gait = table.freeze({
 	still = 0.5,
 	walkSpeed = 8,
 	runSpeed = 16,
-	walkReach = 1.1,
-	runReach = 1.4,
+	-- Long, slow strides (Wylie: "more lumbering"): about 1.15 a second at
+	-- its walking speed, where the first draft took 1.7.
+	walkReach = 1.66,
+	runReach = 1.9,
 	runPlanted = 0.42,
 	maxSteps = 1.7,
 	startSeconds = 0.35,
@@ -38,13 +40,17 @@ Shrubosaurus.gait = table.freeze({
 -- corner to corner in a run. The feet are this far out, ahead of the middle
 -- and behind it.
 Shrubosaurus.legs = table.freeze({
-	out = 1.5,
-	walkOut = 1.25,
-	front = -0.75,
-	hind = 1.2,
+	-- The front and back feet are far apart, and the back ones further out,
+	-- so they pass each other in a stride (Wylie).
+	out = 1.6,
+	walkOut = 1.15,
+	hindOut = 1.95,
+	hindSplay = 24,
+	front = -1.65,
+	hind = 1.85,
 	-- The share of each stride a foot is on the ground in a walk.
-	planted = 0.64,
-	lift = 0.42,
+	planted = 0.56,
+	lift = 0.5,
 	runLift = 0.6,
 	-- How far the legs arch out from under the skirt, and to the front and back.
 	bow = 0.95,
@@ -53,8 +59,8 @@ Shrubosaurus.legs = table.freeze({
 	foot = 0.27,
 	splay = 14,
 	-- The heavy body sinks and rocks a little with each step.
-	sink = 0.055,
-	rock = 2.4,
+	sink = 0.08,
+	rock = 3.2,
 	-- In a flight, how far back and up each pair trails.
 	trailFront = table.freeze({ 0.9, 0.55, 2.0 }),
 	trailHind = table.freeze({ 0.7, 0.75, 3.0 }),
@@ -122,7 +128,7 @@ Shrubosaurus.arms = table.freeze({
 	wave = 0.16,
 	walkWave = 0.62,
 	airWave = 0.22,
-	waveRate = 0.55,
+	waveRate = 0.45,
 	ripple = 0.07,
 	walkRipple = 0.2,
 	rate = 1.5,

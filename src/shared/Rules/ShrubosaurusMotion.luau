@@ -18,12 +18,14 @@ local clamp, max, min = math.clamp, math.max, math.min
 local ORIGIN = v3(0, 0, 0)
 local SIDES = { { "R", 1 }, { "L", -1 } } :: { { any } }
 -- Where each foot is in the stride: walking they land one at a time, back
--- then front on one side and then the other. Running, corner to corner.
+-- then front on one side and then the other. The front foot follows soon
+-- after the back one, as an elephant's does, so it is out of the way before
+-- the back foot swings past. Running, corner to corner.
 ShrubosaurusMotion.STRIDE = table.freeze({
 	HindR = table.freeze({ 0, 0 }),
-	LegR = table.freeze({ 0.25, 0.5 }),
+	LegR = table.freeze({ 0.12, 0.5 }),
 	HindL = table.freeze({ 0.5, 0.5 }),
-	LegL = table.freeze({ 0.75, 1 }),
+	LegL = table.freeze({ 0.62, 1 }),
 })
 
 local function vec(list: { number }): vector
@@ -115,11 +117,11 @@ function ShrubosaurusMotion.game(
 	local t, w = state.t, 2 * pi * state.phase
 
 	-- The heavy body: it rolls towards the side whose feet are down, and
-	-- sinks a little as each foot lands.
+	-- sinks a little as each pair of feet lands.
 	local weight = lerp(1, 1.5, run) * move
 	c.at = v3(
 		0.09 * weight * sin(w),
-		config.stand + (c.at.y - config.stand) * (1 - move) - L.sink * weight * cos(4 * w),
+		config.stand + (c.at.y - config.stand) * (1 - move) - L.sink * weight * cos(2 * w - 1),
 		0
 	)
 	if move > 0 and run > 0 then
@@ -130,8 +132,9 @@ function ShrubosaurusMotion.game(
 	c.pitch = (c.pitch - move * lerp(-5, -13, run) * ahead) + 1.4 * weight * sin(2 * w)
 
 	-- The head weaves: furthest to the side of the front foot that lands.
-	local side = sin(w - 2 * pi * 0.25 + pi / 2)
-	local late = sin(w - 2 * pi * 0.25 + pi / 2 - 0.7)
+	local lands = 2 * pi * ShrubosaurusMotion.STRIDE.LegR[1]
+	local side = sin(w - lands + pi / 2)
+	local late = sin(w - lands + pi / 2 - 0.7)
 	local weave = lerp(N.weave, N.runWeave, run) * move
 	c.head = v3(
 		weave * side,
@@ -165,7 +168,7 @@ function ShrubosaurusMotion.game(
 		-- Standing, no two feet are quite level.
 		local still = v3(s * L.out, 0.03, z + (if front == (s > 0) then -0.22 else 0.16))
 		local step = v3(
-			s * (L.walkOut + 0.1 * min(up, 1)),
+			s * ((if front then L.walkOut else L.hindOut) + 0.1 * min(up, 1)),
 			0.03 + lerp(L.lift, L.runLift, run) * up,
 			z + reach * back
 		)
@@ -374,6 +377,7 @@ function ShrubosaurusMotion.step(
 			lift = foot.lift,
 			curl = foot.curl,
 			ahead = -c.bowAhead,
+			splay = config.legs.hindSplay,
 		})
 	end
 
@@ -423,8 +427,9 @@ function ShrubosaurusMotion.step(
 	for k, leaf in model.mane do
 		local from = bones[leaf.follows]
 		local f = { p = put(from, vec(leaf.at)), x = from.x, y = from.y, z = from.z }
-		-- A ripple runs down them.
-		bones[`Mane{k}`] = spin(f, f.x, rad(-c.flutter * (0.6 + sin(t * 5.2 - k * 0.8))))
+		-- They stand on edge as fins, and a ripple from side to side runs
+		-- down them.
+		bones[`Mane{k}`] = spin(f, f.y, rad(1.6 * c.flutter * sin(t * 3.6 - k * 0.8)))
 	end
 
 	-- Eyes, in their bulbs.

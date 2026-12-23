@@ -51,11 +51,11 @@ HEAD_AT = np.array([0, 7.6, 0.0])
 SIZE = O["head"]["size"]
 THICK = O["thick"]
 NECK_LEN, NECK_N = 4.3, 13
-LEG_LEN, LEG_N = 3.8, 11
+LEG_LEN, LEG_N = 4.3, 11
 # The game measures the model by the front legs and the neck, so these rest
 # under the neck. HIP_AT is where they really grow, front and back.
 LEG_AT = np.array([.46, HIP - .26, 0])
-HIP_AT = [.46, HIP - .26, .41]
+HIP_AT = [.50, HIP - .26, .62]
 ARM_LEN, ARM_N, ARM_AT = 3.5, 13, np.array([.25, TOP + .18, -.05])
 TONGUE_LEN, TONGUE_N = 1.15, 5
 # Where the bones are along each petal (0 its foot, 1 its tip).
@@ -222,26 +222,30 @@ def build():
         M.add("Skirt", m, "bud", np.c_[np.where(up, x, .5 + x), uv[:, 0]], M.along_chain(f"Skirt{k + 1}_", len(ROWS), share), LINE, angle=60)
 
     # Leaves: round the foot of the neck, and down the back of it.
-    def leaf(points, width, bone, rest):
-        m, share, across = B.along(points, width, [(0, .05), (1, .014)], (1, 0, 0), .22, sections=6, count=10)
+    def leaf(points, width, bone, rest, across=(1, 0, 0), cup=.22):
+        m, share, over = B.along(points, width, [(0, .05), (1, .014)], across, cup, sections=6, count=10)
         m.apply_transform(rest)
         m.fix_normals()
-        M.add("Plant", m, "leaf", np.c_[share, across * .5 + .5], M.rigid(bone, len(share)), .018, angle=60)
+        M.add("Plant", m, "leaf", np.c_[share, over * .5 + .5], M.rigid(bone, len(share)), .018, angle=60)
 
     for k, rest in enumerate(sprouts):
         long = O["leaf_long"] * (1, .82, .92)[k % 3]
         # Local -Z is out from the neck.
         leaf([(0, 0, 0), (0, .40 * long, -.14 * long), (0, .78 * long, -.34 * long), (0, 1.02 * long, -.66 * long)],
              [(0, .10), (.45, .24 * long ** .5), (.8, .14), (1, .01)], f"Sprout{k + 1}", rest)
+    # Those down the back stand on edge, their broad faces to the sides, as
+    # the fins on a dinosaur's back.
     for k in range(MANE):
         q = k / (MANE - 1)
-        long, w, sway = 1.0 - .30 * q, .27 - .07 * q, .10 * (-1) ** k
+        long, w, sway = 1.0 - .22 * q, .34 - .07 * q, .05 * (-1) ** k
         if k == 0:
             down, back = B.unit(np.array([0, -.80, 1])), B.unit(np.array([0, 1, .80])) * .75
         else:
             down, back = np.array([0, -1, 0]), np.array([0, 0, 1.0])
-        leaf([(0, 0, 0), back * .20 * long + down * .22 * long, back * .34 * long + down * .62 * long + (sway * .5, 0, 0), back * .62 * long + down * long + (sway, 0, 0)],
-             [(0, .10), (.4, w), (.75, w * .62), (1, .01)], f"Mane{k + 1}", M.bones[M.bone_at[f"Mane{k + 1}"]][1])
+        tip = back * .86 * long + down * .74 * long
+        leaf([(0, 0, 0), back * .30 * long + down * .16 * long, back * .62 * long + down * .40 * long + (sway * .5, 0, 0), tip + (sway, 0, 0)],
+             [(0, .16), (.4, w), (.75, w * .62), (1, .01)], f"Mane{k + 1}", M.bones[M.bone_at[f"Mane{k + 1}"]][1],
+             across=B.unit(np.cross((1, 0, 0), tip)), cup=.08)
 
     skull(M)
     extras = {

@@ -398,7 +398,7 @@ function SeedlingMotion.leg(
 	local body, t, s = bones.Pot, sim.t, how.side
 	local hip = put(body, how.hip)
 	local length = max(sim.size.legLength * c.legOut, 0.06)
-	local toe = unit(dir(facing(ORIGIN, c.yaw - s * c.splay, 0, 0), v3(0, 0, -1)))
+	local toe = unit(dir(facing(ORIGIN, c.yaw - s * (how.splay or c.splay), 0, 0), v3(0, 0, -1)))
 	local heel = dir(facing(ORIGIN, c.yaw * 0.8, 0, 0), how.at)
 	if c.legOut < 1 then
 		heel = hip + (heel - hip) * c.legOut

@@ -96,6 +96,39 @@ return function(t)
 		end
 	end)
 
+	t.test("Shrubosaurus: walking, the feet on a side stay clear of each other", function()
+		local last = Model.count.leg
+		run(4, { speed = WALK }, function(bones, _, _, _, now)
+			if now < 1.5 then
+				return
+			end
+			for _, n in { "R", "L" } do
+				for i = last - 4, last do
+					for j = last - 4, last do
+						local front, hind = bones[`Leg{n}{i}`].p, bones[`Hind{n}{j}`].p
+						local gap = vector.magnitude(front - hind)
+						t.expect(gap > 0.9, `feet on side {n} are {gap} apart at {now}`)
+					end
+				end
+			end
+		end)
+	end)
+
+	t.test("Shrubosaurus: it takes long, slow strides", function()
+		local last
+		local speed = 12 / (Config.studsPerUnit * 1.6)
+		local strides = 0
+		run(6, { speed = speed }, function(_, _, state, _, now)
+			if now > 1 then
+				if last and state.phase < last then
+					strides += 1
+				end
+				last = state.phase
+			end
+		end)
+		t.expect(strides >= 5 and strides <= 6, `{strides} strides in 5 seconds`)
+	end)
+
 	t.test("Shrubosaurus: walking, the head weaves to both sides", function()
 		local least, most = 99, -99
 		run(4, { speed = WALK }, function(bones, _, _, _, now)
