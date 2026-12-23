@@ -3,8 +3,9 @@
 
 	A candidate is { key = any, x, y, z, radius }. Distances to a candidate
 	are measured to its edge, so big targets are easier to reach and to hit.
-	One with a `body` (a list of balls, see bodyAt) is clicked by any of them;
-	how far away it is still goes by its own place and radius.
+	One with a `body` (a list of balls, see bodyAt) is clicked by any of them,
+	and reached from any part of the attacker's own body, `mine` (build 35A:
+	from middle to middle, two big plants nose to nose were out of reach).
 ]]
 
 local Aim = {}
@@ -18,6 +19,8 @@ export type Candidate = {
 	radius: number,
 	body: { Ball }?,
 }
+-- The attacker's own radius and body.
+export type Mine = { radius: number, body: { Ball } }
 export type Point = { x: number, y: number, z: number }
 
 -- Gap from a point to the candidate's edge (0 when inside it).
@@ -66,21 +69,44 @@ function Aim.nearestBall(body: { Ball }, from: Point): (Ball, number)
 	return best, bestGap
 end
 
+-- How far apart two bodies are, edge to edge (negative if they touch).
+function Aim.bodyGap(a: { Ball }, b: { Ball }): number
+	local best = math.huge
+	for _, ball in a do
+		local _, gap = Aim.nearestBall(b, ball)
+		best = math.min(best, gap - ball.radius)
+	end
+	return best
+end
+
+-- Whether a plant at `from` reaches the candidate: `reach` from its middle,
+-- or for one with a body, `reach` less its own `radius` from edge to edge.
+function Aim.reaches(candidate: Candidate, from: Point, reach: number, mine: Mine?): boolean
+	if Aim.gap(candidate, from) <= reach then
+		return true
+	end
+	return mine ~= nil
+		and candidate.body ~= nil
+		and Aim.bodyGap(mine.body, candidate.body) <= reach - mine.radius
+end
+
 -- The candidate under a click: the one closest to the ray from `origin`
 -- along the unit vector `direction`, within `slack` studs of the ray, and
--- within `reach` of the plant at `from`. Ties go to the nearer one.
+-- within `reach` of the plant at `from` (see reaches). Ties go to the nearer
+-- one.
 function Aim.pickOnRay(
 	candidates: { Candidate },
 	origin: Point,
 	direction: Point,
 	from: Point,
 	reach: number,
-	slack: number
+	slack: number,
+	mine: Mine?
 ): Candidate?
 	local best: Candidate? = nil
 	local bestOff, bestAlong = math.huge, math.huge
 	for _, candidate in candidates do
-		if Aim.gap(candidate, from) > reach then
+		if not Aim.reaches(candidate, from, reach, mine) then
 			continue
 		end
 		for _, ball in candidate.body or { candidate :: any } do
@@ -102,12 +128,12 @@ end
 
 -- The nearest candidate within `reach` of `from` (phones highlight this one,
 -- since there is no mouse to hover with).
-function Aim.nearest(candidates: { Candidate }, from: Point, reach: number): Candidate?
+function Aim.nearest(candidates: { Candidate }, from: Point, reach: number, mine: Mine?): Candidate?
 	local best: Candidate? = nil
 	local bestGap = math.huge
 	for _, candidate in candidates do
 		local gap = Aim.gap(candidate, from)
-		if gap <= reach and gap < bestGap then
+		if gap < bestGap and Aim.reaches(candidate, from, reach, mine) then
 			best, bestGap = candidate, gap
 		end
 	end

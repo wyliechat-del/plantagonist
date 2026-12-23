@@ -1,4 +1,6 @@
 local Plants = require("../src/shared/Config/Plants")
+local Combat = require("../src/shared/Config/Combat")
+local Bite = require("../src/shared/Rules/Bite")
 local Aim = require("../src/shared/Rules/Aim")
 
 local origin = { x = 0, y = 0, z = 0 }
@@ -77,7 +79,7 @@ return function(t)
 				local best = Aim.pickOnRay({ plant }, at, forward, { x = 0, y = y, z = 0 }, 12, 0)
 				t.expectEqual(best and best.key, level, `level {level} ball {i}`)
 			end
-			-- Reach still goes by its middle.
+			-- Too far from its middle, with no body to reach from.
 			local from = { x = 0, y = y, z = 20 }
 			t.expectEqual(Aim.pickOnRay({ plant }, from, forward, from, 12, 0), nil)
 			t.expect(balls[1].up + balls[1].radius < Plants.heightAtScale1)
@@ -90,5 +92,57 @@ return function(t)
 		local ball, gap = Aim.nearestBall(body, { x = 9, y = 0, z = 0 })
 		t.expectEqual(ball, body[2])
 		t.expectEqual(gap, 2)
+	end)
+
+	-- Two plants on flat ground, `apart` studs from middle to middle, the
+	-- first facing the second, which is turned `turn` degrees from it.
+	local function duel(mineLevel: number, level: number, apart: number, turn: number): boolean
+		local function body(at: number, a: number, z: number)
+			local scale = Plants.scaleByLevel[at]
+			local y = Plants.rootHeight * scale
+			return Aim.bodyAt(
+				Plants.bodies[at],
+				scale,
+				Plants.rootHeight,
+				0,
+				y,
+				z,
+				math.sin(a),
+				-math.cos(a)
+			),
+				Plants.radiusAtScale1 * scale,
+				y
+		end
+		local mine, myRadius, myY = body(mineLevel, 0, 0)
+		local theirs, radius, y = body(level, math.rad(turn), -apart)
+		local plant = { key = level, x = 0, y = y, z = -apart, radius = radius, body = theirs }
+		local reach = Bite.reachStuds(Combat, mineLevel) + myRadius
+		local from = { x = 0, y = myY, z = 0 }
+		return Aim.reaches(plant, from, reach, { radius = myRadius, body = mine })
+	end
+
+	t.test("every level can bite every other with their noses touching", function()
+		for mine in Plants.bodies do
+			for level in Plants.bodies do
+				for turn = 0, 180, 90 do
+					-- Slide together until they touch, then back a few studs.
+					local function nose(at: number): number
+						local most = 0
+						for _, ball in Plants.bodies[at] do
+							most = math.max(most, ball.ahead + ball.radius)
+						end
+						return most * Plants.scaleByLevel[at]
+					end
+					local apart = nose(mine) + nose(level) * math.max(0, -math.cos(math.rad(turn)))
+					t.expect(duel(mine, level, apart + 4, turn), `{mine} bites {level} at {turn}`)
+				end
+			end
+		end
+	end)
+
+	t.test("reach still ends", function()
+		t.expect(duel(5, 5, 35, 180), "two Bushiraptors facing")
+		t.expect(not duel(5, 5, 45, 180), "too far")
+		t.expect(duel(1, 1, 10, 180) and not duel(1, 1, 14, 180), "two Seedlings")
 	end)
 end

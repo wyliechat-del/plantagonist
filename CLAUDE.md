@@ -68,8 +68,9 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   while it grows. `scripts/models/mane_clearance.py show|walk|idle` measures
   its tentacles against its mane; run it after changing either.
 - What can be aimed at on a plant is `Plants.bodies` (balls per level over its
-  look's body, neck and head); change it when a look changes shape. Bite
-  reach still goes by `radiusAtScale1`. `Rules/LogFit` keeps levels 1 to 3 out
+  look's body, neck and head); change it when a look changes shape. Attacks
+  on plants reach from any part of the attacker's body (`Aim.reaches`, and
+  `plantOutOfReach` in Combat); creatures still go by `radiusAtScale1`. `Rules/LogFit` keeps levels 1 to 3 out
   of the hollow logs' wood by bone name, so a new small look's bones need
   adding to its lists.
 
@@ -152,3 +153,7 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   `math.min` written inside the `return` (`Evolution.burstLeaf`). Working
   them out into locals first stopped it. If `lune run tests` ends without
   its "passed" line, look at the last spec it reached.
+- Reach measured from middle to middle breaks as looks get longer than their
+  collision body. In build 35 two Bushiraptors nose to nose were about 30
+  studs apart by their middles with a reach of 15, and a click on a plant out
+  of reach did nothing at all, so it looked as if plants couldn't be attacked.

@@ -81,8 +81,8 @@ Plants.radiusAtScale1 = 1.5
 -- Where each level can be aimed at (build 35, Wylie: the spot was hard to
 -- find; it was one ball of `radiusAtScale1` round the root part). Balls over
 -- its look's body, neck and main head, the body first: how high over its
--- feet, how far ahead of its middle, and the radius, all at scale 1. How far a
--- bite reaches still goes by `radiusAtScale1`.
+-- feet, how far ahead of its middle, and the radius, all at scale 1. Attacks on
+-- plants also reach from any of these to any of these (build 35A).
 Plants.bodies = table.freeze({
 	table.freeze({
 		table.freeze({ up = 2.2, ahead = 0, radius = 1.5 }),

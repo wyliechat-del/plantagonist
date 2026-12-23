@@ -95,16 +95,43 @@ local function rockBetween(from: Vector3, to: Vector3, forShot: boolean?): boole
 	return workspace:Raycast(from, direction, params) ~= nil
 end
 
--- Out of reach: too far, or with rock or a wall in the way.
+-- A creature or cow out of reach: too far, or with rock or a wall in the way.
 local function outOfReach(
 	attacker: Plant,
 	position: Vector3,
 	radius: number,
-	reach: number,
-	forShot: boolean?
+	reach: number
 ): boolean
 	return gapTo(attacker, position, radius) > reach
-		or rockBetween(attacker.root.Position, position, forShot)
+		or rockBetween(attacker.root.Position, position)
+end
+
+-- Whether an attack can't get to a plant: "far", or "blocked" by rock or a
+-- wall; nil if it can. Reach goes from any part of the attacker's body to any
+-- part of the victim's (as Aim.reaches does on the attacker's screen).
+local function plantOutOfReach(
+	attacker: Plant,
+	victim: Plant,
+	reach: number,
+	forShot: boolean?
+): string?
+	local middle = victim.root.Position
+	local body = bodyOf(victim)
+	if
+		gapTo(attacker, middle, Plants.radius(victim)) > reach
+		and Aim.bodyGap(bodyOf(attacker), body) > reach
+	then
+		return "far"
+	end
+	local from = attacker.root.Position
+	if not rockBetween(from, middle, forShot) then
+		return nil
+	end
+	-- Its middle is behind something, but the nearest part of it may not be.
+	local ball = Aim.nearestBall(body, { x = from.X, y = from.Y, z = from.Z })
+	return if rockBetween(from, Vector3.new(ball.x, ball.y, ball.z), forShot)
+		then "blocked"
+		else nil
 end
 
 -- A sound of a bite. A Seedling's own player hears it at the click instead
@@ -286,7 +313,7 @@ local function afterRoar(attacker: Plant, victim: Plant, reach: number, land: ()
 		end
 		local inReach = victim.alive
 			and victim.root.Parent ~= nil
-			and not outOfReach(attacker, victim.root.Position, Plants.radius(victim), reach)
+			and plantOutOfReach(attacker, victim, reach) == nil
 		if inReach and not Plants.isProtected(victim) then
 			land()
 		else
@@ -367,7 +394,15 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 		if victim.model:GetAttribute("Invisible") == true then
 			return false
 		end
-		if outOfReach(attacker, victim.root.Position, Plants.radius(victim), reach) then
+		local stopped = plantOutOfReach(attacker, victim, reach)
+		if stopped then
+			Effects.notify(
+				attacker.player,
+				if stopped == "far"
+					then "Get closer to bite that plant."
+					else "Something is in the way.",
+				"info"
+			)
 			return false
 		end
 		attacker.lastBiteAt = now
@@ -834,9 +869,7 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 
 	if kind == "melee" then
 		local reach = Bite.reachStuds(CombatConfig, plant.level) + PlantsConfig.hitTolerance
-		if
-			victim == nil or outOfReach(plant, victim.root.Position, Plants.radius(victim), reach)
-		then
+		if victim == nil or plantOutOfReach(plant, victim, reach) ~= nil then
 			Effects.notify(plant.player, "Get closer to a plant to use that.", "info")
 			return false
 		end
@@ -858,9 +891,7 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 		end
 	elseif kind == "range" then
 		local range = Bite.rangeStuds(CombatConfig, plant.level) + PlantsConfig.hitTolerance
-		if
-			victim and outOfReach(plant, victim.root.Position, Plants.radius(victim), range, true)
-		then
+		if victim and plantOutOfReach(plant, victim, range, true) ~= nil then
 			victim = nil
 		end
 		fireProjectile(plant, id, victim, boost, point)

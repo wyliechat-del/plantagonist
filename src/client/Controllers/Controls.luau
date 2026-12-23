@@ -156,19 +156,25 @@ local function screenRay(position: Vector2, isTouch: boolean): Ray?
 		else camera:ViewportPointToRay(position.X, position.Y)
 end
 
--- What a click at `ray` picks: the target in `reach`, whether something out
--- of reach was clicked, and the world point under the click.
+-- Your own plant's body, which reaches other plants from any part of it.
+local function myBody(root: BasePart?): Aim.Mine?
+	local level = myLevel()
+	return if root then { radius = plantRadius(level), body = Seedlings.body(root, level) } else nil
+end
+
+-- What a click at `ray` picks: the target in `reach`, or else what was
+-- clicked out of reach, and the world point under the click.
 local function pickAt(
 	ray: Ray,
 	plantsOnly: boolean,
 	reach: number,
 	slack: number
-): (Instance?, boolean, Vector3)
+): (Instance?, Instance?, Vector3)
 	local root = myRoot()
 	local list = candidates(plantsOnly)
 	local origin, direction = point(ray.Origin), point(ray.Direction.Unit)
 	local from = if root then point(root.Position) else origin
-	local inReach = Aim.pickOnRay(list, origin, direction, from, reach, slack)
+	local inReach = Aim.pickOnRay(list, origin, direction, from, reach, slack, myBody(root))
 	local anything = inReach or Aim.pickOnRay(list, origin, direction, from, HUGE_REACH, slack)
 
 	local params = RaycastParams.new()
@@ -176,7 +182,8 @@ local function pickAt(
 	params.FilterDescendantsInstances = { player.Character :: Instance }
 	local hit = workspace:Raycast(ray.Origin, ray.Direction.Unit * 500, params)
 	local worldPoint = if hit then hit.Position else ray.Origin + ray.Direction.Unit * 50
-	return if inReach then inReach.key else nil, anything ~= nil and inReach == nil, worldPoint
+	local far = if inReach == nil and anything then anything.key else nil
+	return if inReach then inReach.key else nil, far, worldPoint
 end
 
 local function clearPrimed()
@@ -225,6 +232,9 @@ local function clickAt(ray: Ray, isTouch: boolean)
 	elseif not outOfReach then
 		-- Nothing there: snap at the air.
 		Remotes.event("Bite"):FireServer(nil, worldPoint)
+	elseif outOfReach:IsA("Model") then
+		-- A plant too far away: say so, or it looks like it can't be bitten.
+		Hud.message("Get closer to bite that plant.", "info")
 	end
 end
 
@@ -431,7 +441,7 @@ local function updateHighlight()
 			target = pickAt(ray, plantsOnly, reach, ControlsConfig.clickSlackStuds)
 		end
 	elseif root then
-		local best = Aim.nearest(candidates(plantsOnly), point(root.Position), reach)
+		local best = Aim.nearest(candidates(plantsOnly), point(root.Position), reach, myBody(root))
 		target = if best then best.key else nil
 	end
 	local colour =
