@@ -96,27 +96,21 @@ OPTIONS[5] = dict(
     petals=[(0, 2.5, .84, OPENED, 0), (36, 2.9, .90, ARCH, 1), (-36, 2.9, .90, ARCH, 0), (66, 3.0, .86, DROOP, 0), (-66, 3.0, .86, DROOP, 1), (118, 3.0, .86, DROOP, 1), (-118, 3.0, .86, DROOP, 0),
             (150, 2.7, .86, ARCH, 0), (-150, 2.7, .86, ARCH, 1), (180, 2.5, .84, OPENED, 1), (4, 2.3, .66, INNER, 1), (-28, 2.2, .60, INNER, 0), (68, 2.2, .54, INNER, 1), (154, 2.3, .62, INNER, 0), (-64, 2.2, .54, INNER, 1), (-172, 2.2, .60, INNER, 1)],
 )
-# Draft 3 (Wylie's edits, 2026-12-23): the head tilts up, so the torso and ribs
-# come forward. The head is level 5's turned into a wooden skull, as if it is
-# becoming a tree: glowing orange eyes in deep sockets, jagged jaws instead of
-# teeth, leaves over the crown and branches sweeping back (art/snaposauras-ref-b).
-# The long vines are orange and green, twisted together and then split into
-# four. The heart glows, the hip loops rise over the back, and the four mouth
-# vines all face forward, two above and two below.
+# Drafts 3 to 5 (Wylie's edits, 2026-12-23 and 24). The head is level 5's
+# turned into a wooden skull, as if it is becoming a tree: glowing orange eyes
+# in deep sockets, glowing cracks, jagged jaws instead of teeth, leaves over
+# the crown and short branches sweeping back (art/snaposauras-ref-b). It is
+# weary, too heavy to lift: the tail is up and the body tilts down to a head
+# near the ground. The heart glows and the hip loops rise over the back. Four
+# separate mouth vines, orange and green; four separate vines wave on the
+# back; the four tentacles with mouths all face forward, two above, two below.
 OPTIONS[6] = dict(
     OPTIONS[5],
-    spine=[(10.4, 8.2, .04), (8.3, 6.1, .16), (7.05, 3.6, .36), (6.75, 1.1, .66), (6.62, -.8, .36), (6.35, -2.6, .42), (5.35, -5.05, .42), (5.22, -5.75, .39), (5.55, -6.45, .37), (6.10, -6.95, .36)],
-    tilt=-18, gape=10, skull3=dict(long=2.25, wide=.76, snout=.50, tall=.40, blunt=.30, jag=.46), size=1.32,
-    core="heart", heart=1.55, hip_loop=2.9, braid=True, forward=True,
-    ribs=dict(OPTIONS[1]["ribs"], wide=1.18, deep=1.22, thick=.12),
+    spine=[(12.6, 6.4, .04), (10.7, 5.1, .16), (8.75, 3.1, .36), (7.25, 1.1, .66), (6.25, -.75, .36), (5.35, -2.3, .42), (3.85, -4.75, .42), (3.15, -5.75, .39), (2.30, -7.0, .36), (1.88, -8.25, .35)],
+    tilt=10, gape=10, skull3=dict(long=2.25, wide=.76, snout=.50, tall=.40, blunt=.30, jag=.46), size=1.32,
+    core="heart", heart=1.55, hip_loop=2.9, forward=True, fins=8,
+    ribs=dict(OPTIONS[1]["ribs"], n=7, wide=1.18, deep=1.22, thick=.12),
 )
-# Draft 4: the tongues are the vines Wylie meant: two orange and two green,
-# twisted together out of the mouth, then split into four. 7 is only that; 8
-# also shows Wylie's "this level is an evolution like a corruption": black
-# wood with embers in its cracks, leaves dying from the tips, torn burnt petals.
-OPTIONS[7] = dict(OPTIONS[6], tongues="twisted")
-OPTIONS[8] = dict(OPTIONS[7], corrupt=True, ragged=True, wood=(.50, .45, .46), green=(.66, .68, .50), grey=.25,
-                  ribs=dict(OPTIONS[6]["ribs"], cell="eye"))
 HINGE = H.HINGE
 
 
@@ -139,7 +133,7 @@ def paint(atlas, o):
     cell("bud")[:] = np.clip(c + (gold * shade - c) * plain * .75 * np.clip(1 - v / .35, 0, 1), 0, 255)
     # Ribs: old wood, as pale as bone.
     repaint(atlas, "budlid", lambda u, v: np.array(mix((150, 116, 74), (226, 204, 156), np.clip(.55 + .3 * np.sin(v * 24 + np.sin(u * 22)) + .2 * np.sin(u * 60), 0, 1))))
-    if o.get("braid"):
+    if "skull3" in o:
         # Orange vines, and a wooden face: v is 0 in the hollows and .3 on the
         # ridges; past that is the inside of the mouth.
         repaint(atlas, "budlid", lambda u, v: np.array(mix((206, 84, 18), (255, 158, 44), np.clip(.5 + .5 * np.sin(v * 6.28), 0, 1))) * np.where(np.abs(np.sin(u * 44 + np.sin(v * 6.28))) < .07, .78, 1))
@@ -152,7 +146,7 @@ def paint(atlas, o):
             c = c * (1 + .27 * grain) * np.where(grain < -.74, .62, 1)
             return np.where(v < .325, c, np.array(mix((92, 14, 18), (34, 4, 10), np.clip((v - .34) / .3, 0, 1))))
         repaint(atlas, "lid", face)
-    repaint(atlas, "dark", (lambda u, v: np.array(mix((255, 236, 130), (255, 110, 14), np.clip(.45 + .55 * np.sin(u * 26 + np.sin(v * 9) * 2), 0, 1)))) if o.get("braid") else lambda u, v: np.array(mix((255, 214, 90), (232, 40, 30), np.clip(.5 + .5 * np.sin(u * 26 + np.sin(v * 9) * 2), 0, 1))))
+    repaint(atlas, "dark", (lambda u, v: np.array(mix((255, 236, 130), (255, 110, 14), np.clip(.45 + .55 * np.sin(u * 26 + np.sin(v * 9) * 2), 0, 1)))) if "skull3" in o else lambda u, v: np.array(mix((255, 214, 90), (232, 40, 30), np.clip(.5 + .5 * np.sin(u * 26 + np.sin(v * 9) * 2), 0, 1))))
     if o.get("skull"):
         # The face is bare old wood, like a skull, dark at the lips.
         for name in ("skin", "chin"):
@@ -163,7 +157,7 @@ def paint(atlas, o):
             wood = wood * (1 - .55 * np.clip((v - .20) / .12, 0, 1))
             cell(name)[:] = np.where(v < .335, wood, c)
     # Older and more sickly than the plants before it.
-    for names, tint in ((("pot", "root"), o.get("wood", (.90, .86, .84))), (("petal", "neck", "leaf") + (() if o.get("braid") else ("lid",)) + (() if o.get("skull") else ("skin",)), o.get("green", (.82, .88, .76)))):
+    for names, tint in ((("pot", "root"), o.get("wood", (.90, .86, .84))), (("petal", "neck", "leaf") + (() if "skull3" in o else ("lid",)) + (() if o.get("skull") else ("skin",)), o.get("green", (.82, .88, .76)))):
         for name in names:
             c = cell(name).astype(float)
             grey = c.mean(2, keepdims=True)
@@ -171,15 +165,13 @@ def paint(atlas, o):
             keep = (c[..., :1] > c[..., 1:2] * 1.25) if name == "skin" else np.zeros_like(grey, bool)
             tone = o.get("face", tint) if name in ("skin", "lid") else tint
             cell(name)[:] = np.where(keep, c, np.clip((c + (grey - c) * o.get("grey", .12)) * tone, 0, 255))
-    if o.get("corrupt"):
-        blacken = cell("lid")
-        blacken[:] = blacken * .62
-        corrupt(cell, n)
+    if "skull3" in o:
+        weather(cell, n)
 
 
-def corrupt(cell, n):
-    """Paints the rot over the finished colours. cell: a square of the atlas,
-    [across the picture's v][along its u]."""
+def weather(cell, n):
+    """Dark burnt tips on the petals, and glowing cracks in the skull. cell:
+    a square of the atlas, [the picture's v][its u]."""
     v, u = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, n), indexing="ij")
     wave = np.sin(u * 31 + np.sin(v * 17) * 2) * .5 + np.sin(v * 23 + np.sin(u * 13) * 2.2) * .5
 
@@ -188,25 +180,14 @@ def corrupt(cell, n):
         much = np.clip(much, 0, 1)[..., None]
         cell(name)[:] = np.clip(c + (np.array(colour, float) - c) * much, 0, 255)
 
-    # Leaves die from the tips and edges.
-    blend("leaf", (92, 58, 26), (u - .40 + wave * .10) * 2.6 + np.clip(np.abs(v - .5) * 2 - .62, 0, 1) * 1.2)
-    blend("leaf", (30, 20, 16), (u - .74 + wave * .08) * 5)
-    # Petals burn at the tips.
     for name in ("bud", "leg"):
         x = np.abs(np.where(u < .5, u * 4 - 1, (u - .5) * 4 - 1))
-        blend(name, (96, 26, 12), (v - .58 + wave * .07) * 3.4)
-        blend(name, (26, 14, 14), (v - .78 + wave * .06 + .16 * x ** 3) * 7)
-    # Black patches spread through the green.
-    for name in ("neck", "petal"):
-        blend(name, (34, 26, 22), (wave - .15) * 2.2)
-    # Embers in the cracks of the ribs and of the skull.
-    c = cell("pot").copy()
-    cell("eye")[:] = c
-    for name, where in (("eye", 1.0), ("lid", v < .31)):
-        line = np.abs(np.sin(u * 15 + np.sin(v * 12) * 1.5 + np.sin(u * 47) * .35))
-        gate = np.sin(u * 9 + v * 11) > -.15
-        blend(name, (150, 40, 8), np.clip(1 - line / .17, 0, 1) * gate * where)
-        blend(name, (255, 150, 30), np.clip(1 - line / .075, 0, 1) * 1.5 * gate * where)
+        blend(name, (96, 26, 12), (v - .66 + wave * .07) * 3.8)
+        blend(name, (26, 14, 14), (v - .82 + wave * .06 + .13 * x ** 3) * 7)
+    line = np.abs(np.sin(u * 15 + np.sin(v * 12) * 1.5 + np.sin(u * 47) * .35))
+    gate = (np.sin(u * 9 + v * 11) > -.15) * (v < .31)
+    blend("lid", (150, 40, 8), np.clip(1 - line / .17, 0, 1) * gate)
+    blend("lid", (255, 150, 30), np.clip(1 - line / .075, 0, 1) * 1.5 * gate)
 
 
 class LongHead(H.Head):
@@ -411,12 +392,15 @@ def put_skull(add, vine, o, place, gape, number, glow):
             add("Plant", m, "leaf", np.c_[share, side * .5 + .5], line=.014)
 
     # Bare branches that sweep back and fork.
+    twigs = []
+
     def branch(p, way, long, r, depth, seed):
         rng = np.random.default_rng(seed)
         pts, d = [np.array(p, float)], unit(np.array(way, float))
         for i in range(5):
             d = unit(d + rng.normal(0, .17, 3) + np.array([0, .13, .04]))
             pts.append(pts[-1] + d * long / 5)
+        twigs.extend(out(q) for q in pts)
         vine([out(q) for q in pts], [(0, r * size), (.5, r * .66 * size), (1, r * .22 * size)], "pot", line=.014, sections=8 if depth else 6, count=26)
         if not depth:
             return
@@ -426,8 +410,9 @@ def put_skull(add, vine, o, place, gape, number, glow):
             branch(pts[i], f * .75 + side * .75 + np.array([0, .25, 0]), long * (.50, .44, .36)[j], r * .55, depth - 1, seed * 7 + j + 1)
 
     for s in (1, -1):
-        for i, (at, way, long, r) in enumerate((((.34, .52, -.30), (.50, .62, .80), 2.8, .125), ((.62, .40, -.20), (.95, .16, .72), 2.2, .100), ((.60, .02, .02), (.90, -.22, .75), 1.4, .070))):
+        for i, (at, way, long, r) in enumerate((((.34, .52, -.30), (.50, .62, .80), 1.95, .115), ((.62, .40, -.20), (.95, .16, .72), 1.60, .095), ((.60, .02, .02), (.90, -.22, .75), 1.05, .065))):
             branch(np.array(at) * (s, 1, 1), np.array(way) * (s, 1, 1), long * (1 if s > 0 else .92), r, 2 if i < 2 else 1, 40 + i * 3 + (s < 0) * 17)
+    return np.array(twigs)
 
 
 HEADS = {}
@@ -548,8 +533,8 @@ def build(number, pose, path):
         base = pts[neck_i]
         for i in range(neck_i, len(pts)):
             k = i - neck_i
-            pts[i] = base + np.array([0, .30 * k ** 1.1 + .1, -1.05 * k - .15])
-        tilt = -8 if "skull3" not in o else -20
+            pts[i] = base + np.array([0, .30 * k ** 1.1 + .1, (-1.05 if "skull3" not in o else -1.55) * k - .15])
+        tilt = -8
     if walking:
         # The head swings one way over the ground, the tail the other.
         for i in range(hip_i):
@@ -672,37 +657,29 @@ def build(number, pose, path):
     stalk([at(.97), at(1.0), at(1.0) + look * .30, (head @ (0, -.04, -.10, 1))[:3]], [(0, width(1) * .98), (.6, width(1) * 1.08), (1, width(1) * 1.15)], (0, .6, -.8) if tilt > 45 else UP, count=20)
     gape = 58 if biting else o.get("gape", 6)
     if "skull3" in o:
-        put_skull(add, vine, o, head, gape, number, glow)
+        twigs = put_skull(add, vine, o, head, gape, number, glow)
     else:
         put_head(add, o, head, gape, number)
 
     # ---- Four vine tongues ----
-    if o.get("tongues") == "twisted" and biting:
-        # Orange and green, twisted into one rope from the throat to past the
-        # lips, then split into four that strike.
+    if "skull3" in o and biting:
+        # Four separate vines, two orange and two green, each with its own
+        # way out of the mouth.
         long = o["skull3"]["long"]
-        for i in range(4):
-            path_ = []
-            for j in np.linspace(0, 1, 26):
-                a = i * math.pi / 2 + j * 3.1 * 2 * math.pi
-                wide = .118 + .05 * j ** 5
-                z = -.25 - j * long * 1.18
-                path_.append((math.cos(a) * wide, -.24 - .78 * math.sin(j * 1.75) + math.sin(a) * wide, z))
-            aim = ((1.05, 1.05), (-1.05, .75), (-.80, -.35), (1.00, -.15))[i]
-            far = (1.30, 1.45, 1.15, 1.38)[i]
-            x, y, z = path_[-1]
-            for t, out in ((.20, .22), (.45, .80), (.75, .86), (1, 1.25)):
-                path_.append((x * (1 - t) + aim[0] * out, y + aim[1] * out + .16 * math.sin(t * 8 + i * 1.7), z - far * t * long * .85))
+        for i, (x, y, side_, rise_, far) in enumerate(((-.24, -.20, -.95, 1.45, 2.05), (.24, -.24, .95, .75, 2.35), (-.16, -.42, -.70, .05, 2.45), (.16, -.46, .80, -.60, 2.10))):
+            path_ = [(x * .6, y, -.25), (x, y - .22, -long * .45), (x * 1.25, y - .34, -long * .85)]
+            for t in (.25, .5, .75, 1):
+                sway = .13 * math.sin(t * 7.5)
+                path_.append((x * 1.25 + side_ * t ** 1.3, y - .34 + rise_ * t ** 1.4 + sway, -long * (.85 + (far - .85) * t)))
             path_ = [(head @ np.r_[np.array(p, float), 1])[:3] for p in path_]
-            keys = [(0, .088), (.5, .088), (.75, .070), (.93, .078), (1, .012)]
-            mid = vine(path_, [(a, b * size) for a, b in keys], ("budlid", "petal")[i % 2], line=.016, sections=9, count=170)
+            mid = vine(path_, [(0, .10 * size), (.5, .088 * size), (.8, .068 * size), (.93, .078 * size), (1, .012)], ("budlid", "petal")[i % 2], line=.016, sections=9, count=120)
             for k in range(4):
-                j = 158 - k * 6
+                j = 110 - k * 6
                 t = unit(mid[j + 1] - mid[j - 1])
                 out = unit(np.cross(t, (math.cos(k * 1.7 + i), math.sin(k * 1.7 + i), .2)))
                 m, uv = spike(mid[j] + out * .05, out - t * .5, -t, .24, .045)
                 add("Plant", m, "tooth", np.c_[uv[:, 1], uv[:, 0]], line=.009, angle=80)
-    for i, (x, y) in enumerate(() if "tongues" in o else ((-.20, .10), (.20, .06), (-.10, -.06), (.12, -.10))):
+    for i, (x, y) in enumerate(() if "skull3" in o else ((-.20, .10), (.20, .06), (-.10, -.06), (.12, -.10))):
         if biting:
             far = o.get("skull3", o["head"])["long"] * (1.75, 1.95, 2.10, 1.62)[i]
             aim = np.array(((-.95, .55), (1.05, .30), (-.40, -.45), (.62, -.95))[i])
@@ -823,7 +800,7 @@ def build(number, pose, path):
                 look = unit(np.array([-s * .12, -.10, -1.0]))
             else:
                 z = root[2]
-                tip = np.array([s * (2.0, 1.75)[i - 2], (2.55, 3.15)[i - 2], z - (3.3, 4.1)[i - 2] + reach])
+                tip = np.array([s * (2.0, 1.75)[i - 2], (1.75, 2.05)[i - 2], z - (3.6, 4.3)[i - 2] + reach])
                 path_ = [root, root + np.array([s * .35, .62, 0]), root + np.array([s * 1.25, 1.05, -.05]), root + np.array([s * 2.25, .55, -.15]),
                          np.array([s * 2.75, top - 1.6, z - .30]), np.array([s * 2.70, tip[1] + 1.0, z - .75]), np.array([s * 2.45, tip[1] - .10, z - 1.75]), tip + (s * .10, -.10, .9), tip]
                 look = unit(np.array([-s * .10, .06, -1.0]))
@@ -831,41 +808,10 @@ def build(number, pose, path):
         t = (.140 if lifted or flying else .112) * scale ** .8
         keys = [(0, t * 1.5), (.2, t * 1.1), (.6, t * .85), (1, t)]
         stalk([*path_, tip + look * .05], keys, UP if not lifted else (0, .2, -1), sections=12, count=70)
-        vine(ringed(path_, keys, keys, (1, .2, .1), .05, .85, 5, .038), .038, "pot", line=.014, sections=7, thorns=(lambda p, c=curve(path_, 60)[0]: c[np.argmin(np.linalg.norm(c - p, axis=1))]) if o.get("thorns") else None)
+        if "skull3" not in o:
+            vine(ringed(path_, keys, keys, (1, .2, .1), .05, .85, 5, .038), .038, "pot", line=.014, sections=7, thorns=(lambda p, c=curve(path_, 60)[0]: c[np.argmin(np.linalg.norm(c - p, axis=1))]) if o.get("thorns") else None)
         P.hand(add, dict(hand="trap", hand_size=o["trap"], held="back"), tip + look * .14, look, (30, 16, 10, 24)[i] if not flying else 8, s)
-    if o.get("braid"):
-        # Orange and green vines, twisted together where they leave the node,
-        # then split into four.
-        axis = [root - UP * .15, root + UP * .8, root + np.array([0, 1.75, .35]), root + np.array([.05, 2.65, .75])]
-        if flying:
-            axis = [root - UP * .1, root + np.array([0, .75, .6]), root + np.array([0, 1.25, 1.9]), root + np.array([0, 1.35, 3.2])]
-        mid, _ = curve(axis, 60)
-        t = np.gradient(mid, axis=0)
-        t /= np.linalg.norm(t, axis=1, keepdims=True)
-        x = unit(np.cross(t[0], (0, 0, 1.0)))
-        thin = .135
-        for i in range(4):
-            path_ = []
-            for j in range(0, 60, 3):
-                x_ = unit(x - t[j] * (x @ t[j]))
-                y_ = np.cross(t[j], x_)
-                a = i * math.pi / 2 + j / 59 * 2.6 * 2 * math.pi
-                wide = thin * (1.32 + .5 * (j / 59) ** 4)
-                path_.append(mid[j] + (x_ * math.cos(a) + y_ * math.sin(a)) * wide)
-            end = path_[-1]
-            a = rad((38, 138, 222, 318)[i])
-            go = np.array([math.sin(a), 0, -math.cos(a)])
-            over = np.array([go[2], 0, -go[0]]) * (1 if i % 2 else -1)
-            long = (2.5, 2.9, 2.6, 2.3)[i]
-            if flying:
-                go = unit(np.array([math.sin(a) * .55, .25 * math.cos(a), 1.0]))
-                path_ += [end + go * .8, end + go * 1.7 + over * .30, end + go * 2.7 - over * .25, end + go * 3.5 + over * .15]
-            else:
-                path_ += [end + UP * .45 + go * .40, end + UP * .80 + go * .48 * long + over * .15, end + UP * .55 + go * .80 * long - over * .20,
-                          end + UP * .85 + go * 1.02 * long + over * .10, end + UP * 1.30 + go * .92 * long + over * .30, end + UP * 1.25 + go * .72 * long + over * .25]
-            lines.append((path_, 4 + i))
-            vine(path_, [(0, thin), (.55, thin * .92), (.8, thin * .62), (1, .012)], ("budlid", "petal")[i % 2], sections=9, count=150)
-    for i in range(4 if not o.get("braid") else 0):
+    for i in range(4):
         s = 1 if i % 2 else -1
         a = rad((38, -52, 118, -142)[i])
         go = np.array([math.sin(a), 0, -math.cos(a)])
@@ -877,10 +823,17 @@ def build(number, pose, path):
             over = np.array([go[2], 0, -go[0]]) * s
             path_ = [root + go * .1, root + go * .55 + UP * .9, root + go * 1.0 * long * .4 + UP * long * .62 + over * .35, root + go * long * .75 + UP * long * .78 - over * .25,
                      root + go * long * 1.02 + UP * long * .58 + over * .1, root + go * long * 1.12 + UP * long * .74 + over * .35, root + go * long * .98 + UP * long * .84 + over * .30]
-        if node and not flying:
+        if "skull3" in o and not flying:
+            # Each on its own, fanned out over the back.
+            a = rad((72, -72, 158, -142)[i])
+            go = np.array([math.sin(a), 0, -math.cos(a)])
+            over = np.array([go[2], 0, -go[0]])
+            tall = (3.3, 3.7, 4.2, 3.5)[i]
+            path_ = [root + go * out + UP * tall * high + over * side_ for out, high, side_ in ((0, 0, 0), (.30, .22, 0), (.75, .46, .16), (1.35, .66, -.16), (1.95, .86, .14), (2.65, 1, -.05))]
+        elif node and not flying:
             path_[1:2] = [root + go * .22 + UP * .60, root + go * .60 + UP * 1.15]
         lines.append((path_, 4 + i))
-        vine(path_, [(0, .15 * scale), (.3, .10 * scale), (.7, .065 * scale), (1, .012)], "petal", sections=9, count=80, thorns=(lambda p, c=curve(path_, 60)[0]: c[np.argmin(np.linalg.norm(c - p, axis=1))]) if o.get("thorns") else None)
+        vine(path_, [(0, .15 * scale), (.3, .10 * scale), (.7, .065 * scale), (1, .012)], "budlid" if "skull3" in o and i % 2 else "petal", sections=9, count=80, thorns=(lambda p, c=curve(path_, 60)[0]: c[np.argmin(np.linalg.norm(c - p, axis=1))]) if o.get("thorns") else None)
 
     # ---- Leaf spines along the tail, smaller towards its tip ----
     if node:
@@ -990,6 +943,8 @@ def build(number, pose, path):
     for path_, i in lines:
         p = curve(path_, 120)[0]
         clear[i] = round(float(tree.query(p[np.linalg.norm(p - root, axis=1) > .7])[0].min()), 2)
+    if "skull3" in o:
+        clear["branches"] = round(float(tree.query(twigs)[0].min()), 2)
     return M.export(path, dict(clear=clear, glow=glow))
 
 

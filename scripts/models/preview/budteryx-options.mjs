@@ -9,8 +9,7 @@
 // Its draft 2 (option 5): NAME=bushiraptor-draft-2 COLS=2 ASPECT=1.4 VIEWS=shut5,stand5,front5,target5,walk5,fly5
 // Snaposauras Rex (snaposauras_options.py): PRE=snaposauras-option COLS=2 ASPECT=1.25 VIEWS=shut6,side6,front6,face6,bite6,chest6,walk6,fly6
 // Its draft 2 (option 5): NAME=snaposauras-draft-2 COLS=3 ASPECT=1.25 SIZE=800 SCALE=1.15 VIEWS=shut6,side6,front6,face6,top6,back6,bite6,walk6,fly6
-// Its draft 3 (option 6): NAME=snaposauras-draft-3 and the same with VIEWS=shut7,side7,front7,face7,look7,chest7,top7,bite7,fly7
-// Its draft 4 (options 7 and 8): NAME=snaposauras-draft-4a (and 4b), with bite7 and tongue7
+// Its draft 5 (option 6): NAME=snaposauras-draft-5 and the same with VIEWS=shut8,side8,front8,face8,top8,chest8,bite8,walk8,fly8
 // Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front, COLS=how many side by side,
 // ASPECT=1 (width over height of each picture)
 import { createRequire } from "node:module";
@@ -70,17 +69,16 @@ const VIEWS = {
   fly6: { model: "fly", azimuth: 34, elevation: 26, distance: 36, aim: [0, 9.0, 0], sun: [-5, -9, 22], up: 2.5, wide: 13 },
   back6: { model: "shut", azimuth: 140, elevation: 14, distance: 36, aim: [0, 5.2, 0.6], sun: [7, 6, 17], wide: 13 },
   face6: { model: "shut", azimuth: 34, elevation: 6, distance: 14, aim: [0, 3.0, -7.2], sun: [-5, -9, 17], wide: 13 },
-  // Its draft 3 holds its head up, further forward.
-  shut7: { model: "shut", azimuth: 48, elevation: 7, distance: 32, aim: [0, 5.9, -1.4], sun: [-5, -9, 17], wide: 13 },
-  side7: { model: "shut", azimuth: 90, elevation: 4, distance: 37, aim: [0, 5.7, -1.0], sun: [6, -7, 17], wide: 13 },
-  front7: { model: "shut", azimuth: -14, elevation: 13, distance: 30, aim: [-0.4, 5.6, -1.5], sun: [-4, -9, 17], wide: 13 },
-  face7: { model: "shut", azimuth: 42, elevation: 9, distance: 11.5, aim: [0, 6.8, -7.6], sun: [-5, -9, 17], wide: 13 },
-  look7: { model: "shut", azimuth: 8, elevation: 22, distance: 12, aim: [0, 6.9, -7.6], sun: [-5, -9, 17], wide: 13 },
-  chest7: { model: "shut", azimuth: 66, elevation: 0, distance: 15, aim: [0, 5.6, -3.0], sun: [-6, -7, 14], wide: 13 },
-  top7: { model: "shut", azimuth: 118, elevation: 30, distance: 20, aim: [0, 7.9, -1.4], sun: [6, -7, 17], wide: 13 },
-  bite7: { model: "bite", azimuth: 52, elevation: 3, distance: 31, aim: [0, 6.6, -7.2], sun: [-5, -9, 17], wide: 13 },
-  tongue7: { model: "bite", azimuth: 52, elevation: 8, distance: 19, aim: [0, 6.9, -10.6], sun: [-5, -9, 17], wide: 15 },
-  fly7: { model: "fly", azimuth: 34, elevation: 26, distance: 37, aim: [0, 9.0, -0.4], sun: [-5, -9, 22], up: 2.5, wide: 13 },
+  // Its later drafts hang a heavy head near the ground, far ahead.
+  shut8: { model: "shut", azimuth: 50, elevation: 8, distance: 36, aim: [0, 5.6, -2.0], sun: [-5, -9, 17], wide: 14 },
+  side8: { model: "shut", azimuth: 90, elevation: 4, distance: 40, aim: [0, 5.9, -2.0], sun: [6, -7, 17], wide: 14 },
+  front8: { model: "shut", azimuth: -16, elevation: 9, distance: 33, aim: [-0.6, 5.2, -2.5], sun: [-4, -9, 17], wide: 14 },
+  face8: { model: "shut", azimuth: 44, elevation: 12, distance: 12, aim: [0, 1.9, -9.0], sun: [-5, -9, 17], wide: 14 },
+  top8: { model: "shut", azimuth: 112, elevation: 34, distance: 24, aim: [0, 5.6, -3.0], sun: [6, -7, 17], wide: 14 },
+  chest8: { model: "shut", azimuth: 72, elevation: 2, distance: 16, aim: [0, 4.4, -3.4], sun: [-6, -7, 14], wide: 14 },
+  bite8: { model: "bite", azimuth: 58, elevation: 7, distance: 34, aim: [0, 5.0, -8.6], sun: [-5, -9, 17], wide: 16 },
+  walk8: { model: "walk", azimuth: 58, elevation: 34, distance: 40, aim: [0, 4.6, -2.2], sun: [-5, -9, 17], wide: 14 },
+  fly8: { model: "fly", azimuth: 34, elevation: 26, distance: 40, aim: [0, 9.4, -1.2], sun: [-5, -9, 22], up: 2.5, wide: 14 },
   top6: { model: "shut", azimuth: 60, elevation: 42, distance: 17, aim: [0, 7.4, -0.8], sun: [-5, -9, 17], wide: 13 },
   chest6: { model: "shut", azimuth: 62, elevation: 0, distance: 14, aim: [0, 5.4, -2.6], sun: [-6, -7, 14], wide: 13 },
   front: { model: "shut", azimuth: 8, elevation: 5, distance: 19.5, aim: [0, 3.35, 0] },
