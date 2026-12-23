@@ -268,7 +268,7 @@ function SaplodocusMotion.step(
 ): ({ [string]: any }?, { [string]: boolean }?)
 	local Motion, config, model = sim.Motion, sim.config, sim.model
 	local maths = Motion.maths
-	local lerp, child, facing = maths.lerp, maths.child, maths.facing
+	local lerp, facing = maths.lerp, maths.facing
 	local dir, put, spin, unit = maths.dir, maths.put, maths.spin, maths.unit
 
 	c = table.clone(c)
