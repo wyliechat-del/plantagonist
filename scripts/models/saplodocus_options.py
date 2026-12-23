@@ -11,6 +11,12 @@ the leg leaves.
 Usage (from the repo root), then scripts/models/preview/budteryx-options.mjs:
   python3 scripts/models/saplodocus_options.py OUT_DIR
 Writes option<N>-shut.glb and option<N>-bite.glb. Front is -Z, y 0 the ground.
+
+Option 5 is draft 2 (Wylie chose option 3, with edits): the shut petal tips
+make lips (side ones bend in, top and bottom ones out), hands 1.1 times as big
+and held by the middle of their backs, big leaves on the chest instead of the
+fern curl, little leaves 1.1 times as big, and a yawn for the idle (a third
+pose, option5-yawn.glb).
 """
 import math
 import os
@@ -56,13 +62,21 @@ OPTIONS = {
             body="knot", radius=(.92, .80, .84), hip=2.6, stance=1.1, thorns=True,
             hand="trap", hand_size=.47, arms=[(1, 1.05, .95, -.65), (-1, 1.05, .80, -.35), (1, 1.0, -.15, -.95), (-1, 1.0, -.20, -.75)], tail="vine"),
 }
+OPTIONS[5] = dict(
+    OPTIONS[3], lips=True, hand_size=.66, held="back", bib=True, sprig=1.1,
+    side=[(0, 34), (.5, 74), (.72, 78), (1, 20)],
+    yawn=dict(top=[(0, 58), (.3, 26), (.56, 12), (.72, 60), (.86, 150), (1, 230)], side=[(0, 36), (.3, 26), (.65, 4), (1, -30)],
+              low=[(0, 46), (.4, 34), (.62, 40), (.82, 130), (1, 220)], eyes_open=True),
+)
+# The bud's outline when its tips make lips: they don't flare by themselves.
+LIPS = dict(LOOK, floppy=False, r=[(0, .22), (.08, .52), (.22, .82), (.36, .94), (.55, .74), (.70, .43), (.80, .25), (1, .19)])
 
 
 class Bud(B.Bud):
     """Budteryx's petals, shut the same way but opening as Saplodocus's."""
 
     def __init__(self, o):
-        super().__init__(LOOK)
+        super().__init__(LIPS if o.get("lips") else LOOK)
         self.p = o
 
     def shut(self, petal, s, q):
@@ -72,6 +86,18 @@ class Bud(B.Bud):
             f = np.clip((s - .74) / .26, 0, 1)
             a = f * rad(210)
             P = P + np.stack([0 * f, .20 * (1 - np.cos(a)) + .10 * f, .26 * f - .20 * np.sin(a)], -1)
+        if self.p.get("lips"):
+            i = LOOK["petals"].index(petal)
+            f = np.clip((s - .76) / .24, 0, 1)
+            z = P[..., 2] + 2.93 * np.maximum(s - .76, 0)       # as if it stopped there
+            if i > 2:
+                # The side ones tuck in between the lips.
+                g = f * f * (3 - 2 * f)
+                P = np.stack([P[..., 0] * (1 - .80 * g), P[..., 1] * (1 - .5 * g) - .05 * g, z - .34 * f], -1)
+            else:
+                a, big = f * rad(215 if i == 0 else 200), .15 if i == 0 else .13
+                up = 1 if i == 0 else -1
+                P = np.stack([P[..., 0] * (1 + (1.1 if i == 0 else .9) * f), P[..., 1] + up * big * (1 - np.cos(a)), z - big * np.sin(a) - .10 * f], -1)
         return P
 
     def spread(self, petal, s, q):
@@ -202,7 +228,9 @@ HALF = {}
 
 def build(number, pose, path):
     o = OPTIONS[number]
-    biting = pose == "bite"
+    biting, yawning = pose != "shut", pose == "yawn"
+    if yawning:
+        o = dict(o, **o["yawn"])
     atlas = Atlas()
     paint(atlas, o)
     M = Model(atlas)
@@ -238,9 +266,9 @@ def build(number, pose, path):
     middle = np.array([0, hip, .05])
     neck = [np.array(p) + (0, hip, 0) for p in o["neck"]]
     if biting:
-        neck = [p + np.array([0, -.10, -.22]) * i for i, p in enumerate(neck)]
+        neck = [p + np.array([0, -.10, -.22] if not yawning else [0, .04, .16]) * i for i, p in enumerate(neck)]
     end = neck[-1]
-    head = euler_matrix(rad(4 if biting else -6), 0, 0, "rxyz")
+    head = euler_matrix(rad(24 if yawning else 4 if biting else -6), 0, 0, "rxyz")
     head = head @ np.diag([o["size"]] * 3 + [1.0])
     head[:3, 3] = end + (0, 0, -.35)
     neck[-1] = (head @ (0, -.03, .40, 1))[:3]
@@ -252,8 +280,8 @@ def build(number, pose, path):
 
     # The body: vines wound round a dark core.
     core = trimesh.creation.icosphere(subdivisions=3)
-    core.vertices = core.vertices * size * (.84 if o["body"] != "knot" else .93) + middle
-    add("Plant", core, "dark" if o["body"] != "knot" else "pot", np.full((len(core.vertices), 2), .5), line=0)
+    core.vertices = core.vertices * size * (.93 if o["body"] == "knot" or o.get("bib") else .84) + middle
+    add("Plant", core, "petal" if o.get("bib") else "dark" if o["body"] != "knot" else "pot", np.full((len(core.vertices), 2), .5), line=0)
     ball = lambda a, y, far: middle + size * far * (math.sin(a) * math.sqrt(max(1 - y * y, 0)), y, -math.cos(a) * math.sqrt(max(1 - y * y, 0)))
     if o["body"] == "basket":
         # A swirl from the neck down and round, green and brown in turn.
@@ -277,6 +305,7 @@ def build(number, pose, path):
                 b = a + q * 2.4
                 pts.append(middle + (math.cos(b) * size[0] * r, math.sin(b) * size[1] * r + .30 * max(-q, 0) ** 2, q * (size[2] + .12)))
             vine(pts, [(0, .07), (.2, .17), (.5, .24), (.8, .17), (1, .07)], i % 2 == 1)
+    if o["body"] == "twist" and not o.get("bib"):
         # Their front ends curl up like a fern on the chest.
         q = np.linspace(0, 1, 40)
         far = .46 * (1 - q) + .05
@@ -289,13 +318,25 @@ def build(number, pose, path):
             q = np.linspace(0, 1, 13)
             vine([ball(a + turn * v, y0 + (y1 - y0) * v + .10 * math.sin(v * 8 + i), 1.0 + .07 * (i % 3)) for v in q],
                  rng.uniform(.10, .19), i % 4 != 0, thorns=i % 2 == 1)
+    if o.get("bib"):
+        # Big leaves over the chest, where the vines' front ends meet: a lower
+        # row, then a shorter one on top.
+        for row, (far, high, long, w, turns) in enumerate(((.08, .14, .98, .33, (-33, 33)), (.10, .30, .74, .27, (-72, 72)), (.17, .50, 1.12, .43, (0,)))):
+            for a in turns:
+                a = rad(a)
+                out = np.array([math.sin(a), 0, -math.cos(a)])
+                side = np.array([math.cos(a), 0, math.sin(a)])
+                base = middle + out * size * (.62, 1, .70) + (0, high, 0)
+                pts = [base, base + out * (.26 + far) + (0, .10, 0), base + out * (.44 + far) + (0, -long * .42, 0), base + out * (.40 + far) + (0, -long * .78, 0), base + out * (.56 + far) + (0, -long, 0)]
+                strip(pts, [(0, .10), (.3, w * .8), (.55, w), (.8, w * .62), (1, .01)], [(0, .06), (1, .014)], side, -.18, "leaf")
     # Loose curls and small leaves on it.
+    g6 = o.get("sprig", 1)
     for i in range(5):
         a = 6.28 * i / 5 + .5 + number
         p = ball(a, -.15 - .1 * (i % 2), 1.05)
         out = unit(p - middle)
         side = np.cross(out, (0, 1, 0))
-        strip([p - out * .1, p + out * .22 + (0, .10, 0), p + out * .42 + side * .12 + (0, .02, 0)], [(0, .03), (.5, .12), (1, .01)], [(0, .03), (1, .012)], side, .25, "leaf", line=.016)
+        strip([p - out * .1, p + (out * .22 + (0, .10, 0)) * g6, p + (out * .42 + side * .12 + (0, .02, 0)) * g6], [(0, .03), (.5, .12 * g6), (1, .01)], [(0, .03), (1, .012)], side, .25, "leaf", line=.016)
 
     # Legs: long leaves with brown vines round their tops.
     for s, step in ((1, -1), (-1, 1)):
@@ -315,7 +356,7 @@ def build(number, pose, path):
         line, _ = curve(pts, 80)
         for q, w in ((.47, 1), (.40, -1)):
             p = line[int(q * 79)]
-            strip([p, p + (.20 * s * w, .06, .05), p + (.42 * s * w, -.10, -.05)], [(0, .03), (.5, .11), (1, .01)], [(0, .03), (1, .012)], (0, 0, 1), .2, "leaf", line=.016)
+            strip([p, p + np.array([.20 * s * w, .06, .05]) * g6, p + np.array([.42 * s * w, -.10, -.05]) * g6], [(0, .03), (.5, .11 * g6), (1, .01)], [(0, .03), (1, .012)], (0, 0, 1), .2, "leaf", line=.016)
 
     # Vine arms with fly traps for hands.
     for i, (s, long, up, ahead) in enumerate(o["arms"]):
@@ -328,7 +369,7 @@ def build(number, pose, path):
         vine(pts, w, number == 4)
         vine(ringed(pts, w, w, (0, 1, .2), .04, .72, 4, .042), .042, number != 4)
         p = curve(pts, 40)[0][24]
-        strip([p, p + (0, .20, .08), p + (.05 * s, .38, .02)], [(0, .03), (.5, .10), (1, .01)], [(0, .03), (1, .012)], (1, 0, 0), .2, "leaf", line=.016)
+        strip([p, p + np.array([0, .20, .08]) * g6, p + np.array([.05 * s, .38, .02]) * g6], [(0, .03), (.5, .10 * g6), (1, .01)], [(0, .03), (1, .012)], (1, 0, 0), .2, "leaf", line=.016)
         gape = (i % 2 == 0) != biting
         gape = 48 if gape else 7
         way = unit(unit(wrist - pts[-2]) * .6 + unit(reach) * .5 + FRONT * .55 + np.array([0, .05, 0]))
@@ -379,11 +420,13 @@ def build(number, pose, path):
     # Eyes on the top petal; some options keep them in the open head.
     e = LOOK["eye"]
     for s in (1, -1) if not biting or o["eyes_open"] else ():
-        f = bud.frame(LOOK["petals"][0], biting, .36 if biting else e["s"], -s * (.52 if biting else e["q"]))
+        f = bud.frame(LOOK["petals"][0], biting, .40 if yawning else .36 if biting else e["s"], -s * (.52 if biting else e["q"]))
         up = f[:3, 2] * (1 if f[1, 2] > 0 else -1)
         look = unit(FRONT * .95 + up * .55 + np.array([.22 * s, -.25, 0]))
-        place = facing(look, at=f[:3, 3] + up * e["r"] * (-.38 if not biting else 1.14), roll=e["tilt"] * s)
-        for name, m, cell, uv, line in B.eye(LOOK, s):
+        place = facing(look, at=f[:3, 3] + up * e["r"] * (-.38 if not biting else 1.05 if yawning else 1.14), roll=e["tilt"] * s)
+        for part, (name, m, cell, uv, line) in enumerate(B.eye(LOOK, s)):
+            if yawning and part == 1:
+                m.apply_transform(rotation_matrix(rad(-50), (1, 0, 0)))    # squeezed shut
             add(name, m, cell, uv, line=line, move=head @ place)
     # The small round collar behind the head.
     for i in range(5):
@@ -446,11 +489,19 @@ def hand(add, o, at, way, gape, s):
         return
     # A real Venus flytrap: two round lobes on a long hinge, with lashes.
     place = facing(way, at=at, size=size * 1.5, roll=28 * s)
+    if o.get("held") == "back":
+        # The arm meets the middle of the hinge, and the lobes open away
+        # from it like a pair of jaws.
+        turn = np.eye(4)
+        turn[:3, :3] = np.stack([(0, 1, 0), (0, 0, -1), (-1, 0, 0)], 1)     # its x is up, y ahead
+        shift = np.eye(4)
+        shift[:3, 3] = (0, .06, .62)
+        place = facing(way, at=at, size=size * 1.5, roll=-14 * s) @ turn @ shift
     n, k = 22, 13
     u, q = np.meshgrid(np.linspace(-1, 1, n), np.linspace(0, 1, k), indexing="ij")
     wide = np.sqrt(np.clip(1 - np.abs(u) ** 2.6, 0, 1)) * .62 + .03
     for way in (1, -1):
-        lean = rad(16 + gape * .75)
+        lean = rad(16 + gape * (.75 if o.get("held") != "back" else .48))
         dome = .24 * np.sin(np.pi * np.clip(q * .92, 0, 1)) * (1 - .6 * u * u) * (1 - gape / 110)
         high, off = wide * q, dome
         P = np.stack([way * (high * math.sin(lean) + off * math.cos(lean)), high * math.cos(lean) - off * math.sin(lean) - .10, -.62 - .60 * u], -1)
@@ -475,6 +526,6 @@ if __name__ == "__main__":
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     for number in [int(n) for n in os.environ.get("ONLY", "1234")]:
-        for pose in ("shut", "bite"):
+        for pose in ("shut", "bite") + (("yawn",) if number == 5 else ()):
             info = build(number, pose, f"{out}/option{number}-{pose}.glb")
             print(number, pose, info["triangles"], flush=True)

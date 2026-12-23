@@ -25,6 +25,11 @@ const VIEWS = {
   open3: { model: "bite", azimuth: 24, elevation: 4, distance: 19, aim: [0, 3.95, -0.4], sun: [-3, -8] },
   lip3: { model: "bite", azimuth: 66, elevation: 6, distance: 13, aim: [0, 5.3, -1.3], sun: [-3, -8] },
   body3: { model: "shut", azimuth: 40, elevation: 6, distance: 8, aim: [0, 2.6, 0], sun: [-3, -8] },
+  yawn3: { model: "yawn", azimuth: 34, elevation: 3, distance: 20, aim: [0, 4.25, 0], sun: [-3, -8] },
+  mouth3: { model: "shut", azimuth: 30, elevation: 4, distance: 8.5, aim: [0, 6.4, -2.3], sun: [-3, -8] },
+  gape3: { model: "yawn", azimuth: 36, elevation: 8, distance: 9, aim: [0, 7.1, -1.3], sun: [-3, -8] },
+  chest3: { model: "shut", azimuth: 22, elevation: 6, distance: 13.5, aim: [0.1, 3.0, -0.3], sun: [-3, -8] },
+  hands3: { model: "shut", azimuth: 100, elevation: 14, distance: 11, aim: [0.3, 3.3, -0.4], sun: [-3, -8] },
   side: { model: "shut", azimuth: 90, elevation: 4, distance: 19.5, aim: [0, 3.35, 0.1] },
   front: { model: "shut", azimuth: 8, elevation: 5, distance: 19.5, aim: [0, 3.35, 0] },
 };
