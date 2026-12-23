@@ -1,8 +1,9 @@
 --[[
-	A plant growing up a level (build 30, Config/Evolution): a flurry of
+	A plant changing level (Config/Evolution). Growing up (build 30): a flurry of
 	leaves round it that everyone sees and, for your own plant, the camera
 	swinging to a three quarter view and back. The server changes the look
-	behind the leaves; Controllers/Seedlings grows the new one.
+	behind the leaves; Controllers/Seedlings grows the new one. Dropping a level is only a small burst of
+	leaves (build 31).
 ]]
 
 local ContentProvider = game:GetService("ContentProvider")
@@ -30,9 +31,9 @@ local function colour(rgb: { number }): Color3
 end
 
 -- The leaves (and, if the pot smashes, bits of it), waiting out of sight.
-local function makeLeaves(folder: Instance, tall: number, smash: boolean): { Leaf }
+local function makeLeaves(folder: Instance, tall: number, count: number, smash: boolean): { Leaf }
 	local list = {}
-	for i = 1, LEAVES.count do
+	for i = 1, count do
 		local isPot = smash and i % LEAVES.potEvery == 0
 		local part = Instance.new("Part")
 		part.Name = "EvolveLeaf"
@@ -59,7 +60,23 @@ local function makeLeaves(folder: Instance, tall: number, smash: boolean): { Lea
 	return list
 end
 
-local function flurry(model: Model, root: BasePart, level: number, smash: boolean)
+local function feetOf(model: Model, root: BasePart): Vector3
+	return root.Position - Vector3.new(0, PlantsConfig.rootHeight * model:GetScale(), 0)
+end
+
+-- Flies `count` leaves for `seconds`, each where `place` (Rules/Evolution)
+-- says, round a plant as tall as `level`. They
+-- go along with it if `follows`.
+local function flyLeaves(
+	model: Model,
+	root: BasePart,
+	level: number,
+	count: number,
+	seconds: number,
+	smash: boolean,
+	follows: boolean,
+	place: (any, number, number) -> (vector?, vector?, number?)
+)
 	local camera = workspace.CurrentCamera
 	if camera == nil or (camera.CFrame.Position - root.Position).Magnitude > LEAVES.seenWithin then
 		return
@@ -68,19 +85,23 @@ local function flurry(model: Model, root: BasePart, level: number, smash: boolea
 	local folder = Instance.new("Folder")
 	folder.Name = "EvolveLeaves"
 	folder.Parent = workspace
-	local leaves = makeLeaves(folder, tall, smash)
+	local leaves = makeLeaves(folder, tall, count, smash)
+	-- The burst stays where it happened: the plant may be tossed away.
+	local feet = feetOf(model, root)
 	local start = os.clock()
 	local connection
 	connection = RunService.RenderStepped:Connect(function()
 		local t = os.clock() - start
-		if t > LEAVES.last + LEAVES.seconds or root.Parent == nil then
+		if t > seconds or root.Parent == nil then
 			connection:Disconnect()
 			folder:Destroy()
 			return
 		end
-		local feet = root.Position - Vector3.new(0, PlantsConfig.rootHeight * model:GetScale(), 0)
+		if follows then
+			feet = feetOf(model, root)
+		end
 		for i, leaf in leaves do
-			local at, turn, size = EvolutionRules.leaf(Config, i, t)
+			local at, turn, size = place(Config, i, t)
 			if at and turn and size then
 				leaf.part.CFrame = CFrame.new(feet + (at :: any) * tall)
 					* CFrame.Angles(turn.x, turn.y, turn.z)
@@ -94,6 +115,35 @@ local function flurry(model: Model, root: BasePart, level: number, smash: boolea
 end
 
 local cameraToken: {}? = nil
+
+-- `model` has just dropped from `level`: a burst of leaves, and it goes on
+-- moving. Any growing up it was still doing is over.
+function Evolutions.shrink(model: Model, level: number)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if root == nil or not root:IsA("BasePart") then
+		return
+	end
+	local isMine = model == player.Character
+	Seedlings.stopEvolving(model, isMine)
+	if isMine and cameraToken then
+		Evolutions.stopCamera()
+		local camera = workspace.CurrentCamera
+		if camera then
+			camera.CameraType = Enum.CameraType.Custom
+		end
+	end
+	local burst = Config.burst
+	flyLeaves(
+		model,
+		root,
+		level,
+		burst.count,
+		burst.seconds,
+		false,
+		false,
+		EvolutionRules.burstLeaf
+	)
+end
 
 -- Gives up the camera, for something else that is taking it.
 function Evolutions.stopCamera()
@@ -176,7 +226,16 @@ function Evolutions.play(model: Model, level: number)
 	end
 	local isMine = model == player.Character
 	local smash = table.find(Config.smash, level) ~= nil
-	flurry(model, root, level, smash)
+	flyLeaves(
+		model,
+		root,
+		level,
+		LEAVES.count,
+		LEAVES.last + LEAVES.seconds,
+		smash,
+		true,
+		EvolutionRules.leaf
+	)
 	Seedlings.evolve(model, level, isMine)
 	if not isMine then
 		return

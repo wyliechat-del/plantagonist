@@ -128,3 +128,8 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   that way, and level 2 kept the placeholder in build 30. The bones that the
   game measures a model by (`LegR1`, `LegL1`, `topBone`) must have mesh on
   them; `tests/PlantImport.spec.luau` checks each `.glb`.
+- Lune 0.10.1 crashed ("Segmentation fault", no failed test named) on a
+  function that returned two vectors and a number with `math.max` and
+  `math.min` written inside the `return` (`Evolution.burstLeaf`). Working
+  them out into locals first stopped it. If `lune run tests` ends without
+  its "passed" line, look at the last spec it reached.

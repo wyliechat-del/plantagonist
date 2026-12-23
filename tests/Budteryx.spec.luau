@@ -118,4 +118,22 @@ return function(t)
 			t.expect(off < 0.3, `{name} is {off} off`)
 		end
 	end)
+
+	t.test("Budteryx: the flaps hide the inside until a bite or the idle", function()
+		local target = vector.create(1, 3, -6)
+		for _, inAir in { false, true } do
+			local _, show = run(1, inAir)
+			t.expect(show.Flaps and not show.Mouth, "you can see in")
+		end
+		local _, biting = run(Config.bite.out, false, target)
+		t.expect(biting.Mouth and not biting.Flaps, "the flaps are in the way of a bite")
+		local sim, state = Budteryx.new(Motion, Config, Model), Motion.newState()
+		local show
+		for i = 1, math.round(1 / DT) do
+			local c = Budteryx.game(Motion, Config, state, DT, 0, 1, false, 0, nil, 0)
+			c = Budteryx.bored(Motion, Config.bored, c, i * DT)
+			_, show = Budteryx.step(sim, c, DT, true, nil)
+		end
+		t.expect(show.Mouth and not show.Flaps, "its teeth don't show in the idle")
+	end)
 end

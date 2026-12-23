@@ -67,4 +67,20 @@ Evolution.leaves = table.freeze({
 	potColour = table.freeze({ 205, 104, 58 }),
 })
 
+-- Dropping a level: a small burst of leaves flies out of the plant, which
+-- changes at once and isn't held (build 31, Wylie). Distances are in heights
+-- of the plant it was: from its middle (`middle` up) each leaf goes out by
+-- `near` to `far` and up by up to `rise`, then falls by `fall`.
+Evolution.burst = table.freeze({
+	count = 28,
+	seconds = 0.8,
+	middle = 0.5,
+	start = 0.1,
+	near = 0.45,
+	far = 0.95,
+	rise = 0.35,
+	fall = 0.55,
+	size = 0.8,
+})
+
 return table.freeze(Evolution)

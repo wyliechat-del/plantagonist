@@ -109,8 +109,9 @@ type State = {
 }
 
 local states: { [Model]: State } = {}
--- Characters of yours that have started their starting animation.
-local begun: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+-- Your character, once it has started its starting animation. (Kept here, not
+-- in a weak table, which can forget it while it wears a placeholder.)
+local begun: Model? = nil
 local loaded = false
 
 -- Plants growing up a level: when each began (os.clock), and to which level.
@@ -739,7 +740,7 @@ local function step(dt: number)
 		-- Your own animation is started by Seedlings.wake; others' by the
 		-- server's time, so a late joiner sees the rest of it.
 		if isMine then
-			state.waiting = state.look.name == "Seedling" and not begun[character]
+			state.waiting = state.look.name == "Seedling" and begun ~= character
 		else
 			local wakeAt = character:GetAttribute("WakeAt")
 			if type(wakeAt) == "number" and wakeAt ~= state.wakeSeen then
@@ -811,7 +812,7 @@ function Seedlings.wake(character: Model, full: boolean, begin: () -> ())
 		forget(character)
 	end
 	local state = stateOf(character)
-	begun[character] = nil
+	begun = nil
 	if state.wake and state.wake.hush then
 		state.wake.hush()
 	end
@@ -837,7 +838,7 @@ function Seedlings.wake(character: Model, full: boolean, begin: () -> ())
 		return
 	end
 	state.wake = newWake(full, 0)
-	begun[character] = true
+	begun = character
 	begin()
 end
 
@@ -896,6 +897,18 @@ function Seedlings.evolve(model: Model, level: number, isMine: boolean)
 	end
 	if isMine then
 		heldUntil = now + Evolution.free
+	end
+end
+
+-- Growing up is cut short: the plant dropped a level.
+function Seedlings.stopEvolving(model: Model, isMine: boolean)
+	evolving[model] = nil
+	local state = states[model]
+	if state then
+		state.grewAt = nil
+	end
+	if isMine then
+		heldUntil = 0
 	end
 end
 

@@ -120,6 +120,16 @@ Budteryx.bite = table.freeze({
 Budteryx.eyesUntil = 0.22
 Budteryx.mouthFrom = 0.04
 
+-- The two flaps that meet in a smile inside the shut petals, so nobody sees
+-- into the head (build 31, Wylie). They swing back by `swing` degrees and are
+-- gone once the petals are `openBy` open, or after `seconds` when it gets
+-- bored, so its teeth show.
+Budteryx.flaps = table.freeze({
+	swing = 55,
+	openBy = 0.12,
+	seconds = 0.25,
+})
+
 -- Petal tips: how far they flop, how fast, and how much the head's own
 -- movement throws them.
 Budteryx.tips = table.freeze({
@@ -174,11 +184,10 @@ Budteryx.bored = table.freeze({
 	headUp = 9,
 	headTilt = 10,
 	-- How far each row of a petal opens on a smack, from its foot to its tip
-	-- (0 shut, 1 as in a bite), how far the inner mouth opens behind them,
-	-- and from how far it shows. `jawShut` is the shut jaw's angle.
+	-- (0 shut, 1 as in a bite) and how far the inner mouth opens behind
+	-- them. `jawShut` is the shut jaw's angle.
 	lips = table.freeze({ 0, 0.02, 0.13, 0.22, 0.2 }),
 	jawWide = 14,
-	mouthFrom = 0.25,
 	jawShut = 3,
 })
 

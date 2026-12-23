@@ -484,6 +484,10 @@ function Effects.start()
 			if info.model:IsA("Model") and type(info.level) == "number" then
 				Evolutions.play(info.model, info.level)
 			end
+		elseif kind == "shrink" and typeof(info.model) == "Instance" then
+			if info.model:IsA("Model") and type(info.level) == "number" then
+				Evolutions.shrink(info.model, info.level)
+			end
 		elseif kind == "bite" and typeof(info.model) == "Instance" then
 			Seedlings.bite(
 				info.model,

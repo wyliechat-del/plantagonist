@@ -394,9 +394,12 @@ end
 
 local function eat(plant: Plants.Plant, pickup: Pickup)
 	local player = plant.player
+	if pickup.kind == "nut" or pickup.kind == "fruit" then
+		-- The same chomp as a bite that lands (build 31, Wylie).
+		Effects.send(player, "sound", { name = "munch" })
+	end
 	if pickup.kind == "nut" then
 		Plants.addRings(plant, Combat.ringsPerNut, "nut")
-		Effects.send(player, "sound", { name = "chomp" })
 	elseif pickup.kind == "fruit" and pickup.powerUp then
 		Plants.givePowerUp(plant, pickup.powerUp)
 		Plants.addRings(plant, PickupsConfig.ringsPerFruit, "fruit")

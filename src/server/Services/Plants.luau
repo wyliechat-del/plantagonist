@@ -246,7 +246,10 @@ function Plants.setRings(plant: Plant, rings: number, cause: string): { string }
 			-- Behind the leaves, a moment later.
 			evolve(plant, now)
 		else
+			-- At once, with a small burst of leaves; it can move on.
+			plant.evolvingUntil = 0
 			applyScale(plant)
+			Effects.sendAll("shrink", { model = plant.model, level = oldLevel })
 		end
 		local player = plant.player
 		if newLevel > oldLevel then

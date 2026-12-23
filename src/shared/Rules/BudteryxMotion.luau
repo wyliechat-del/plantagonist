@@ -35,6 +35,8 @@ function BudteryxMotion.new(Motion: any, config: any, model: any): any
 		tailNames = maths.names("Tail", model.count.tail),
 		stalkNames = maths.names("Stalk", model.count.stalk),
 		headVel = maths.newSpring3(6, 1),
+		-- How far the flaps are out of the way because it is bored.
+		apart = 0,
 		lastHead = nil,
 	}
 end
@@ -96,6 +98,7 @@ end
 function BudteryxMotion.bored(Motion: any, B: any, c: any, t: number): any
 	c.jaw = B.jawShut
 	c = Motion.bored(B, c, t)
+	c.apart = 1
 	c.lips = clamp((c.jaw - B.jawShut) / B.smackWide, 0, 1)
 	return c
 end
@@ -239,6 +242,8 @@ function BudteryxMotion.step(
 	local root =
 		maths.chase(sim.roots, clamp(c.roll * 0.25 - rise, -1.4, 1.4) * config.swing.roots, dt)
 	local tail = maths.chase3(sim.tail, v3(c.tailUp, c.tailCurl, c.tailWag), dt)
+	local more = dt / config.flaps.seconds
+	sim.apart += clamp((c.apart or 0) - sim.apart, -more, more)
 	if not draw then
 		return nil, nil
 	end
@@ -304,6 +309,15 @@ function BudteryxMotion.step(
 		local lid = if o < 0.4 then lerp(-46, 0, o / 0.4) else lerp(0, 14, (o - 0.4) / 0.6)
 		bones[`Lid{n}`] = spin(f, f.x, rad(lid))
 		bones[`Under{n}`] = f
+	end
+
+	-- The flaps behind the lips, hinged at the petals.
+	local apart = clamp(max(wide / config.flaps.openBy, sim.apart), 0, 1)
+	for name, way in { FlapTop = -1, FlapLow = 1 } do
+		local r, h = model.rest[name], model.rest.Head
+		local from = v3(r[1] - h[1], r[2] - h[2], r[3] - h[3])
+		local swing = facing(ORIGIN, 0, way * apart * config.flaps.swing, 0)
+		bones[name] = child(head, from, swing)
 	end
 
 	-- The inner mouth, on its stalk.
@@ -373,7 +387,8 @@ function BudteryxMotion.step(
 		{
 			Eyes = wide < config.eyesUntil,
 			Lids = wide < config.eyesUntil,
-			Mouth = wide > config.mouthFrom or lips > config.bored.mouthFrom,
+			Mouth = wide > config.mouthFrom or sim.apart > 0,
+			Flaps = apart < 1,
 		}
 end
 

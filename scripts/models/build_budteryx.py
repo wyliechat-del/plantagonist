@@ -15,11 +15,13 @@ Meshes (each with a black keyline mesh "<name>Line"):
   Eyes    eyeballs, and Lids: both hidden while the petals are open
   Mouth   the inner mouth and its stalk, hidden while the petals are shut
   Pot     the two pot shards of the lap-lap
+  Flaps   two flaps inside the shut petals that meet in a smile, so nobody
+          sees into the head; hidden while the petals are open
 
 Bones: Pot (the body), Neck1.., Head (the middle of the flower), Petal1.. (the
 little leaves behind it), Bud<petal>_<row>_<column>, Stalk1.., Mouth, Jaw,
 Tongue1.., EyeR/L, LidR/L, UnderR/L, LegR1.., LeafR<row>_<column> (arms),
-Tail1.., Roots, ShardFront, ShardBack. R is +X.
+Tail1.., Roots, ShardFront, ShardBack, FlapTop, FlapLow. R is +X.
 """
 import math
 import sys
@@ -50,6 +52,9 @@ SEPALS = 6
 ROWS = 5                                    # bones along each petal
 # Bones across: more on the top petal, which wraps furthest round.
 ACROSS = [(-1, -.5, 0, .5, 1)] + [(-1, 0, 1)] * 4
+# The flaps: how far along the petals they are (0 to 1), how high the corners of
+# the smile are (degrees), how low its middle, and how far they bulge forwards.
+FLAP_AT, SMILE_CORNER, SMILE_LOW, FLAP_BULGE = 0.68, 14, -0.13, 0.16
 EYE_ROW = 2                                 # the row of the top petal the eyes follow
 
 
@@ -150,6 +155,54 @@ def build():
             rows.append(entry)
             M.bone(entry["name"], at(HEAD_AT) @ grid[False, i, j])
         petals.append(rows)
+
+    # The flaps fill the inside of the shut petals at one place along them.
+    q = np.linspace(-1, 1, 81)
+    around = [bud.shut(petal, np.full_like(q, FLAP_AT), q) for petal in O["petals"]]
+    flap_z = float(around[0][0, 2])
+    middle_y = (max(p[:, 1].max() for p in around) + min(p[:, 1].min() for p in around)) / 2
+
+    def rim(degrees):
+        """The petals' inner side in this direction from the middle."""
+        found = []
+        for p in around:
+            a = np.degrees(np.arctan2(p[:, 1] - middle_y, p[:, 0]))
+            off = np.abs((a - degrees + 180) % 360 - 180)
+            i = int(np.argmin(off))
+            if off[i] < 4:
+                found.append(math.hypot(p[i, 0], p[i, 1] - middle_y))
+        return min(found) if found else np.nan
+
+    every = np.arange(0, 360, 4.0)
+    rims = np.array([rim(a) for a in every])
+    rims = np.interp(every, every[~np.isnan(rims)], rims[~np.isnan(rims)], period=360)
+    rims = np.min([np.roll(rims, 1), rims, np.roll(rims, -1)], 0)
+    rims = np.mean([np.roll(rims, k) for k in (-1, 0, 1)], 0)
+
+    def edge(degrees):
+        r = np.interp(np.mod(degrees, 360), every, rims, period=360)
+        return np.stack([np.cos(np.radians(degrees)) * r, np.sin(np.radians(degrees)) * r], -1)
+
+    flaps = {}
+    for name, first, last in (("FlapTop", SMILE_CORNER, 180 - SMILE_CORNER), ("FlapLow", SMILE_CORNER, -180 - SMILE_CORNER)):
+        outer = edge(np.linspace(first, last, 25))
+        corner = outer[0]
+        # The smile: under each point of the edge, a curve between the corners.
+        x = outer[:, 0] * 1.0
+        share = np.linspace(1, -1, 25)
+        x = np.sin(share * math.pi / 2) * abs(corner[0])
+        lip = np.stack([x, SMILE_LOW + (corner[1] - SMILE_LOW) * (x / corner[0]) ** 2], -1)
+        f = np.linspace(0, 1, 9)[:, None, None]
+        flat = outer[None] * (1 - f) + lip[None] * f
+        # Fuller towards the smile, like lips.
+        most = np.hypot(*np.moveaxis(flat, -1, 0)) / np.hypot(*edge(np.degrees(np.arctan2(flat[..., 1], flat[..., 0]))).transpose(2, 0, 1))
+        z = flap_z - FLAP_BULGE * np.clip(1 - most ** 2, 0, 1)
+        sheet_at = np.concatenate([flat[..., :1], flat[..., 1:] + middle_y, z[..., None]], -1)
+        if name == "FlapLow":
+            sheet_at = sheet_at[:, ::-1]
+        flaps[name] = sheet_at
+        hinge = edge(90 if name == "FlapTop" else -90)
+        M.bone(name, at(HEAD_AT + (0, middle_y + hinge[1], flap_z)))
 
     # Eyes on the top petal, each following one of its bones.
     e = O["eye"]
@@ -267,6 +320,11 @@ def build():
         x = np.clip(g[:, 1] * .5 + .5, .02, .98) * .5
         M.add("Plant", m, "bud", np.c_[np.where(outside > .5, .5 + x, x), g[:, 0]],
               M.across_grid(f"Bud{k + 1}_", ROWS, ACROSS[k], g[:, 0], g[:, 1]), S.LINE, angle=55)
+    for name, sheet_at in flaps.items():
+        m, g, outside = B.sheet(sheet_at, .03)
+        m.apply_translation(HEAD_AT)
+        # The plain orange of an eyelid, a little darker towards the petals.
+        M.add("Flaps", m, "bud", np.c_[.25 + g[:, 1] * .2, .30 + g[:, 0] * .2], M.rigid(name, len(g)), S.LINE, angle=60)
     for k, rest in enumerate(sepals):
         q = np.linspace(0, 1, 8)
         m, across = bent_strip(q * .46, np.interp(q, [0, .45, 1], [.10, .16, .01]), np.interp(q, [0, 1], [.05, .02]), .2, sections=6)

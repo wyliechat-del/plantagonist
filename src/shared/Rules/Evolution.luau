@@ -79,4 +79,27 @@ function Evolution.leaf(config: any, i: number, t: number): (vector?, vector?, n
 		math.min(1, f / 0.15, (1 - f) / 0.25)
 end
 
+--[[
+	Leaf `i` of the burst when a plant drops a level, `t` seconds in. Returns
+	the same as Evolution.leaf.
+]]
+function Evolution.burstLeaf(config: any, i: number, t: number): (vector?, vector?, number?)
+	local B = config.burst
+	local f = t / B.seconds
+	if f < 0 or f >= 1 then
+		return nil, nil, nil
+	end
+	local angle = 2 * math.pi * (i / B.count + 0.1 * random(i, 1))
+	-- Fast at first, then slowing.
+	local gone = 1 - (1 - f) ^ 2.5
+	local away = B.start + (B.near + (B.far - B.near) * random(i, 2) - B.start) * gone
+	local from = B.middle + 0.5 * (random(i, 3) - 0.5)
+	local up = math.max(0, from + B.rise * random(i, 4) * gone - B.fall * f * f)
+	local spin = 2 * math.pi * config.leaves.tumble * t
+	local size = B.size * math.min(1, (1 - f) / 0.3)
+	local at = vector.create(math.sin(angle) * away, up, -math.cos(angle) * away)
+	local turn = vector.create(spin + 6 * random(i, 5), -angle, spin * 0.7 + 6 * random(i, 6))
+	return at, turn, size
+end
+
 return Evolution

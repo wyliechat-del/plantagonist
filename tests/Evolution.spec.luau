@@ -42,6 +42,22 @@ return function(t)
 		t.expectEqual(flying(L.last + L.seconds), 0)
 	end)
 
+	t.test("Evolution: dropping a level bursts leaves outwards, for under a second", function()
+		local B = Config.burst
+		t.expect(B.seconds < 1)
+		for i = 1, B.count do
+			local from = Evolution.burstLeaf(Config, i, 0)
+			local to = Evolution.burstLeaf(Config, i, B.seconds * 0.9)
+			assert(from and to, "a leaf is missing")
+			local function out(p)
+				return math.sqrt(p.x * p.x + p.z * p.z)
+			end
+			t.expect(out(to) > out(from), "a leaf goes in, not out")
+			t.expect(out(to) < 1, "a leaf goes far")
+			t.expect(Evolution.burstLeaf(Config, i, B.seconds) == nil)
+		end
+	end)
+
 	t.test("Evolution: nobody can be attacked before they can move again", function()
 		t.expect(Config.swapAt < Config.free and Config.free <= Config.safe)
 		t.expect(Config.camera.back <= Config.safe)
