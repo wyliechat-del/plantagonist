@@ -69,6 +69,14 @@ OPTIONS = {
             arms="head", arm=[(1, 1.1, .95, -.70), (-1, 1.1, .50, -.60)], arm_size=.46,
             leg=1.12, stance=1.05, knot=(.90, .66, .90)),
 }
+# Draft 2 (Wylie chose 3, with edits): a wider, shorter mouth, bigger fly traps
+# and petals, a plain swirl of vines underneath, and leaves from the back of
+# the head down the neck.
+OPTIONS[5] = dict(
+    OPTIONS[3], head=dict(long=2.02, wide=.74, snout=.58, tall=.38, blunt=.32, size=1.08),
+    eye=dict(at=(.54, .37, -.60), r=.25, bulge=(.27, .25, .32), tilt=20, out=.42),
+    petal=dict(OPTIONS[3]["petal"], long=2.68, half=.94), arm_size=.62, plain=True, mane=7,
+)
 # In flight: the wings, and the petals that only lift and flap a bit.
 WING = [(0, 30), (.3, 22), (.6, 4), (.85, -14), (1, -4)]
 LIFT = [(0, 34), (.2, 10), (.5, -22), (.8, -34), (1, 0)]
@@ -351,6 +359,23 @@ def build(number, pose, path):
         middle = lambda p: line[np.argmin(np.linalg.norm(line - p, axis=1))]
         vine(ringed(neck, nw, nw, (1, 0, 0), .05, .80 if number == 3 else .55, 4.6 if number == 3 else 2.6, r), r, True, thorns=middle if o.get("thorns") else None)
     put_head(add, o, head, GAPE if biting else 0, number=number)
+    # Leaves from the back of the head down the neck, each over the next.
+    for i in range(o.get("mane", 0)):
+        q = i / (o["mane"] - 1)
+        if i == 0:
+            base = (head @ (0, o["head"]["tall"] * .92, .02, 1))[:3]
+            down = unit((head @ (0, -.80, 1, 0))[:3])
+            back = unit((head @ (0, 1, .80, 0))[:3])
+        else:
+            j = int((.99 - .60 * q) * (len(line) - 1))
+            down = -unit(line[j + 1] - line[j - 1])
+            back = unit(np.cross((1, 0, 0), down))
+            back = back * (1 if back[2] > 0 else -1)
+            base = line[j] + back * np.interp(j / (len(line) - 1), *zip(*nw)) * .85
+        long, w = 1.0 - .30 * q, .27 - .07 * q
+        lean, up = .10 * (-1) ** i, .75 if i < 2 else 1
+        strip([base, base + back * .20 * long * up + down * .22 * long, base + back * .34 * long * up + down * .62 * long + (lean * .5, 0, 0), base + back * .62 * long * up + down * 1.0 * long + (lean, 0, 0)],
+              [(0, .10), (.4, w), (.75, w * .62), (1, .01)], [(0, .05), (1, .014)], (1, 0, 0), .22, "leaf", line=.018)
 
     # The knot of vines and wood under the skirt.
     big = np.array(o["knot"])
@@ -359,14 +384,20 @@ def build(number, pose, path):
     m.vertices = m.vertices * big * .92 + mid
     add("Plant", m, "pot", np.full((len(m.vertices), 2), .5), line=0)
     ball = lambda a, y, far: mid + big * far * (math.sin(a) * math.sqrt(max(1 - y * y, 0)), y, -math.cos(a) * math.sqrt(max(1 - y * y, 0)))
-    for i in range(15):
+    if o.get("plain"):
+        # One neat swirl: fat vines, green and brown in turn, that wind down
+        # from the rim and meet underneath.
+        for i in range(8):
+            a = 2 * math.pi * i / 8
+            vine([ball(a + 1.5 * (1 - v) / 2, v, 1.0) for v in np.linspace(.75, -.985, 16)], [(0, .12), (.35, .27), (.65, .25), (.88, .12), (1, .05)], i % 2 == 0, sections=12)
+    for i in range(0 if o.get("plain") else 15):
         a, turn = 2.4 * i, rng.uniform(2.4, 4.2) * (1 if i % 2 else -1)
         y0, y1 = (.85, -.96) if i % 3 else (rng.uniform(-.7, .1), rng.uniform(-.9, .3))
         q = np.linspace(0, 1, 13)
         vine([ball(a + turn * v, np.clip(y0 + (y1 - y0) * v + .10 * math.sin(v * 8 + i), -.97, .9), 1.0 + .07 * (i % 3)) for v in q],
              rng.uniform(.10, .18), i % 5 not in (0, 3), thorns=(lambda p: mid) if o.get("thorns") and i % 4 == 1 else None)
     # Loose ends hang from it.
-    for i in range(6):
+    for i in range(0 if o.get("plain") else 6):
         a = 6.28 * i / 6 + .4
         p = ball(a, -.80, 1.0)
         out = unit(np.array([math.sin(a), 0, -math.cos(a)]))
@@ -397,7 +428,7 @@ def build(number, pose, path):
             across = (1, 0, .35 * s * ahead)
             strip(pts, half, thick, across, .05, "leg")
             r = .07 * g ** .5
-            vine(ringed(pts, half, thick, across, .02, .34, 2.6, r, start=s + front), r, True)
+            vine(ringed(pts, half, thick, across, *((.10, .27, 1.6) if o.get("plain") else (.02, .34, 2.6)), r, start=s + front), r, True)
 
     # The skirt. Its petals start in a ring round the foot of the neck.
     p = o["petal"]

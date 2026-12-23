@@ -38,6 +38,8 @@ const VIEWS = {
   head4: { model: "shut", azimuth: 40, elevation: 8, distance: 9, aim: [0, 6, -1.4], sun: [-3, -8] },
   front4: { model: "shut", azimuth: 6, elevation: 5, distance: 18.8, aim: [0, 3.45, 0], sun: [-3, -8] },
   side4: { model: "shut", azimuth: 90, elevation: 5, distance: 17, aim: [0, 3.55, 0], sun: [-3, -8] },
+  back4: { model: "shut", azimuth: 128, elevation: 14, distance: 19, aim: [0, 3.45, 0], sun: [5, 6] },
+  under4: { model: "fly", azimuth: 32, elevation: -50, distance: 12, aim: [0, 4.3, 0], sun: [-3, -8], up: 2 },
   jaw4: { model: "bite", azimuth: 55, elevation: 4, distance: 9, aim: [0, 5.6, -1.9], sun: [-3, -8] },
   side: { model: "shut", azimuth: 90, elevation: 4, distance: 19.5, aim: [0, 3.35, 0.1] },
   front: { model: "shut", azimuth: 8, elevation: 5, distance: 19.5, aim: [0, 3.35, 0] },
