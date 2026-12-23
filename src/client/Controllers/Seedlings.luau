@@ -595,9 +595,17 @@ local function boredom(
 	if isMine and t < bored.turnSeconds then
 		faceCamera(root, math.min(1, dt / (bored.turnSeconds - t)))
 	end
-	if bored.sound and before < bored.soundAt and t >= bored.soundAt then
+	-- One sound, or one for each of its mouths.
+	for _, at in if bored.sound then bored.soundsAt or { bored.soundAt } else {} do
 		-- A plant hiding in the grass isn't given away.
-		if isMine or state.character:GetAttribute("InGrass") ~= true then
+		if
+			before < at
+			and t >= at
+			and (isMine or state.character:GetAttribute("InGrass") ~= true)
+		then
+			if state.smack then
+				state.smack:Destroy()
+			end
 			state.smack = PlantSounds.bored(root, bored.sound)
 		end
 	end

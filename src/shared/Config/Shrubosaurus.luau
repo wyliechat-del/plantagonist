@@ -224,7 +224,10 @@ Shrubosaurus.bite = table.freeze({
 Shrubosaurus.bored = table.freeze({
 	after = 5,
 	turnSeconds = 0.45,
-	-- No sounds yet: `sound` (a name in Config/Sounds.ids) and `soundAt`.
+	-- Each small mouth's yawn has the Saplodocus's yawn sound (Wylie), started
+	-- just after the yawn does. When is a guess, like Saplodocus's.
+	sound = "yawn",
+	soundsAt = table.freeze({ 0.65, 3.35 }),
 	stop = 6.3,
 	-- When each yawn starts, right then left, and how long until it is wide,
 	-- starts to shut, and is shut.

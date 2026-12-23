@@ -87,11 +87,13 @@ function dress(model, bones, meshes) {
 }
 
 // What it bites, to show the reach: [x, y, z, radius].
+const bitten = [];
 window.balls = (list) => {
   for (const [x, y, z, r] of list) {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 16), new THREE.MeshStandardMaterial({ color: 0xd85a4a }));
     ball.position.set(x, y, z);
     ball.castShadow = true;
+    bitten.push(ball);
     scene.add(ball);
   }
 };
@@ -99,6 +101,7 @@ window.balls = (list) => {
 const leaves = new THREE.Group(), leafShape = new THREE.SphereGeometry(0.5, 10, 8);
 scene.add(leaves);
 window.frame = (pose, view) => {
+  for (const ball of bitten) ball.visible = !pose.noBalls;
   main.scene.visible = !pose.hidden;
   main.scene.scale.setScalar(pose.scale ?? 1);
   // Shrubosaurus's skirt in the old flower's colours, over its own.

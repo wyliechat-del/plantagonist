@@ -62,6 +62,10 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   Its mesh `Young` is the skirt in the level 3 flower's colours, shown only
   while it grows. A level whose change needs its own times or leaves has them
   in `Evolution.byLevel`.
+- Bushipaptor (level 5, not in the game yet) is `build_bushipaptor.py`,
+  `bushipaptor_config.py` and `Rules/BushipaptorMotion`, which has its own
+  `step`. `scripts/models/mane_clearance.py show|walk|idle` measures its
+  tentacles against its mane; run it after changing either.
 
 ## Known traps
 - Selene's `roblox` std rejects string requires (`require("./x")`), so `src`
