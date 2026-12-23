@@ -6,6 +6,7 @@
 // Saplodocus (saplodocus_options.py): PRE=saplodocus-option VIEWS=shut3,open3,lip3
 // Shrubosaurus (shrubosaurus_options.py): PRE=shrubosaurus-option COLS=2 VIEWS=shut4,front4,open4,fly4
 // Bushipaptor (bushipaptor_options.py): PRE=bushipaptor-option COLS=2 ASPECT=1.4 VIEWS=shut5,side5,front5,fly5
+// Its draft 2 (option 5): NAME=bushipaptor-draft-2 COLS=2 ASPECT=1.4 VIEWS=shut5,stand5,front5,target5,walk5,fly5
 // Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front, COLS=how many side by side,
 // ASPECT=1 (width over height of each picture)
 import { createRequire } from "node:module";
@@ -48,6 +49,10 @@ const VIEWS = {
   shut5: { model: "shut", azimuth: 44, elevation: 9, distance: 22, aim: [0.3, 3.0, -1.3], sun: [-3, -8], wide: 9 },
   side5: { model: "bite", azimuth: 90, elevation: 5, distance: 29.5, aim: [0, 3.0, -0.6], sun: [4, -7], wide: 9 },
   front5: { model: "shut", azimuth: 7, elevation: 5, distance: 21, aim: [0, 3.7, 0], sun: [-3, -8], wide: 9 },
+  // Draft 2: standing from the side, biting what it looks at, and mid stride.
+  stand5: { model: "shut", azimuth: 90, elevation: 5, distance: 25, aim: [0, 3.3, 0.1], sun: [4, -7], wide: 9 },
+  target5: { model: "bite", azimuth: 52, elevation: 12, distance: 25, aim: [0.6, 3.0, -2.6], sun: [-3, -8], wide: 11, balls: [[2.35, 2.75, -8.1, 0.55]] },
+  walk5: { model: "walk", azimuth: 148, elevation: 30, distance: 25, aim: [-0.9, 2.9, 0.3], sun: [5, -2], wide: 9 },
   below5: { model: "fly", azimuth: 22, elevation: -24, distance: 26, aim: [0, 6.8, 0], sun: [-3, -8], up: 3, wide: 9 },
   back5: { model: "shut", azimuth: 132, elevation: 16, distance: 22, aim: [0, 3.4, 0.4], sun: [6, 5], wide: 9 },
   fly5: { model: "fly", azimuth: 143, elevation: 34, distance: 27, aim: [0, 6.6, -0.3], sun: [5, 3], up: 3, wide: 9 },
@@ -78,6 +83,7 @@ for (const n of which) {
     await page.goto(`http://localhost:${server.address().port}/seedling.html`);
     await page.waitForFunction(() => window.ready);
     await page.evaluate(([u, s, t]) => window.setup(u, {}, s, t), [`/models/option${n}-${view.model}.glb`, size * scale, tall * scale]);
+    if (view.balls) await page.evaluate((b) => window.balls(b), view.balls);
     shots.push(await page.evaluate(([p, w]) => window.frame(p, w), [{ bones: { Pot: [...identity.slice(0, 13), view.up ?? 0, 0, 1] }, show: {} }, view]));
     await page.close();
   }

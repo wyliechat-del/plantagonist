@@ -16,6 +16,13 @@ with PRE=bushipaptor-option COLS=2 ASPECT=1.4 VIEWS=shut5,side5,front5,fly5:
   python3 scripts/models/bushipaptor_options.py OUT_DIR
 Writes option<N>-shut.glb, -bite.glb (one small mouth striking) and -fly.glb.
 Front is -Z, y 0 the ground.
+
+Option 5 is draft 2 (Wylie chose option 1, with edits): the top petal comes
+forward to stand up behind the head, so the frill is more like a lion's mane;
+a shorter snout; the main head looks at a target while the nearest small mouth
+bites it (-bite); the top two tentacles come out from behind the petals; and it walks like a T. rex, its tail swinging with each step
+(-walk). ONLY=5 POSES=shut,bite,walk,fly, then NAME=bushipaptor-draft-2
+VIEWS=shut5,stand5,front5,target5,walk5,fly5.
 """
 import math
 import os
@@ -75,11 +82,20 @@ OPTIONS = {
             leg=1.12, stance=1.2, trunks="bundle", arm=dict(long=1.20, wide=.26, leaves=2), wing=dict(long=4.5, wide=.80),
             spines=9, spine_long=1.35, spine_wide=.42, double=True, fan=True),
 }
+OPTIONS[5] = dict(
+    OPTIONS[1], head=dict(HEAD, long=1.72, blunt=.34), tilt=3,
+    petal=dict(OPTIONS[1]["petal"], lean=[(0, 52), (.16, 26), (.38, -24), (.66, -46), (.88, -46), (1, -20)],
+               top=[(0, 80), (.18, 62), (.42, 28), (.68, 6), (.88, -24), (1, -58)],
+               side=[(0, 70), (.18, 40), (.42, 2), (.68, -18), (.88, -36), (1, -55)]),
+    behind=(0, 1),
+    target=(2.35, 2.75, -8.1),
+)
 
 
 def build(number, pose, path):
     o = OPTIONS[number]
-    biting, flying = pose == "bite", pose == "fly"
+    biting, flying, walking = pose == "bite", pose == "fly", pose == "walk"
+    target = np.array(o["target"]) if biting and "target" in o else None
     atlas = Atlas()
     H.paint(atlas, o)
     M = Model(atlas)
@@ -117,7 +133,8 @@ def build(number, pose, path):
         return line
 
     # ---- The body, from the tail's tip to the neck ----
-    sway = [(.75, 0), (.45, 1), (.05, 2)]
+    # Walking, the tail swings to the side of the leg that is back.
+    sway = [(.75, 0), (.45, 1), (.05, 2)] if not walking else [(-3.5, 0), (-2.3, 1), (-.85, 2), (-.06, 3), (.10, 5), (.02, 6)]
     pts = [np.array([dict((i, x) for x, i in sway).get(i, 0) * (1 if number % 2 else -1), y, z]) for i, (y, z) in enumerate(o["spine"])]
     line, _ = curve(pts, 160)
     share = np.linspace(0, 1, 160)
@@ -157,7 +174,12 @@ def build(number, pose, path):
     f = way(1.0)
     size = o["size"]
     drop = o["tilt"]
-    head = euler_matrix(rad(-drop), 0, 0, "rxyz") @ np.diag([size, size, size, 1.0])
+    yaw = 0
+    if target is not None:
+        # It watches what it is about to eat.
+        see = unit(target - at(1.0) - f * .95)
+        yaw, drop = math.degrees(math.atan2(-see[0], -see[2])) * 1.35, -math.degrees(math.asin(see[1])) * .8
+    head = euler_matrix(0, rad(yaw), 0, "rxyz") @ euler_matrix(rad(-drop), 0, 0, "rxyz") @ np.diag([size, size, size, 1.0])
     head[:3, 3] = at(1.0) + f * .95 + (0, .02, 0)
     neck = [at(.94), at(1.0), at(1.0) + f * .45, (head @ (0, -.05, .22, 1))[:3]]
     r = width(1.0)
@@ -187,6 +209,12 @@ def build(number, pose, path):
         # The low ones are shorter, to clear the front legs.
         under_ = abs(angle) > 110
         low = .82 if under_ else 1
+        if angle == 0 and "top" in p:
+            petal(0, p["long"] * .92, p["half"] * 1.12, p["top"], .10)
+            continue
+        if not under_ and "side" in p:
+            petal(angle, p["long"] * .94, p["half"] * 1.06, [(s, a + flop * s) for s, a in p["side"]], .035 * (i % 2))
+            continue
         petal(angle, p["long"] * low, p["half"] * (.86 if under_ else 1), [(s, a + flop * s + 16 * s * under_) for s, a in p["lean"]], .035 * (i % 2))
 
     # ---- Four tentacles, from between the head and the frill ----
@@ -200,17 +228,27 @@ def build(number, pose, path):
         if strikes:
             # Straight past the main head.
             tip = root + np.array([s * out * .55, high * .45 - .1, -far - 2.3])
+        if strikes and target is not None:
+            tip = target - unit(target - start) * 1.0
         bend = 0 if strikes else 1
         wave = .32 * bend * (1 if i % 2 else -1)
         line_ = [start, start + side * .62 + f * .18, start + (tip - start) * .38 + side * (.50 * bend + .25) + (0, wave * .35, 0),
                  start + (tip - start) * .72 + side * .16 * bend + (0, -wave * .6, 0), tip]
+        if i in o.get("behind", ()):
+            # From the back of the neck, up behind the top petal and forward
+            # through the gap between it and the side petal.
+            root_side = unit(np.array([s * .45, 0, 0]) + up * .9)
+            start = root - f * .62 + root_side * (r - .06)
+            over = root + np.array([s * 1.22, 0, 0]) + up * 1.34
+            line_ = [start, start + root_side * .55 - f * .06, over - f * .34 - np.array([s * .22, .06, 0]), over + f * .42,
+                     over + (tip - over) * .62 + (0, -wave * .6, 0), tip]
         t = o["thin"]
         keys = [(0, t * 1.5), (.2, t * 1.08), (.6, t * .82), (.9, t * .76), (1, t * .95)]
         # Every mouth looks ahead, a little in or out.
         look = unit(np.array([.22 * math.sin(i * 2.1 + number), .10 * math.cos(i * 1.7), -1.0]))
         if strikes:
             look = unit(unit(tip - start) + (0, 0, -.6))
-        stalk([*line_, tip + look * (.16 if o["trap"] > .6 else .04)], keys, (0, 1, .1), sections=12, count=60)
+        stalk([*line_, tip + look * .04], keys, (0, 1, .1), sections=12, count=60)
         vine(ringed(line_, keys, keys, (1, .2, 0), .05, .72, 4.5, .040), .040, True)
         gape = 52 if strikes else (30, 7, 12, 22)[(i + number) % 4]
         P.hand(add, dict(hand="trap", hand_size=o["trap"], held="back"), tip + look * (.13 + max(o["trap"] - .5, 0) * .6), look, gape, s)
@@ -286,6 +324,8 @@ def build(number, pose, path):
     toes = [(-38, 1.0), (-2, 1.22), (34, 1.05), (176, .62)]
     for s in (1, -1):
         step = -.62 * o["stance"] if s > 0 else .45 * o["stance"]
+        if walking:
+            step = -1.15 if s > 0 else 1.55
         hip = at(hip_q) + (s * width(hip_q) * .80, -.02, 0)
         y = hip[1]
         wide = s * (width(hip_q) * .80 + .42 * g)
@@ -296,6 +336,12 @@ def build(number, pose, path):
             ankle = np.array([wide * 1.15, y - 1.60 - low * 1.6, hip[2] + 1.75])
             foot = np.array([wide * 1.15, y - 2.35 - low * 2, hip[2] + 2.45])
             leg(s, [hip, hip + (knee - hip) * .5 + (.10 * s, 0, -.12), knee, (knee + ankle) / 2 + (0, -.10, 0), ankle], foot, g, spread, twist, toes, .40, hang=118)
+        elif walking and s < 0:
+            # The back foot pushes off from its toes.
+            foot = np.array([wide * .98, .62 * g, hip[2] - .55 + step])
+            knee = np.array([wide * 1.08, y * .56, hip[2] - .30])
+            ankle = np.array([wide, y * .40, foot[2] + .62])
+            leg(s, [hip, hip + (knee - hip) * .5 + (.10 * s, .04, -.08), knee, (knee + ankle) / 2 + (0, -.04, 0), ankle], foot, g, spread, twist, toes, .40, hang=34)
         else:
             foot = np.array([wide * 1.06, 0, hip[2] - .55 + step])
             knee = np.array([wide * 1.12, y * .62, hip[2] - .72 + step * .55])
