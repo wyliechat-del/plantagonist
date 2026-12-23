@@ -5,8 +5,8 @@
 // Draft 2 (option 5): NAME=budteryx-draft-2 TITLE="Budteryx draft 2" VIEWS=shut,bite,fly
 // Saplodocus (saplodocus_options.py): PRE=saplodocus-option VIEWS=shut3,open3,lip3
 // Shrubosaurus (shrubosaurus_options.py): PRE=shrubosaurus-option COLS=2 VIEWS=shut4,front4,open4,fly4
-// Bushipaptor (bushipaptor_options.py): PRE=bushipaptor-option COLS=2 ASPECT=1.4 VIEWS=shut5,side5,front5,fly5
-// Its draft 2 (option 5): NAME=bushipaptor-draft-2 COLS=2 ASPECT=1.4 VIEWS=shut5,stand5,front5,target5,walk5,fly5
+// Bushiraptor (bushiraptor_options.py): PRE=bushiraptor-option COLS=2 ASPECT=1.4 VIEWS=shut5,side5,front5,fly5
+// Its draft 2 (option 5): NAME=bushiraptor-draft-2 COLS=2 ASPECT=1.4 VIEWS=shut5,stand5,front5,target5,walk5,fly5
 // Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front, COLS=how many side by side,
 // ASPECT=1 (width over height of each picture)
 import { createRequire } from "node:module";
@@ -44,7 +44,7 @@ const VIEWS = {
   back4: { model: "shut", azimuth: 128, elevation: 14, distance: 19, aim: [0, 3.45, 0], sun: [5, 6] },
   under4: { model: "fly", azimuth: 32, elevation: -50, distance: 12, aim: [0, 4.3, 0], sun: [-3, -8], up: 2 },
   jaw4: { model: "bite", azimuth: 55, elevation: 4, distance: 9, aim: [0, 5.6, -1.9], sun: [-3, -8] },
-  // Bushipaptor: long, so seen from further away. From the side one of its
+  // Bushiraptor: long, so seen from further away. From the side one of its
   // small mouths strikes.
   shut5: { model: "shut", azimuth: 44, elevation: 9, distance: 22, aim: [0.3, 3.0, -1.3], sun: [-3, -8], wide: 9 },
   side5: { model: "bite", azimuth: 90, elevation: 5, distance: 29.5, aim: [0, 3.0, -0.6], sun: [4, -7], wide: 9 },

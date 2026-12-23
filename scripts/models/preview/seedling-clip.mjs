@@ -8,7 +8,7 @@
 // Budteryx (budteryx-frames.luau): models/plants/Budteryx.glb OUT_DIR show|slow|idle|evolve [name]
 // Saplodocus (saplodocus-frames.luau): models/plants/Saplodocus.glb OUT_DIR show|slow|idle|evolve [name]
 // Shrubosaurus (shrubosaurus-frames.luau): models/plants/Shrubosaurus.glb OUT_DIR walk|show|idle|evolve [name]
-// Bushipaptor (bushipaptor-frames.luau): models/plants/Bushipaptor.glb OUT_DIR walk|show|idle [name]
+// Bushiraptor (bushiraptor-frames.luau): models/plants/Bushiraptor.glb OUT_DIR walk|show|idle|evolve [name]
 // Env: AT="0,1.2,4.6" draws only those times (seconds) as one contact sheet,
 // SIZE="640x640", VIEW='{"azimuth":0,"distance":6}' overrides the camera.
 import { createRequire } from "node:module";
@@ -23,13 +23,15 @@ const info = JSON.parse(readFileSync(glbPath.replace(/\.glb$/, ".json"), "utf8")
 const [w, h] = (process.env.SIZE || "640x640").split("x").map(Number);
 const FPS = 25;
 const plant = basename(glbPath, ".glb").toLowerCase();
+// These are filmed growing out of the plant before them.
+const BEFORE = { shrubosaurus: "Saplodocus", bushiraptor: "Shrubosaurus" }[plant];
 const dir = join(outDir, `frames-${name}`);
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
 const server = createServer((req, res) => {
   const url = decodeURIComponent(req.url.split("?")[0]);
   try {
-    const file = url === "/model.glb" ? glbPath : url === "/other.glb" ? join(dirname(glbPath), "Saplodocus.glb") : join(here, url);
+    const file = url === "/model.glb" ? glbPath : url === "/other.glb" ? join(dirname(glbPath), `${BEFORE}.glb`) : join(here, url);
     const body = readFileSync(file);
     res.writeHead(200, { "content-type": { ".html": "text/html", ".js": "text/javascript" }[extname(file)] || "application/octet-stream" });
     res.end(body);
@@ -41,8 +43,7 @@ page.on("pageerror", (e) => console.error(e.message));
 await page.goto(`http://localhost:${server.address().port}/seedling.html`);
 await page.waitForFunction(() => window.ready);
 await page.evaluate(([i, a, b]) => window.setup("/model.glb", i, a, b), [info, w, h]);
-// Shrubosaurus is filmed growing out of the plant before it.
-if (plant === "shrubosaurus" && clip === "evolve") await page.evaluate(() => window.addOther("/other.glb"));
+if (BEFORE && clip === "evolve") await page.evaluate(() => window.addOther("/other.glb"));
 let { frames, bites } = JSON.parse(execFileSync("lune", ["run", join(here, `${plant}-frames.luau`), clip, String(FPS)],
   { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] }));
 if (bites) await page.evaluate((b) => window.balls(b), bites);
@@ -61,7 +62,8 @@ function camera({ t, at }) {
     if (clip === "idle") return { azimuth: 24, elevation: 5, distance: 20, aim: [0, 4.4, -0.2] };
     return { azimuth: 50, elevation: 6, distance: 20, aim: [0, 4, -2] };
   }
-  if (plant === "bushipaptor") {
+  if (plant === "bushiraptor") {
+    if (clip === "evolve") return { azimuth: k([0, 38], [2.2, 38], [4.4, 58]), elevation: 8, distance: k([0, 19], [1.2, 19], [3.8, 27]), aim: [0, k([0, 3], [1.9, 2.8], [3.8, 3.7]), k([0, 0], [2, 0], [3.6, -1.4])], wide: 12 };
     if (clip === "idle") return { azimuth: 14, elevation: 6, distance: 21, aim: [0, 4.3, -2.4], wide: 12 };
     if (clip === "walk") return { azimuth: k([0, 90], [2.2, 90], [4.2, 148], [5.6, 148]), elevation: k([0, 5], [2.2, 5], [4.2, 20]), distance: 27, aim: [0, 3.5, at[2] - 0.6], wide: 11 };
     return { azimuth: k([0, 40], [5.4, 40], [6.6, 78], [8.6, 78], [10.4, 118], [11.4, 118], [13.4, 48]), elevation: k([0, 8], [8.6, 8], [10.4, 20], [11.4, 20], [13.4, 9]),

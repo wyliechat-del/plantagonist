@@ -1,18 +1,18 @@
 --[[
 	Moves every plant that wears a model with bones (tagged Seedling.tag):
 	yours, other players' and bots'. `LOOKS` lists them: the Seedling (level
-	1), Budteryx (level 2, build 30), Saplodocus (level 3, build 32) and
-	Shrubosaurus (level 4, build 33). Each frame the look's own motion
+	1), Budteryx (level 2, build 30), Saplodocus (level 3, build 32),
+	Shrubosaurus (level 4, build 33) and Bushiraptor (level 5, build 34). Each frame the look's own motion
 	(Rules/SeedlingMotion, Rules/BudteryxMotion, Rules/SaplodocusMotion,
-	Rules/ShrubosaurusMotion) says where the bones go for what the plant is
+	Rules/ShrubosaurusMotion, Rules/BushiraptorMotion) says where the bones go for what the plant is
 	doing (standing, walking, running, in the air, biting or in its starting
 	animation) and this lays the model's bones there.
 
 	The server stands the model on the ground and marks its feet with the
 	attachment SeedlingFrame. Bones are moved from that and from where each
 	one rests (Config/SeedlingModel, Config/BudteryxModel,
-	Config/SaplodocusModel, Config/ShrubosaurusModel), so it doesn't matter which mesh part the import
-	put them in or how it turned them.
+	Config/SaplodocusModel, Config/ShrubosaurusModel, Config/BushiraptorModel), so it
+	doesn't matter which mesh part the import put them in or how it turned them.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -22,6 +22,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Bushiraptor = require(ReplicatedStorage.Shared.Config.Bushiraptor)
+local BushiraptorModel = require(ReplicatedStorage.Shared.Config.BushiraptorModel)
 local Budteryx = require(ReplicatedStorage.Shared.Config.Budteryx)
 local BudteryxModel = require(ReplicatedStorage.Shared.Config.BudteryxModel)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
@@ -36,6 +38,7 @@ local ShrubosaurusModel = require(ReplicatedStorage.Shared.Config.ShrubosaurusMo
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
 local BiteRules = require(ReplicatedStorage.Shared.Rules.Bite)
 local BudteryxMotion = require(ReplicatedStorage.Shared.Rules.BudteryxMotion)
+local BushiraptorMotion = require(ReplicatedStorage.Shared.Rules.BushiraptorMotion)
 local EvolutionRules = require(ReplicatedStorage.Shared.Rules.Evolution)
 local SaplodocusMotion = require(ReplicatedStorage.Shared.Rules.SaplodocusMotion)
 local SeedlingMotion = require(ReplicatedStorage.Shared.Rules.SeedlingMotion)
@@ -70,6 +73,7 @@ type Shown = { [string]: boolean | number }
 -- show (nil for always the same ones); `grow` is only for looks that grow
 -- out of the one before, and `leave` for one that gets ready to be grown out
 -- of (seconds in, and when the next look takes over), up to level `leaveFor`.
+-- `closest` is for one with several mouths: which of them is nearest to a place.
 type Look = {
 	name: string,
 	config: any,
@@ -84,6 +88,7 @@ type Look = {
 	grow: ((any, number) -> any)?,
 	leave: ((any, number, number) -> any)?,
 	leaveFor: number?,
+	closest: ((any, any) -> number)?,
 }
 type State = {
 	character: Model,
@@ -105,7 +110,7 @@ type State = {
 	-- Waiting for its starting animation: held in the first pose.
 	waiting: boolean,
 	wake: Wake?,
-	bite: { start: number, target: Instance?, point: Vector3, radius: number }?,
+	bite: { start: number, target: Instance?, point: Vector3, radius: number, mouth: number? }?,
 	last: CFrame?,
 	speed: Vector3,
 	airUntil: number,
@@ -282,6 +287,48 @@ local LOOKS: { [string]: Look } = {
 		grow = function(controls, t)
 			return ShrubosaurusMotion.grow(SeedlingMotion, Shrubosaurus.grow, controls, t)
 		end,
+		leave = function(controls, t, stop)
+			return ShrubosaurusMotion.leave(SeedlingMotion, Shrubosaurus.leave, controls, t, stop)
+		end,
+		leaveFor = Bushiraptor.levels[1],
+	},
+	Bushiraptor = {
+		name = "Bushiraptor",
+		config = Bushiraptor,
+		model = BushiraptorModel,
+		restOf = restFrames(BushiraptorModel),
+		new = function()
+			return BushiraptorMotion.new(SeedlingMotion, Bushiraptor, BushiraptorModel)
+		end,
+		drag = BushiraptorMotion.drag,
+		game = function(motion, dt, speed, ahead, inAir, rise, height, _over)
+			return BushiraptorMotion.game(
+				SeedlingMotion,
+				Bushiraptor,
+				motion,
+				dt,
+				speed,
+				ahead,
+				inAir,
+				rise,
+				height
+			)
+		end,
+		bored = function(controls, t)
+			return BushiraptorMotion.bored(SeedlingMotion, Bushiraptor.bored, controls, t)
+		end,
+		bite = function(config, _soil, target, radius, t)
+			return BushiraptorMotion.bite(SeedlingMotion, config, target, radius, t)
+		end,
+		step = function(sim, controls, dt, draw, bite)
+			-- The old green legs fade out as it grows.
+			return BushiraptorMotion.step(sim, controls, dt, draw, bite),
+				{ Young = controls.young or 0 }
+		end,
+		grow = function(controls, t)
+			return BushiraptorMotion.grow(SeedlingMotion, Bushiraptor.grow, controls, t)
+		end,
+		closest = BushiraptorMotion.closest,
 	},
 }
 
@@ -606,7 +653,7 @@ local function boredom(
 			if state.smack then
 				state.smack:Destroy()
 			end
-			state.smack = PlantSounds.bored(root, bored.sound)
+			state.smack = PlantSounds.bored(root, bored.sound, bored.soundSeconds, bored.soundFade)
 		end
 	end
 	return t
@@ -761,15 +808,20 @@ local function animate(state: State, dt: number, isMine: boolean)
 				biting.point = body.Position
 			end
 		end
+		local place = (feet:PointToObjectSpace(biting.point) / units) :: any
 		bite = look.bite(
 			config.bite,
-			vector.create(0, config.stand + look.model.size.soilY, 0),
-			(feet:PointToObjectSpace(biting.point) / units) :: any,
+			vector.create(0, config.stand + (look.model.size.soilY or 0), 0),
+			place,
 			biting.radius / units,
 			os.clock() - biting.start
 		)
 		if bite == nil then
 			state.bite = nil
+		elseif look.closest then
+			-- The mouth that was closest as it began does all of the bite.
+			biting.mouth = biting.mouth or look.closest(state.sim, place)
+			bite.mouth = biting.mouth
 		end
 	end
 

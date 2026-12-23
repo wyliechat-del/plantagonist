@@ -305,14 +305,29 @@ local function playOwn(name: string): Sound?
 	return sound
 end
 
--- What a bored plant does: smack its lips, or yawn (`name` is in Sounds.ids).
-function PlantSounds.bored(root: BasePart, name: string): Sound?
+-- What a bored plant does: smack its lips, yawn or growl (`name` is in
+-- Sounds.ids). With `seconds`, only that much of it plays, and the last `fade`
+-- seconds of that fade out.
+function PlantSounds.bored(root: BasePart, name: string, seconds: number?, fade: number?): Sound?
 	local sound = newSound(name, root, false)
 	if sound then
 		sound.Ended:Once(function()
 			sound:Destroy()
 		end)
 		sound:Play()
+		if seconds then
+			local out = fade or 0
+			task.delay(math.max(0, seconds - out), function()
+				if sound.Parent == nil then
+					return
+				end
+				local tween = TweenService:Create(sound, TweenInfo.new(out), { Volume = 0 })
+				tween.Completed:Once(function()
+					sound:Destroy()
+				end)
+				tween:Play()
+			end)
+		end
 	end
 	return sound
 end

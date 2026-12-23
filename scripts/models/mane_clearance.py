@@ -1,10 +1,10 @@
-"""Measures how far Bushipaptor's tentacles and small mouths stay from its
+"""Measures how far Bushiraptor's tentacles and small mouths stay from its
 mane and main head as it moves (Wylie: minimize clipping through the mane).
 
 Usage (from the repo root):
   python3 scripts/models/mane_clearance.py show|walk|idle
-Skins models/plants/Bushipaptor.glb with the frames of
-scripts/models/preview/bushipaptor-frames.luau. For each tentacle it prints
+Skins models/plants/Bushiraptor.glb with the frames of
+scripts/models/preview/bushiraptor-frames.luau. For each tentacle it prints
 the smallest gap to each petal and to the head, and when; less than 0 is
 clipping. Exits with an error if anything goes into the mane.
 """
@@ -16,13 +16,12 @@ import numpy as np
 import trimesh
 from scipy.spatial import cKDTree
 
-import build_bushipaptor as D
+import build_bushiraptor as D
 
 FPS = 25
-info = json.load(open("models/plants/Bushipaptor.json"))
-out = subprocess.run(["lune", "run", "scripts/models/preview/bushipaptor-frames.luau", sys.argv[1], str(FPS)], stdout=subprocess.PIPE, check=True).stdout
+info = json.load(open("models/plants/Bushiraptor.json"))
+out = subprocess.run(["lune", "run", "scripts/models/preview/bushiraptor-frames.luau", sys.argv[1], str(FPS)], stdout=subprocess.PIPE, check=True).stdout
 frames = json.loads(out)["frames"]
-D.S.tooth = D.L4.light_tooth
 model, _ = D.build()
 names = [n for n, _ in model.bones]
 inverse = np.stack([np.linalg.inv(m) for _, m in model.bones])

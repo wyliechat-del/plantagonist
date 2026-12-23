@@ -1,23 +1,54 @@
 --[[
-	Bushipaptor (level 5): how it moves. The motion is Rules/BushipaptorMotion;
-	bone places are in Config/BushipaptorModel. Not in the game yet: level 5
-	keeps the placeholder look.
+	Bushiraptor (level 5) in the game (build 34): its imported model and how
+	it moves. The motion is Rules/BushiraptorMotion; bone places are in
+	Config/BushiraptorModel.
 
 	Distances are in the model's own units, times in seconds, angles in
 	degrees. Places are { to the right, up, back }, so ahead is less than 0.
+	Settings that Config/Seedling has too are explained there.
 ]]
 
-local Bushipaptor = {}
+local Bushiraptor = {}
+
+-- Imported from models/plants/Bushiraptor.glb into ServerStorage under this
+-- name. Without it, level 5 keeps the placeholder look.
+Bushiraptor.model = "Bushiraptor"
+Bushiraptor.bonePrefix = "Bone"
+-- The first tentacle rests straight up over the hips.
+Bushiraptor.topBone = "Vine1_13"
+-- Bones that move nothing themselves, which Studio leaves out.
+Bushiraptor.unskinned = table.freeze({ "WingR1_1", "WingR1_3", "WingL1_1", "WingL1_3" })
+Bushiraptor.levels = table.freeze({ 5 })
+-- Hidden until the client shows them: the old green legs, which fade out as it
+-- grows out of a Shrubosaurus.
+Bushiraptor.wakeOnly = table.freeze({ "Young" })
+Bushiraptor.lineEnding = "Line"
+
+Bushiraptor.anchors = table.freeze({
+	PlantHead = table.freeze({ bone = "Head", size = 1.7 }),
+	PlantPot = table.freeze({ bone = "Pot", size = 1.5 }),
+})
+Bushiraptor.points = table.freeze({
+	Head = table.freeze({ anchor = "PlantHead", at = { 0, 1.0, -0.5 } }),
+	Jaw = table.freeze({ anchor = "PlantHead", at = { 0, -0.7, -1.5 } }),
+	Back = table.freeze({ anchor = "PlantPot", at = { 0, 1.1, 0.3 } }),
+	Tail = table.freeze({ anchor = "PlantPot", at = { 0, 0.5, 3.2 } }),
+	Hands = table.freeze({ anchor = "PlantPot", at = { 0.9, -0.4, -2.4 } }),
+	Feet = table.freeze({ anchor = "PlantPot", at = { 0, -2.6, 0 } }),
+})
+Bushiraptor.footSearch = 1
+Bushiraptor.footRate = 18
+Bushiraptor.terrainLift = 0.25
 
 -- Level 5 is character scale 2.1, so this makes the top of its mane as high
 -- as the placeholder's head (about 15.5 studs).
-Bushipaptor.studsPerUnit = 1.05
+Bushiraptor.studsPerUnit = 1.05
 
 -- How high the middle of the hips stands, and how far it drops to walk.
-Bushipaptor.stand = 4.15
+Bushiraptor.stand = 4.15
 
 -- What Rules/SeedlingMotion.game needs (Config/Seedling explains them).
-Bushipaptor.gait = table.freeze({
+Bushiraptor.gait = table.freeze({
 	still = 0.5,
 	walkSpeed = 6,
 	runSpeed = 13,
@@ -35,7 +66,7 @@ Bushipaptor.gait = table.freeze({
 })
 
 -- Two heavy legs, like a T. rex's (Wylie).
-Bushipaptor.legs = table.freeze({
+Bushiraptor.legs = table.freeze({
 	-- Standing: how far out the feet are, how far ahead of the hips, and how
 	-- far one is ahead of the other.
 	out = 1.08,
@@ -69,7 +100,7 @@ Bushipaptor.legs = table.freeze({
 
 -- The tail swings to the side of the foot that is behind, once each stride
 -- (Wylie), and its end follows late.
-Bushipaptor.tail = table.freeze({
+Bushiraptor.tail = table.freeze({
 	still = 0.35,
 	stillRate = 0.22,
 	walk = 1.9,
@@ -87,7 +118,7 @@ Bushipaptor.tail = table.freeze({
 	calm = 0.45,
 })
 
-Bushipaptor.flight = table.freeze({
+Bushiraptor.flight = table.freeze({
 	beats = 1.5,
 	beat = 0,
 	wingStretch = 0,
@@ -112,7 +143,7 @@ Bushipaptor.flight = table.freeze({
 })
 
 -- The leaf arms are small, and grow into wings in a flight (Wylie).
-Bushipaptor.arms = table.freeze({
+Bushiraptor.arms = table.freeze({
 	long = 1.75,
 	wide = 0.34,
 	swing = 9,
@@ -128,7 +159,7 @@ Bushipaptor.arms = table.freeze({
 })
 
 -- The main head. It is for show: the small mouths do the biting (Wylie).
-Bushipaptor.head = table.freeze({
+Bushiraptor.head = table.freeze({
 	tip = -3,
 	-- Standing, it looks about: how far, and how often.
 	look = 16,
@@ -156,7 +187,7 @@ Bushipaptor.head = table.freeze({
 	top petal; the lower two from between the mane and the head. `home` is
 	where each mouth is from the neck's end.
 ]]
-Bushipaptor.vines = table.freeze({
+Bushiraptor.vines = table.freeze({
 	home = table.freeze({
 		table.freeze({ 1.75, 1.95, -3.9 }),
 		table.freeze({ -2.05, 1.6, -3.3 }),
@@ -201,7 +232,7 @@ Bushipaptor.vines = table.freeze({
 
 -- The mane. `flop` is how far each petal can swing, ahead and back: the top
 -- ones less, as the tentacles go past them.
-Bushipaptor.mane = table.freeze({
+Bushiraptor.mane = table.freeze({
 	flop = table.freeze({ 4, 5, 5, 11, 11 }),
 	breathe = 1.5,
 	walk = 7,
@@ -213,7 +244,7 @@ Bushipaptor.mane = table.freeze({
 })
 
 -- The leaf spines sway.
-Bushipaptor.fins = table.freeze({
+Bushiraptor.fins = table.freeze({
 	still = 3,
 	walk = 9,
 	air = 12,
@@ -221,7 +252,7 @@ Bushipaptor.fins = table.freeze({
 
 -- A bite: the closest small mouth shoots out, snaps shut and springs back,
 -- while the main head looks at the target (Wylie).
-Bushipaptor.bite = table.freeze({
+Bushiraptor.bite = table.freeze({
 	open = 0.14,
 	out = 0.24,
 	shutFrom = 0.27,
@@ -249,12 +280,12 @@ Bushipaptor.bite = table.freeze({
 	until the main head turns on them with a growl. They all freeze, then shut
 	their mouths and look ahead as if nothing happened.
 ]]
-Bushipaptor.bored = table.freeze({
+Bushiraptor.bored = table.freeze({
 	after = 5,
 	turnSeconds = 0.45,
 	stop = 7,
 	-- The growl (a name in Config/Sounds.ids), when it starts, and how much
-	-- of it plays before it has faded out.
+	-- of it plays (Wylie: part of it), the last `soundFade` of it fading out.
 	sound = "growl",
 	soundAt = 2.85,
 	soundSeconds = 1.5,
@@ -301,4 +332,93 @@ Bushipaptor.bored = table.freeze({
 	each = 0.22,
 })
 
-return table.freeze(Bushipaptor)
+--[[
+	Growing out of a Shrubosaurus. The new look takes over
+	(Config/Evolution.byLevel) standing as the old one did. Then, in Wylie's
+	order: the neck shortens and pulls the head down into the petals, which
+	become the mane; the four legs merge into two and turn from green to brown
+	wood as the body tips forward; the two new tentacles shoot out ahead and
+	the tail grows out behind; and the leaf arms fold out. Times are seconds
+	after that, from and until.
+]]
+Bushiraptor.grow = table.freeze({
+	stop = 3.3,
+	-- How far from the hips each part of the body is as it stands upright
+	-- (its share from the tail to the neck), at first and with the neck drawn
+	-- in. The thick part is hidden under the skirt.
+	short = table.freeze({ 0.3, 1.3 }),
+	neck = table.freeze({
+		table.freeze({ 0.61, 0 }),
+		table.freeze({ 0.85, 1.1 }),
+		table.freeze({ 1, 3.4 }),
+	}),
+	neckShort = table.freeze({
+		table.freeze({ 0.61, 0 }),
+		table.freeze({ 0.85, 1.0 }),
+		table.freeze({ 1, 1.5 }),
+	}),
+	headAhead = 0.45,
+	-- The petals start at this share of the body, this far out and this much
+	-- longer, hanging at these slopes, and fold forwards round the head.
+	slideFrom = 0.85,
+	ringStart = 0.56,
+	petalStart = 1.12,
+	hang = table.freeze({
+		table.freeze({ 0, 31 }),
+		table.freeze({ 0.2, -2 }),
+		table.freeze({ 0.5, -51 }),
+		table.freeze({ 0.7, -56 }),
+		table.freeze({ 0.85, -20 }),
+		table.freeze({ 1, 40 }),
+	}),
+	fold = table.freeze({ 0.8, 1.9 }),
+	foldLate = 0.5,
+	-- The body tips from upright (degrees) to level, and the hips rise from
+	-- this high, on legs that start this share as long.
+	level = table.freeze({ 0.75, 1.9 }),
+	upright = 88,
+	rise = table.freeze({ 0.6, 1.9 }),
+	hipStart = 1.6,
+	legsStart = 0.42,
+	-- The back feet step in from here (out, back), and the front legs swing
+	-- back and merge into them. They leave the body here.
+	stepFrom = 0.4,
+	stepLate = 0.3,
+	stepSeconds = 0.6,
+	stepLift = 0.4,
+	hindFoot = table.freeze({ 1.5, 1.6 }),
+	frontHip = table.freeze({ 0.5, 0.35, -0.35 }),
+	frontFoot = table.freeze({ 1.55, 0, -2.1 }),
+	merge = table.freeze({ 0.4, 1.35 }),
+	-- From green to brown wood.
+	colour = table.freeze({ 0.75, 1.65 }),
+	-- The old tentacles: where their mouths are at first, and how they leave
+	-- the body, over the skirt.
+	armsAt = table.freeze({ 2.7, -0.8, -1.1 }),
+	armsFoot = table.freeze({
+		table.freeze({ 0.22, 0.24, -0.1 }),
+		table.freeze({ 0.36, 0.38, -0.25 }),
+		table.freeze({ 0.52, 0.50, -0.42 }),
+		table.freeze({ 0.72, 0.60, -0.6 }),
+	}),
+	-- The two new ones shoot out from inside the chest (this share of the
+	-- body), at first a little too far.
+	sprout = table.freeze({ 1.3, 1.65 }),
+	sproutFrom = 0.8,
+	sproutPast = 1.22,
+	gape = 38,
+	tail = table.freeze({ 1.05, 2.1 }),
+	tailStart = 0.07,
+	-- The leaf spines stand up, from the neck to the tail's tip. Each takes
+	-- `spineOver` of the body's length to rise.
+	spines = table.freeze({ 1.5, 2.6 }),
+	spineOver = 0.3,
+	spineFlat = -135,
+	-- The leaf arms fold out from along the body, from this share as long.
+	arms = table.freeze({ 2.0, 2.7 }),
+	armsStart = 0.3,
+	eyesFrom = 0.9,
+	tremble = 1,
+})
+
+return table.freeze(Bushiraptor)

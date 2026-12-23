@@ -1,16 +1,16 @@
 --!native
 --!optimize 2
 --[[
-	How Bushipaptor (level 5) moves: a level body balanced on two heavy legs,
+	How Bushiraptor (level 5) moves: a level body balanced on two heavy legs,
 	like a T. rex, its tail swinging with each step. Four tentacles with fly
 	trap heads weave about, hunting; the closest one bites while the main head
 	looks on. The small leaf arms grow into wings in a flight.
 
 	`Motion` is Rules/SeedlingMotion (passed in, as Rules require nothing),
-	`config` is Config/Bushipaptor and `model` is Config/BushipaptorModel.
+	`config` is Config/Bushiraptor and `model` is Config/BushiraptorModel.
 ]]
 
-local BushipaptorMotion = {}
+local BushiraptorMotion = {}
 
 local v3 = vector.create
 local sin, cos, pi, rad = math.sin, math.cos, math.pi, math.rad
@@ -24,7 +24,7 @@ local function vec(list: { number }): vector
 	return v3(list[1], list[2], list[3])
 end
 
-function BushipaptorMotion.new(Motion: any, config: any, model: any): any
+function BushiraptorMotion.new(Motion: any, config: any, model: any): any
 	local maths = Motion.maths
 	local petals, vines = {}, {}
 	for k in model.mane do
@@ -53,6 +53,8 @@ function BushipaptorMotion.new(Motion: any, config: any, model: any): any
 		tongue = maths.names("Tongue", model.count.tongue),
 		LegR = maths.names("LegR", model.count.leg),
 		LegL = maths.names("LegL", model.count.leg),
+		OldR = maths.names("OldR", model.count.old),
+		OldL = maths.names("OldL", model.count.old),
 		headTurn = maths.newSpring3(config.head.rate, config.head.calm),
 		jaw = maths.newSpring(5, 0.5),
 		-- 0 small arms, 1 wings.
@@ -63,7 +65,7 @@ end
 
 -- The whole plant moved by `by` and turned by `yaw` degrees since the last
 -- step: the loose parts stay behind.
-function BushipaptorMotion.drag(sim: any, by: vector, yaw: number)
+function BushiraptorMotion.drag(sim: any, by: vector, yaw: number)
 	local tail, T = sim.tail, sim.config.tail
 	tail.x = clamp((tail.x or 0) + yaw * T.drag, -T.dragMost, T.dragMost)
 	for _, vine in sim.vines do
@@ -83,7 +85,7 @@ end
 	point up. It is on the ground for the first `planted` of the stride: it
 	lands flat, and rolls off over its toes.
 ]]
-function BushipaptorMotion.foot(
+function BushiraptorMotion.foot(
 	Motion: any,
 	p: number,
 	planted: number
@@ -107,7 +109,7 @@ end
 
 -- The controls for standing, walking, running, jumping and flying; the
 -- arguments are SeedlingMotion.game's.
-function BushipaptorMotion.game(
+function BushiraptorMotion.game(
 	Motion: any,
 	config: any,
 	state: any,
@@ -172,7 +174,7 @@ function BushipaptorMotion.game(
 	for _, side in SIDES do
 		local n, s = side[1], side[2]
 		local p = (state.phase + (if s > 0 then 0 else 0.5)) % 1
-		local back, up, heel, lean, toes = BushipaptorMotion.foot(Motion, p, planted)
+		local back, up, heel, lean, toes = BushiraptorMotion.foot(Motion, p, planted)
 		local still = v3(s * L.out, 0, L.ahead - s * L.apart)
 		local at = still
 			+ (
@@ -271,9 +273,9 @@ end
 
 --[[
 	Bored: `t` seconds into the small mouths' squabble, on top of the standing
-	controls `c`. `B` is Config/Bushipaptor.bored.
+	controls `c`. `B` is Config/Bushiraptor.bored.
 ]]
-function BushipaptorMotion.bored(Motion: any, B: any, c: any, t: number): any
+function BushiraptorMotion.bored(Motion: any, B: any, c: any, t: number): any
 	local maths, track = Motion.maths, Motion.track
 	local lerp, unit = maths.lerp, maths.unit
 	local on = track(t, { { 0.1, 0 }, { 0.5, 1 }, { B.ahead, 1 }, { B.stop - 0.5, 0 } })
@@ -368,9 +370,81 @@ function BushipaptorMotion.bored(Motion: any, B: any, c: any, t: number): any
 	return c
 end
 
+--[[
+	Growing out of a Shrubosaurus, `t` seconds after the new look appears, on
+	top of the standing controls `c` (Wylie's order). It starts as the old
+	plant stood: the body upright as its neck, the mane down at the hips as
+	its skirt, on four green legs. The neck shortens and pulls the head down
+	into the petals; the legs merge into two and turn to brown wood as the
+	body tips forward; two more tentacles shoot out ahead and the tail grows
+	out behind; and the leaf arms fold out. `G` is Config/Bushiraptor.grow.
+	Returns nil once it is over.
+]]
+function BushiraptorMotion.grow(Motion: any, G: any, c: any, t: number): any
+	if t >= G.stop then
+		return nil
+	end
+	local lerp, track = Motion.maths.lerp, Motion.track
+	local function over(span: { number }): number
+		return track(t, { { span[1], 0 }, { span[2], 1 } })
+	end
+	local rise, level = over(G.rise), over(G.level)
+	c.grow = {
+		G = G,
+		tip = G.upright * (1 - level),
+		-- The neck shortens, then the front of the body takes its own shape.
+		short = over(G.short),
+		front = level,
+		-- The petals fold forwards round the head.
+		fold = over(G.fold),
+		legs = lerp(G.legsStart, 1, rise),
+		merge = over(G.merge),
+		tail = lerp(G.tailStart, 1, over(G.tail)),
+		-- The leaf spines come up from the neck to the tail's tip.
+		spines = lerp(1, -G.spineOver, over(G.spines)),
+		-- Shooting out, the new tentacles go a little too far and come back.
+		sprout = track(t, {
+			{ G.sprout[1], 0 },
+			{ G.sprout[2], G.sproutPast },
+			{ G.sprout[2] + 0.35, 1 },
+		}),
+		arms = over(G.arms),
+	}
+	-- 1 the old legs' green, 0 brown wood.
+	c.young = 1 - over(G.colour)
+	c.at = v3(c.at.x, lerp(G.hipStart, c.at.y, rise), c.at.z)
+	c.look = v3(c.look.x * level, lerp(0, c.look.y, level), c.look.z * level)
+	c.tremble = G.tremble * (1 - level)
+	c.gaze *= level
+	local lids = track(t, { { G.eyesFrom, 0 }, { G.eyesFrom + 0.2, 1 }, { G.stop, 0.4 } })
+	c.openR, c.openL = lids, lids
+	for i, n in { "R", "L" } do
+		-- The back feet step in under it.
+		local s = if n == "R" then 1 else -1
+		local from = G.stepFrom + (i - 1) * G.stepLate
+		local on = track(t, { { from, 0 }, { from + G.stepSeconds, 1 } })
+		local start = v3(s * G.hindFoot[1], 0, G.hindFoot[2])
+		local foot = c.feet[n]
+		foot.at = start + (foot.at - start) * on + v3(0, G.stepLift * sin(pi * on), 0)
+	end
+	for k, vine in c.vines do
+		if k <= 2 then
+			local start = vec(G.armsAt) * v3(if k == 1 then 1 else -1, 1, 1)
+			vine.at = start + (vine.at - start) * level
+		else
+			vine.gape += G.gape * track(t, {
+				{ G.sprout[1], 0 },
+				{ G.sprout[2], 1 },
+				{ G.sprout[2] + 0.12, 0 },
+			})
+		end
+	end
+	return c
+end
+
 -- Which small mouth is closest to `target` (the model's own space), going by
 -- where they were last drawn: 1 to 4.
-function BushipaptorMotion.closest(sim: any, target: vector): number
+function BushiraptorMotion.closest(sim: any, target: vector): number
 	local best, least = 1, math.huge
 	for k, vine in sim.vines do
 		local far = vector.magnitude(target - vine.at)
@@ -382,24 +456,18 @@ function BushipaptorMotion.closest(sim: any, target: vector): number
 end
 
 --[[
-	A bite, `t` seconds in, by small mouth number `mouth` at `target` (the
-	model's own space), which is `radius` across from its middle. Returns nil
-	once it is over. `B` is Config/Bushipaptor.bite.
+	A bite, `t` seconds in, at `target` (the model's own space), which is
+	`radius` across from its middle. Returns nil once it is over. Set `mouth`
+	on it to the small mouth that bites (from `closest` as the bite starts).
+	`B` is Config/Bushiraptor.bite.
 ]]
-function BushipaptorMotion.bite(
-	Motion: any,
-	B: any,
-	mouth: number,
-	target: vector,
-	radius: number,
-	t: number
-): any
+function BushiraptorMotion.bite(Motion: any, B: any, target: vector, radius: number, t: number): any
 	if t >= B.stop then
 		return nil
 	end
 	local track = Motion.track
 	return {
-		mouth = mouth,
+		mouth = 1,
 		target = target,
 		short = radius * B.sink + B.jaws,
 		reach = track(t, {
@@ -437,9 +505,9 @@ end
 
 --[[
 	Moves everything on by `dt`. Returns the bones ({ name: Frame }), or nil
-	if `draw` is false. `bite`, if biting, is from BushipaptorMotion.bite.
+	if `draw` is false. `bite`, if biting, is from BushiraptorMotion.bite.
 ]]
-function BushipaptorMotion.step(
+function BushiraptorMotion.step(
 	sim: any,
 	c: any,
 	dt: number,
@@ -494,6 +562,7 @@ function BushipaptorMotion.step(
 
 	-- The body: the tail swings, and the front turns back to look ahead.
 	local T = config.tail
+	local grow = c.grow
 	local points, last = {}, #model.spine
 	local hip = model.hipShare * (last - 1) + 1
 	for i, p in model.spine do
@@ -511,9 +580,36 @@ function BushipaptorMotion.step(
 			-- Most of the pitch goes out of it by the neck.
 			y += 0.55 * rad(pitch) * p[2] * ((i - hip) / (last - hip))
 		end
-		points[i] = put(body, v3(x, y, p[2]))
+		local place = v3(x, y, p[2])
+		if grow then
+			-- Drawn in: the front as the old plant's neck, the tail to a stub.
+			if i < hip then
+				place *= grow.tail
+			else
+				local share = (i - 1) / (last - 1)
+				local far = lerp(
+					Motion.track(share, grow.G.neck),
+					Motion.track(share, grow.G.neckShort),
+					grow.short
+				)
+				place = v3(0, 0, -far) + (place - v3(0, 0, -far)) * grow.front
+			end
+			place = turnAbout(place, v3(1, 0, 0), rad(grow.tip))
+		end
+		points[i] = put(body, place)
 	end
-	maths.lay(bones, sim.spine, points, body.x, 0)
+	if grow then
+		-- Bone for bone, as some parts are drawn in more than others.
+		for i, name in sim.spine do
+			-- (Angled as maths.lay does.)
+			local k = clamp(i, 2, last - 1)
+			local y = unit(points[k + 1] - points[k - 1])
+			local x = unit(body.x - y * vector.dot(body.x, y))
+			bones[name] = { p = points[i], x = x, y = y, z = vector.cross(x, y) }
+		end
+	else
+		maths.lay(bones, sim.spine, points, body.x, 0)
+	end
 	-- A place along the body: x to its right, y ahead along it, z up.
 	local function on(share: number): any
 		local q = share * (last - 1)
@@ -527,6 +623,8 @@ function BushipaptorMotion.step(
 
 	-- Legs: the hip and the foot are set, and the knee bends to fit.
 	local L = config.legs
+	local legLong = if grow then grow.legs else 1
+	local thigh, shin = L.thigh * legLong, L.shin * legLong
 	for _, side in SIDES do
 		local n, s = side[1], side[2]
 		local foot = c.feet[n]
@@ -538,18 +636,44 @@ function BushipaptorMotion.step(
 		local start = put(body, v3(model.legAt[1] * s, -0.02, 0))
 		local stop = put(sole, v3(0, size.footUp, 0))
 		local a = rad(foot.lean)
-		local ankle = stop + v3(s * 0.04, cos(a) * L.ankle, sin(a) * L.ankle)
+		local ankle = stop + v3(s * 0.04, cos(a), sin(a)) * (L.ankle * legLong)
 		local gap = ankle - start
-		local far = clamp(vector.magnitude(gap), 0.4, (L.thigh + L.shin) * 0.995)
+		local far = clamp(vector.magnitude(gap), 0.4, (thigh + shin) * 0.995)
 		local along = unit(gap)
 		-- The knee points ahead, and a little out.
 		local knee = v3(s * 0.22, 0, -1)
 		knee = unit(knee - along * vector.dot(knee, along))
-		local part = (far * far + L.thigh * L.thigh - L.shin * L.shin) / (2 * far)
-		local off = math.sqrt(max(L.thigh * L.thigh - part * part, 0))
+		local part = (far * far + thigh * thigh - shin * shin) / (2 * far)
+		local off = math.sqrt(max(thigh * thigh - part * part, 0))
 		local joint = start + along * part + knee * off
 		local line = cut({ start, joint, ankle, stop }, 8)
-		maths.lay(bones, sim[`Leg{n}`], maths.relax(line, 9), body.x, 0)
+		maths.relax(line, 9)
+		maths.lay(bones, sim[`Leg{n}`], line, body.x, 0)
+		-- The old front legs, which merge into these. Grown up, nobody sees
+		-- them, and they wait inside the trunks.
+		local names, merge = sim[`Old{n}`], if grow then grow.merge else 1
+		local old = line
+		if merge < 1 then
+			local G = (grow :: any).G
+			local hipAt, ground = vec(G.frontHip), vec(G.frontFoot)
+			local from = put(body, v3(hipAt.x * s, hipAt.y, hipAt.z))
+			local to = v3(ground.x * s, 0.05, ground.z)
+			local out = unit(v3(s * 0.8, -0.55, -0.45))
+			old = maths.bend(
+				from,
+				out,
+				to,
+				unit(v3(s * 0.35, -0.3, -1)),
+				vector.magnitude(to - from) * 1.12,
+				1,
+				#line - 1
+			)
+			for i, p in old do
+				local lift = v3(0, G.stepLift * sin(pi * merge) * (i / #old), 0)
+				old[i] = p + (line[i] - p) * merge + lift
+			end
+		end
+		maths.lay(bones, names, old, body.x, 0)
 	end
 
 	-- The main head.
@@ -560,6 +684,9 @@ function BushipaptorMotion.step(
 	local shake = c.tremble or 0
 	heading += v3(1.1 * shake * sin(t * 88), 0.8 * shake * sin(t * 71), 0)
 	local top = ring.p + ring.y * size.neckLength + ring.z * c.headUp
+	if grow then
+		top += dir(body, v3(0, 0, -grow.G.headAhead * sin(rad(grow.tip))))
+	end
 	if bite then
 		local see = bite.target - top
 		local flat = math.sqrt(see.x * see.x + see.z * see.z)
@@ -597,18 +724,33 @@ function BushipaptorMotion.step(
 	end
 
 	-- The mane: each petal's slope along its length, then its bones on it.
+	-- As it grows, the neck draws in until the head is among them.
+	local collar, around, petalLong = ring, size.ring, 1
+	if grow then
+		local G = grow.G
+		collar = on(lerp(G.slideFrom, 1, grow.short))
+		around = lerp(G.ringStart, size.ring, grow.short)
+		petalLong = lerp(G.petalStart, 1, grow.fold)
+	end
 	for k, petal in model.mane do
 		local a = rad(petal.way)
-		local out = ring.z * cos(a) - ring.x * sin(a)
-		local side = ring.z * -sin(a) - ring.x * cos(a)
-		local p = ring.p + ring.y * petal.up + out * size.ring
+		local out = collar.z * cos(a) - collar.x * sin(a)
+		local side = collar.z * -sin(a) - collar.x * cos(a)
+		local p = collar.p + collar.y * petal.up + out * around
 		local steps = #petal.slope - 1
-		local step = petal.long / steps
+		local step = petal.long * petalLong / steps
 		local names, row = sim.petals[k].names, 1
 		for i = 0, steps do
 			local f = i / steps
-			local e = rad(petal.slope[i + 1] + lifts[k] * (0.3 + 0.7 * f) - lags[k] * f * f)
-			local along = out * cos(e) + ring.y * sin(e)
+			local slope = petal.slope[i + 1]
+			if grow then
+				-- It hangs as the skirt did; the foot of a petal goes first.
+				local late = grow.G.foldLate
+				local folded = maths.smooth(clamp(grow.fold * (1 + late) - f * late, 0, 1))
+				slope = lerp(Motion.track(f, grow.G.hang), slope, folded)
+			end
+			local e = rad(slope + lifts[k] * (0.3 + 0.7 * f) - lags[k] * f * f)
+			local along = out * cos(e) + collar.y * sin(e)
 			while model.rows[row] and model.rows[row] * steps < i + 1 do
 				bones[names[row]] = {
 					p = p + along * (step * (model.rows[row] * steps - i)),
@@ -627,6 +769,8 @@ function BushipaptorMotion.step(
 	local shoulder = on(size.wingShare)
 	local long = lerp(A.long, size.wingLength, grown)
 	local wide = lerp(A.wide, size.wingWide, grown)
+	local folded = if grow then 1 - grow.arms else 0
+	long *= lerp(1, if grow then grow.G.armsStart else 1, folded)
 	for _, side in SIDES do
 		local n, s = side[1], side[2]
 		local p = shoulder.p
@@ -640,6 +784,10 @@ function BushipaptorMotion.step(
 				then v3(0.5 * s, -0.8, -0.25)
 				else v3(0.14 * s, -0.66, -0.74)
 			small = turnAbout(small, v3(1, 0, 0), swing)
+			if grow then
+				-- Folded back along the body until it is time.
+				small += (v3(s * 0.05, -0.1, 0.98) - small) * folded
+			end
 			local e = rad(
 				A.rise * (1.6 - 2.4 * share)
 					+ c.beat * (0.45 + 0.55 * share) * sin(c.beatAt - share * A.late)
@@ -665,17 +813,24 @@ function BushipaptorMotion.step(
 	for k, fin in model.fins do
 		local f = on(fin[1])
 		-- Their own axes at rest: x right, y up, z back.
-		f = { p = f.p + f.z * fin[2], x = f.x, y = f.z, z = f.y * -1 }
+		local high = fin[2]
+		if grow then
+			-- Folded forwards inside the body until it is their turn.
+			local up = maths.smooth(clamp((fin[1] - grow.spines) / grow.G.spineOver, 0, 1))
+			high *= up
+			f = spin(f, f.x, rad(grow.G.spineFlat * (1 - up)))
+		end
+		f = { p = f.p + f.z * high, x = f.x, y = f.z, z = f.y * -1 }
 		bones[`Fin{k}`] = spin(f, f.z, rad(c.flutter * sin(t * 4.2 - k * 0.7)))
 	end
 
 	-- Tentacles. Each one's end runs straight into the back of its mouth.
 	local V, snout = config.vines, size.snout
 	local function near(v: vector): vector
-		return ring.p + ring.x * v.x + ring.z * v.y - ring.y * v.z
+		return collar.p + collar.x * v.x + collar.z * v.y - collar.y * v.z
 	end
 	local function toward(v: vector): vector
-		return ring.x * v.x + ring.z * v.y - ring.y * v.z
+		return collar.x * v.x + collar.z * v.y - collar.y * v.z
 	end
 	for k, vine in VINES do
 		local s, upper = vine[1], vine[2]
@@ -691,11 +846,31 @@ function BushipaptorMotion.step(
 		if upper then
 			-- Up from the back of the neck, and through the gap.
 			local gap = flip(V.gap)
-			from, leave = gap + ring.y * V.straight[2], ring.y
-			line = cut({ flip(V.start), flip(V.behind), gap - ring.y * V.straight[1], from }, 5)
+			from, leave = gap + collar.y * V.straight[2], collar.y
+			local posts = { flip(V.start), flip(V.behind), gap - collar.y * V.straight[1], from }
+			if grow then
+				-- At first they leave the body over the skirt.
+				for i, post in grow.G.armsFoot do
+					local first = flip(post)
+					posts[i] = first + (posts[i] - first) * grow.front
+				end
+				from = posts[4]
+				local face = dir(body, v3(s * 0.8, -0.1, -0.6))
+				way = unit(face + (way - face) * grow.front)
+			end
+			line = cut(posts, 5)
 		else
 			from = flip(V.lowStart)
 			leave = unit(toward(v3(V.lowWay[1] * s, V.lowWay[2], V.lowWay[3])))
+			if grow then
+				-- Curled up inside the body until they sprout.
+				local inside = on(grow.G.sproutFrom)
+				from = inside.p + (from - inside.p) * grow.sprout
+				local first = inside.p + inside.y * 0.3
+				hand = first + (hand - first) * grow.sprout
+				way = unit(inside.y + (way - inside.y) * grow.sprout)
+				leave = unit(inside.y + (leave - inside.y) * grow.sprout)
+			end
 			line = { from }
 		end
 		if bite then
@@ -717,7 +892,7 @@ function BushipaptorMotion.step(
 		end
 		local free =
 			maths.bend(from, leave, hand, way, vector.magnitude(hand - from) * slack, 1, 18)
-		local side = unit(vector.cross(hand - from, ring.z))
+		local side = unit(vector.cross(hand - from, collar.z))
 		for i, p in free do
 			if i > 1 then
 				local f = (i - 1) / (#free - 1)
@@ -727,7 +902,7 @@ function BushipaptorMotion.step(
 					line,
 					p
 						+ side * (r * sin(how.at2 * 2.1 - f * 5))
-						+ ring.z * (r * 0.8 * cos(how.at2 * 1.7 - f * 4.4))
+						+ collar.z * (r * 0.8 * cos(how.at2 * 1.7 - f * 4.4))
 				)
 			end
 		end
@@ -742,11 +917,11 @@ function BushipaptorMotion.step(
 				line[i] = p + off * ((clear - far) / far) * min((i - 1) / 5, 1)
 			end
 		end
-		maths.lay(bones, sim.vines[k].names, maths.relax(line, 4), ring.x, 0)
+		maths.lay(bones, sim.vines[k].names, maths.relax(line, 4), collar.x, 0)
 		local final = bones[sim.vines[k].names[count.vine]]
 		sim.vines[k].at = final.p
 		local z = final.y * -1
-		local x = unit(vector.cross(ring.z, z))
+		local x = unit(vector.cross(collar.z, z))
 		local f = { p = final.p, x = x, y = vector.cross(z, x), z = z }
 		f = spin(f, f.z, rad(-10 * s))
 		bones[`Hand{k}`] = f
@@ -757,4 +932,4 @@ function BushipaptorMotion.step(
 	return bones
 end
 
-return BushipaptorMotion
+return BushiraptorMotion

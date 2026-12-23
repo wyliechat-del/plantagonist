@@ -2,8 +2,9 @@
 	How a plant looks, on a normal Roblox character whose own body is hidden.
 
 	Level 1 wears the imported Seedling model (build 28), level 2 the
-	Budteryx one (build 30), level 3 the Saplodocus one (build 32) and level 4
-	the Shrubosaurus one (build 33): one bendy skin moved by bones, which each
+	Budteryx one (build 30), level 3 the Saplodocus one (build 32), level 4
+	the Shrubosaurus one (build 33) and level 5 the Bushiraptor one (build
+	34): one bendy skin moved by bones, which each
 	player's game animates (client Controllers/Seedlings). `RIGS` lists them;
 	each has a Config module with the same settings. The other levels keep the
 	placeholder look until their models are made: the character's legs show as
@@ -31,6 +32,8 @@ local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local SeedlingModel = require(ReplicatedStorage.Shared.Config.SeedlingModel)
 local Shrubosaurus = require(ReplicatedStorage.Shared.Config.Shrubosaurus)
 local ShrubosaurusModel = require(ReplicatedStorage.Shared.Config.ShrubosaurusModel)
+local Bushiraptor = require(ReplicatedStorage.Shared.Config.Bushiraptor)
+local BushiraptorModel = require(ReplicatedStorage.Shared.Config.BushiraptorModel)
 local Rig = require(ReplicatedStorage.Shared.Rules.Rig)
 
 local Util = require(script.Parent.Util)
@@ -44,6 +47,7 @@ local RIGS: { [string]: RigLook } = {
 	Budteryx = { config = Budteryx, rest = BudteryxModel.rest },
 	Saplodocus = { config = Saplodocus, rest = SaplodocusModel.rest },
 	Shrubosaurus = { config = Shrubosaurus, rest = ShrubosaurusModel.rest },
+	Bushiraptor = { config = Bushiraptor, rest = BushiraptorModel.rest },
 }
 
 local VISUAL = "PlantVisual"

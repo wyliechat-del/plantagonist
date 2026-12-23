@@ -1,5 +1,5 @@
-"""Rough options for Bushipaptor, the level 5 plant (Wylie's brief and
-sketches, 2026-12-23; models/plants/art/bushipaptor-sketch-*.png). Still
+"""Rough options for Bushiraptor, the level 5 plant (Wylie's brief and
+sketches, 2026-12-23; models/plants/art/bushiraptor-sketch-*.png). Still
 figures to choose a design from: the moving model is built once one is chosen.
 
 Wylie: a different body shape. Shrubosaurus's head moves down, so its skirt is
@@ -12,8 +12,8 @@ legs in the sketches became small leaf arms that don't touch the ground, and
 grow bigger to fly.
 
 Usage (from the repo root), then scripts/models/preview/budteryx-options.mjs
-with PRE=bushipaptor-option COLS=2 ASPECT=1.4 VIEWS=shut5,side5,front5,fly5:
-  python3 scripts/models/bushipaptor_options.py OUT_DIR
+with PRE=bushiraptor-option COLS=2 ASPECT=1.4 VIEWS=shut5,side5,front5,fly5:
+  python3 scripts/models/bushiraptor_options.py OUT_DIR
 Writes option<N>-shut.glb, -bite.glb (one small mouth striking) and -fly.glb.
 Front is -Z, y 0 the ground.
 
@@ -21,7 +21,7 @@ Option 5 is draft 2 (Wylie chose option 1, with edits): the top petal comes
 forward to stand up behind the head, so the frill is more like a lion's mane;
 a shorter snout; the main head looks at a target while the nearest small mouth
 bites it (-bite); the top two tentacles come out from behind the petals; and it walks like a T. rex, its tail swinging with each step
-(-walk). ONLY=5 POSES=shut,bite,walk,fly, then NAME=bushipaptor-draft-2
+(-walk). ONLY=5 POSES=shut,bite,walk,fly, then NAME=bushiraptor-draft-2
 VIEWS=shut5,stand5,front5,target5,walk5,fly5.
 """
 import math

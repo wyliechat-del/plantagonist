@@ -9,6 +9,8 @@ local serde = require("@lune/serde")
 
 local Budteryx = require("../src/shared/Config/Budteryx")
 local BudteryxModel = require("../src/shared/Config/BudteryxModel")
+local Bushiraptor = require("../src/shared/Config/Bushiraptor")
+local BushiraptorModel = require("../src/shared/Config/BushiraptorModel")
 local Rig = require("../src/shared/Rules/Rig")
 local Seedling = require("../src/shared/Config/Seedling")
 local Saplodocus = require("../src/shared/Config/Saplodocus")
@@ -60,6 +62,7 @@ return function(t)
 			{ config = Budteryx, model = BudteryxModel },
 			{ config = Saplodocus, model = SaplodocusModel },
 			{ config = Shrubosaurus, model = ShrubosaurusModel },
+			{ config = Bushiraptor, model = BushiraptorModel },
 		}
 	do
 		local config, rest = look.config, look.model.rest

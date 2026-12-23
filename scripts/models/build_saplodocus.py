@@ -61,11 +61,11 @@ HAND = O["hand_size"] * 1.5
 LEAVES = [(-36, .96, .16, 1.30, .38), (36, .96, .16, 1.30, .38), (-76, .98, .24, 1.10, .32), (76, .98, .24, 1.10, .32), (0, .88, .42, 1.50, .47)]
 
 
-def lobe(upper):
+def lobe(upper, along=15, out=8):
     """Half a fly trap, its hinge along X through the origin and its mouth
     towards -Z, folded shut: the sheet's places, (along the hinge, out)."""
     way = 1 if upper else -1
-    u, q = np.meshgrid(np.linspace(-1, 1, 15), np.linspace(0, 1, 8), indexing="ij")
+    u, q = np.meshgrid(np.linspace(-1, 1, along), np.linspace(0, 1, out), indexing="ij")
     wide = np.sqrt(np.clip(1 - np.abs(u) ** 2.6, 0, 1)) * .62 + .03
     dome = .24 * np.sin(np.pi * np.clip(q * .97, 0, 1)) * (1 - .6 * u * u)
     return np.stack([.60 * u, way * (dome + .004), .05 - wide * q], -1) * HAND, u

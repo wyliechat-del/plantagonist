@@ -201,11 +201,11 @@ def tube(points, radius, sections=9, count=None, smooth=True):
     return m, np.array(uv), line
 
 
-def spike(at, way, bend, length, radius):
+def spike(at, way, bend, length, radius, steps=5, sections=6):
     """A small tooth or thorn from `at` along `way`, its tip bent to `bend`."""
-    q = np.linspace(0, 1, 5)
+    q = np.linspace(0, 1, steps)
     line = np.array(at) + unit(way) * length * q[:, None] + np.array(bend) * length * .35 * (q ** 2)[:, None]
-    m, uv, _ = tube(line, [(0, radius), (.5, radius * .7), (1, .002)], sections=6, smooth=False)
+    m, uv, _ = tube(line, [(0, radius), (.5, radius * .7), (1, .002)], sections=sections, smooth=False)
     return m, uv
 
 

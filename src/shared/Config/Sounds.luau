@@ -28,8 +28,8 @@ Sounds.ids = table.freeze({
 	-- Saplodocus yawning when it's bored (build 32, Wylie's pick), and each
 	-- of Shrubosaurus's small mouths (Wylie, build 33A).
 	yawn = "rbxassetid://128496412651560",
-	-- Bushipaptor's main head growling at its small mouths (Wylie; for when
-	-- level 5 goes into the game). Part of it plays: Config/Bushipaptor.bored.
+	-- Bushiraptor's main head growling at its small mouths (Wylie,
+	-- build 34). Part of it plays: Config/Bushiraptor.bored.
 	growl = "rbxassetid://1330032861",
 	roar = "rbxasset://sounds/uuhhh.mp3",
 	toss = "rbxasset://sounds/uuhhh.mp3",

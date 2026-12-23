@@ -1,5 +1,6 @@
 local Config = require("../src/shared/Config/Evolution")
 local Evolution = require("../src/shared/Rules/Evolution")
+local Bushiraptor = require("../src/shared/Config/Bushiraptor")
 local Shrubosaurus = require("../src/shared/Config/Shrubosaurus")
 
 return function(t)
@@ -79,6 +80,8 @@ return function(t)
 		t.expectEqual(all.burst, Config.burst)
 		-- The new plant's own animation is over when the player can move.
 		t.expect(math.abs(all.swapAt + Shrubosaurus.grow.stop - all.free) < 1e-6)
+		all = Evolution.forLevel(Config, 5)
+		t.expect(math.abs(all.swapAt + Bushiraptor.grow.stop - all.free) < 1e-6)
 	end)
 
 	t.test("Evolution: level 4 grows to its size bit by bit, the others at once", function()

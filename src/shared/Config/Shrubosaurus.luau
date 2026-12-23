@@ -310,4 +310,14 @@ Shrubosaurus.grow = table.freeze({
 	tremble = 1.1,
 })
 
+-- Growing up into a Bushiraptor, before the new look takes over: it crouches
+-- a little (`sink`), its skirt lifts (degrees) and it shakes.
+Shrubosaurus.leave = table.freeze({
+	from = 0.2,
+	eyesFrom = 0.3,
+	sink = 0.2,
+	lift = 6,
+	tremble = 1.5,
+})
+
 return table.freeze(Shrubosaurus)

@@ -132,6 +132,48 @@ Evolution.byLevel = table.freeze({
 			size = 1.25,
 		}),
 	}),
+	-- The Shrubosaurus's neck draws in, and it tips forward into a
+	-- Bushiraptor (Config/Bushiraptor.grow).
+	[5] = table.freeze({
+		swapAt = 1.25,
+		free = 4.55,
+		safe = 5.05,
+		growSeconds = 2.25,
+		-- Further back, as it is long.
+		camera = table.freeze({ leave = 3.9, back = 4.55, distance = 2.8 }),
+		-- Kept low, round the legs and the skirt.
+		leaves = table.freeze({
+			count = 165,
+			first = 0.35,
+			last = 2.7,
+			high = 0.62,
+			near = 0.24,
+			far = 0.56,
+			length = 0.1,
+			width = 0.05,
+			thick = 0.009,
+			colours = table.freeze({
+				table.freeze({ 142, 208, 78 }),
+				table.freeze({ 98, 184, 66 }),
+				table.freeze({ 190, 232, 112 }),
+				table.freeze({ 58, 142, 52 }),
+				table.freeze({ 236, 130, 40 }),
+			}),
+		}),
+		-- A burst round the neck and skirt as the new look takes over.
+		flashAt = 1.13,
+		flash = table.freeze({
+			count = 110,
+			seconds = 0.55,
+			middle = 0.4,
+			start = 0.06,
+			near = 0.12,
+			far = 0.42,
+			rise = 0.2,
+			fall = 0.25,
+			size = 1.35,
+		}),
+	}),
 })
 
 return table.freeze(Evolution)

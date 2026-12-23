@@ -104,11 +104,11 @@ window.frame = (pose, view) => {
   for (const ball of bitten) ball.visible = !pose.noBalls;
   main.scene.visible = !pose.hidden;
   main.scene.scale.setScalar(pose.scale ?? 1);
-  // Shrubosaurus's skirt in the old flower's colours, over its own.
+  // The colours of the plant before, over its own, fading out.
   if (meshes.Young) {
     const young = pose.young ?? 0, skin = meshes.Young.material;
     meshes.Young.visible = young > 0;
-    skin.transparent = young < 1;
+    if (skin.transparent !== young < 1) { skin.transparent = young < 1; skin.needsUpdate = true; }
     skin.opacity = young;
   }
   if (other) {
@@ -121,6 +121,7 @@ window.frame = (pose, view) => {
   }
   for (const [name, m] of Object.entries(pose.bones)) bones[name].matrix.fromArray(m);
   for (const [name, m] of Object.entries(meshes)) {
+    if (name === "Young") continue;
     m.visible = pose.show[name.replace(/Line$/, "")] ?? true;
     const see = name.startsWith("Shards") ? pose.shardFade ?? 1 : 1;
     if (m.material.transparent !== see < 1) { m.material.transparent = see < 1; m.material.needsUpdate = true; }

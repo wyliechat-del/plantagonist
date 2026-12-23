@@ -287,18 +287,22 @@ def build():
     return M, extras
 
 
+# How finely a small mouth is made: its lobes, its teeth, and the balls in it.
+HAND_DETAIL = {"lobe": (15, 8), "tooth": (5, 6), "bulb": [10, 14], "throat": [8, 14]}
+
+
 def hand(M, n):
     """A fly trap head. The tentacle runs into the middle of its back, through
     a collar that covers the join (Wylie: make sure they connect)."""
     bone = "Hand" + n
     place = M.bones[M.bone_at[bone]][1]
-    m = trimesh.creation.uv_sphere(radius=1, count=[10, 14])
+    m = trimesh.creation.uv_sphere(radius=1, count=HAND_DETAIL["bulb"])
     m.merge_vertices()
     m.vertices = m.vertices * (.27, .185, .21) + (0, 0, .13)
     m.apply_transform(place)
     M.add("Hands", m, "skin", np.full((len(m.vertices), 2), (.52, .06)), M.rigid(bone, len(m.vertices)), LINE, angle=80)
     # The dark throat over the tentacle's end.
-    m = trimesh.creation.uv_sphere(radius=1, count=[8, 14])
+    m = trimesh.creation.uv_sphere(radius=1, count=HAND_DETAIL["throat"])
     m.merge_vertices()
     edge = np.hypot(m.vertices[:, 0], m.vertices[:, 1])
     m.vertices = m.vertices * (.38, .215, .06) + (0, 0, -.09)
@@ -307,7 +311,7 @@ def hand(M, n):
     keep, L3.HAND = L3.HAND, HAND
     for k, upper in ((1, True), (2, False)):
         lobe, way = f"Trap{n}{k}", 1 if upper else -1
-        grid, u = L3.lobe(upper)
+        grid, u = L3.lobe(upper, *HAND_DETAIL["lobe"])
         m, g, first = B.sheet(grid, .030)
         size = len(first) // 2
         inner = (first > .5) == (m.vertices[:size, 1].mean() * way < m.vertices[size:, 1].mean() * way)
@@ -321,7 +325,7 @@ def hand(M, n):
             M.add("Hands", piece, cell, uv[used], M.rigid(lobe, len(used)), LINE if cell == "skin" else 0, angle=60)
         for x in np.linspace(-.86, .86, 9) if upper else np.linspace(-.75, .75, 8):
             p = np.array([np.interp(x, u[:, 0], grid[:, -1, c]) for c in range(3)])
-            t, uv = spike(p, np.array([.35 * x, way * -.05, -1]), (0, -way * .9, 0), .30 * HAND * (1 - .35 * abs(x)), .036)
+            t, uv = spike(p, np.array([.35 * x, way * -.05, -1]), (0, -way * .9, 0), .30 * HAND * (1 - .35 * abs(x)), .036, *HAND_DETAIL["tooth"])
             t.apply_transform(place)
             M.add("Hands", t, "tooth", np.c_[uv[:, 1], uv[:, 0]], M.rigid(lobe, len(uv)), .008, angle=80, face=(0, .6, -.8))
     L3.HAND = keep

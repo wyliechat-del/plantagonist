@@ -303,6 +303,25 @@ function ShrubosaurusMotion.grow(Motion: any, G: any, c: any, t: number): any
 end
 
 --[[
+	Growing up into a Bushiraptor: `t` seconds in, on top of the controls `c`,
+	until the new look takes over at `stop`: it looks ahead, shuts its eyes
+	and shakes harder and harder. `L` is Config/Shrubosaurus.leave.
+]]
+function ShrubosaurusMotion.leave(Motion: any, L: any, c: any, t: number, stop: number): any
+	local track = Motion.track
+	local on = track(t, { { L.from, 0 }, { stop, 1 } })
+	c.look *= 1 - on
+	c.head = v3(c.head.x * (1 - on), c.head.y, c.head.z)
+	c.at -= v3(0, L.sink * on, 0)
+	c.skirtLift += L.lift * on
+	local lids = track(t, { { L.eyesFrom, 1 }, { L.eyesFrom + 0.25, 0 } })
+	c.openR *= lids
+	c.openL *= lids
+	c.tremble = L.tremble * t / stop
+	return c
+end
+
+--[[
 	Bored: `t` seconds into the tentacle mouths' two yawns, on top of the
 	standing controls `c`. `B` is Config/Shrubosaurus.bored.
 ]]
