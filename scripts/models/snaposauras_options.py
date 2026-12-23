@@ -110,6 +110,13 @@ OPTIONS[6] = dict(
     core="heart", heart=1.55, hip_loop=2.9, braid=True, forward=True,
     ribs=dict(OPTIONS[1]["ribs"], wide=1.18, deep=1.22, thick=.12),
 )
+# Draft 4: the tongues are the vines Wylie meant: two orange and two green,
+# twisted together out of the mouth, then split into four. 7 is only that; 8
+# also shows Wylie's "this level is an evolution like a corruption": black
+# wood with embers in its cracks, leaves dying from the tips, torn burnt petals.
+OPTIONS[7] = dict(OPTIONS[6], tongues="twisted")
+OPTIONS[8] = dict(OPTIONS[7], corrupt=True, ragged=True, wood=(.50, .45, .46), green=(.66, .68, .50), grey=.25,
+                  ribs=dict(OPTIONS[6]["ribs"], cell="eye"))
 HINGE = H.HINGE
 
 
@@ -164,6 +171,42 @@ def paint(atlas, o):
             keep = (c[..., :1] > c[..., 1:2] * 1.25) if name == "skin" else np.zeros_like(grey, bool)
             tone = o.get("face", tint) if name in ("skin", "lid") else tint
             cell(name)[:] = np.where(keep, c, np.clip((c + (grey - c) * o.get("grey", .12)) * tone, 0, 255))
+    if o.get("corrupt"):
+        blacken = cell("lid")
+        blacken[:] = blacken * .62
+        corrupt(cell, n)
+
+
+def corrupt(cell, n):
+    """Paints the rot over the finished colours. cell: a square of the atlas,
+    [across the picture's v][along its u]."""
+    v, u = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, n), indexing="ij")
+    wave = np.sin(u * 31 + np.sin(v * 17) * 2) * .5 + np.sin(v * 23 + np.sin(u * 13) * 2.2) * .5
+
+    def blend(name, colour, much):
+        c = cell(name).astype(float)
+        much = np.clip(much, 0, 1)[..., None]
+        cell(name)[:] = np.clip(c + (np.array(colour, float) - c) * much, 0, 255)
+
+    # Leaves die from the tips and edges.
+    blend("leaf", (92, 58, 26), (u - .40 + wave * .10) * 2.6 + np.clip(np.abs(v - .5) * 2 - .62, 0, 1) * 1.2)
+    blend("leaf", (30, 20, 16), (u - .74 + wave * .08) * 5)
+    # Petals burn at the tips.
+    for name in ("bud", "leg"):
+        x = np.abs(np.where(u < .5, u * 4 - 1, (u - .5) * 4 - 1))
+        blend(name, (96, 26, 12), (v - .58 + wave * .07) * 3.4)
+        blend(name, (26, 14, 14), (v - .78 + wave * .06 + .16 * x ** 3) * 7)
+    # Black patches spread through the green.
+    for name in ("neck", "petal"):
+        blend(name, (34, 26, 22), (wave - .15) * 2.2)
+    # Embers in the cracks of the ribs and of the skull.
+    c = cell("pot").copy()
+    cell("eye")[:] = c
+    for name, where in (("eye", 1.0), ("lid", v < .31)):
+        line = np.abs(np.sin(u * 15 + np.sin(v * 12) * 1.5 + np.sin(u * 47) * .35))
+        gate = np.sin(u * 9 + v * 11) > -.15
+        blend(name, (150, 40, 8), np.clip(1 - line / .17, 0, 1) * gate * where)
+        blend(name, (255, 150, 30), np.clip(1 - line / .075, 0, 1) * 1.5 * gate * where)
 
 
 class LongHead(H.Head):
@@ -634,7 +677,32 @@ def build(number, pose, path):
         put_head(add, o, head, gape, number)
 
     # ---- Four vine tongues ----
-    for i, (x, y) in enumerate(((-.20, .10), (.20, .06), (-.10, -.06), (.12, -.10))):
+    if o.get("tongues") == "twisted" and biting:
+        # Orange and green, twisted into one rope from the throat to past the
+        # lips, then split into four that strike.
+        long = o["skull3"]["long"]
+        for i in range(4):
+            path_ = []
+            for j in np.linspace(0, 1, 26):
+                a = i * math.pi / 2 + j * 3.1 * 2 * math.pi
+                wide = .118 + .05 * j ** 5
+                z = -.25 - j * long * 1.18
+                path_.append((math.cos(a) * wide, -.24 - .78 * math.sin(j * 1.75) + math.sin(a) * wide, z))
+            aim = ((1.05, 1.05), (-1.05, .75), (-.80, -.35), (1.00, -.15))[i]
+            far = (1.30, 1.45, 1.15, 1.38)[i]
+            x, y, z = path_[-1]
+            for t, out in ((.20, .22), (.45, .80), (.75, .86), (1, 1.25)):
+                path_.append((x * (1 - t) + aim[0] * out, y + aim[1] * out + .16 * math.sin(t * 8 + i * 1.7), z - far * t * long * .85))
+            path_ = [(head @ np.r_[np.array(p, float), 1])[:3] for p in path_]
+            keys = [(0, .088), (.5, .088), (.75, .070), (.93, .078), (1, .012)]
+            mid = vine(path_, [(a, b * size) for a, b in keys], ("budlid", "petal")[i % 2], line=.016, sections=9, count=170)
+            for k in range(4):
+                j = 158 - k * 6
+                t = unit(mid[j + 1] - mid[j - 1])
+                out = unit(np.cross(t, (math.cos(k * 1.7 + i), math.sin(k * 1.7 + i), .2)))
+                m, uv = spike(mid[j] + out * .05, out - t * .5, -t, .24, .045)
+                add("Plant", m, "tooth", np.c_[uv[:, 1], uv[:, 0]], line=.009, angle=80)
+    for i, (x, y) in enumerate(() if "tongues" in o else ((-.20, .10), (.20, .06), (-.10, -.06), (.12, -.10))):
         if biting:
             far = o.get("skull3", o["head"])["long"] * (1.75, 1.95, 2.10, 1.62)[i]
             aim = np.array(((-.95, .55), (1.05, .30), (-.40, -.45), (.62, -.95))[i])

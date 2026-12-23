@@ -10,6 +10,7 @@
 // Snaposauras Rex (snaposauras_options.py): PRE=snaposauras-option COLS=2 ASPECT=1.25 VIEWS=shut6,side6,front6,face6,bite6,chest6,walk6,fly6
 // Its draft 2 (option 5): NAME=snaposauras-draft-2 COLS=3 ASPECT=1.25 SIZE=800 SCALE=1.15 VIEWS=shut6,side6,front6,face6,top6,back6,bite6,walk6,fly6
 // Its draft 3 (option 6): NAME=snaposauras-draft-3 and the same with VIEWS=shut7,side7,front7,face7,look7,chest7,top7,bite7,fly7
+// Its draft 4 (options 7 and 8): NAME=snaposauras-draft-4a (and 4b), with bite7 and tongue7
 // Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front, COLS=how many side by side,
 // ASPECT=1 (width over height of each picture)
 import { createRequire } from "node:module";
@@ -77,7 +78,8 @@ const VIEWS = {
   look7: { model: "shut", azimuth: 8, elevation: 22, distance: 12, aim: [0, 6.9, -7.6], sun: [-5, -9, 17], wide: 13 },
   chest7: { model: "shut", azimuth: 66, elevation: 0, distance: 15, aim: [0, 5.6, -3.0], sun: [-6, -7, 14], wide: 13 },
   top7: { model: "shut", azimuth: 118, elevation: 30, distance: 20, aim: [0, 7.9, -1.4], sun: [6, -7, 17], wide: 13 },
-  bite7: { model: "bite", azimuth: 52, elevation: 3, distance: 29, aim: [0, 6.4, -7.6], sun: [-5, -9, 17], wide: 13 },
+  bite7: { model: "bite", azimuth: 52, elevation: 3, distance: 31, aim: [0, 6.6, -7.2], sun: [-5, -9, 17], wide: 13 },
+  tongue7: { model: "bite", azimuth: 52, elevation: 8, distance: 19, aim: [0, 6.9, -10.6], sun: [-5, -9, 17], wide: 15 },
   fly7: { model: "fly", azimuth: 34, elevation: 26, distance: 37, aim: [0, 9.0, -0.4], sun: [-5, -9, 22], up: 2.5, wide: 13 },
   top6: { model: "shut", azimuth: 60, elevation: 42, distance: 17, aim: [0, 7.4, -0.8], sun: [-5, -9, 17], wide: 13 },
   chest6: { model: "shut", azimuth: 62, elevation: 0, distance: 14, aim: [0, 5.4, -2.6], sun: [-6, -7, 14], wide: 13 },
