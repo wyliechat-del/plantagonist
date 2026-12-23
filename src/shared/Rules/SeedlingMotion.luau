@@ -397,11 +397,12 @@ function SeedlingMotion.leg(
 )
 	local body, t, s = bones.Pot, sim.t, how.side
 	local hip = put(body, how.hip)
-	local length = max(sim.size.legLength * c.legOut, 0.06)
+	local out = how.out or c.legOut
+	local length = max(sim.size.legLength * out, 0.06)
 	local toe = unit(dir(facing(ORIGIN, c.yaw - s * (how.splay or c.splay), 0, 0), v3(0, 0, -1)))
 	local heel = dir(facing(ORIGIN, c.yaw * 0.8, 0, 0), how.at)
-	if c.legOut < 1 then
-		heel = hip + (heel - hip) * c.legOut
+	if out < 1 then
+		heel = hip + (heel - hip) * out
 	end
 	local trail = c.trail
 	local down = unit(
@@ -422,8 +423,8 @@ function SeedlingMotion.leg(
 	relax(points, 20)
 	-- A sideways ripple down the leg: loose, no knees.
 	local across = unit(cross(UP, toe))
-	local low = if c.legOut > 0.5 then c.floor + 0.055 else c.floor
-	local ripple = c.ripple * c.legOut
+	local low = if out > 0.5 then c.floor + 0.055 else c.floor
+	local ripple = c.ripple * out
 	local late = if s > 0 then 1 else 4
 	local count = #points
 	for i = 1, count do

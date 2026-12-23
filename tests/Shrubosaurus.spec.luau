@@ -189,4 +189,37 @@ return function(t)
 		local far = vector.magnitude(bones.Head.p - target)
 		t.expect(far < Config.bite.jaws + 0.5, `the head is {far} from the target`)
 	end)
+
+	t.test(
+		"Shrubosaurus: growing up, the flower peels back and slides down to be the skirt",
+		function()
+			local G = Config.grow
+			local sim, state = Shrubosaurus.new(Motion, Config, Model), Motion.newState()
+			local last = Model.count.row
+			local checked = 0
+			for i = 0, math.round((G.stop + 1) / DT) do
+				local now = i * DT
+				local c = Shrubosaurus.game(Motion, Config, state, DT, 0, 1, false, 0)
+				c = Shrubosaurus.grow(Motion, G, c, now) or c
+				local bones = Shrubosaurus.step(sim, c, DT, true, nil)
+				for name, f in bones do
+					t.expect(vector.magnitude(f.p) < 100, `{name} is lost at {now}`)
+				end
+				local foot, tip = bones.Skirt1_1.p.y, bones[`Skirt1_{last}`].p.y
+				if i == 0 then
+					t.expect(tip > foot + 1.5, "the flower starts shut, its tips up")
+					checked += 1
+				elseif math.abs(now - G.slideFrom - 0.4) < DT / 2 then
+					t.expect(tip < foot, "it has peeled back before it is down")
+					t.expect(foot > bones.Neck5.p.y, "it peels while still up the neck")
+					checked += 1
+				elseif now > G.stop + 0.9 then
+					t.expect(foot < bones.Neck2.p.y and tip < foot, "it ends as the skirt")
+					t.expect(c.young == nil, "it keeps the old colours")
+					checked += 1
+				end
+			end
+			t.expect(checked > 2, "a moment was missed")
+		end
+	)
 end

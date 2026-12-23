@@ -274,4 +274,20 @@ Saplodocus.grow = table.freeze({
 	stop = 1.9,
 })
 
+-- Growing up into a Shrubosaurus: its last moments, before the new look
+-- (Config/Shrubosaurus.grow) takes over. It shuts its eyes, looks straight up,
+-- pulls its tail in, and its flower starts to open.
+Saplodocus.leave = table.freeze({
+	eyesFrom = 0.1,
+	upFrom = 0.15,
+	upUntil = 0.85,
+	tip = 84,
+	headUp = 2.6,
+	tailFrom = 0.25,
+	tailLeft = 0.12,
+	openFrom = 0.75,
+	open = 0.22,
+	tremble = 1.5,
+})
+
 return table.freeze(Saplodocus)

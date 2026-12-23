@@ -247,6 +247,27 @@ function SaplodocusMotion.grow(Motion: any, config: any, model: any, c: any, t: 
 end
 
 --[[
+	Growing up into a Shrubosaurus: `t` seconds in, on top of the controls
+	`c`, until the new look takes over at `stop`. Its flower ends up facing
+	the sky and starting to open, which is where ShrubosaurusMotion.grow
+	picks it up. `L` is Config/Saplodocus.leave.
+]]
+function SaplodocusMotion.leave(Motion: any, L: any, c: any, t: number, stop: number): any
+	local lerp, track = Motion.maths.lerp, Motion.track
+	local up = track(t, { { L.upFrom, 0 }, { L.upUntil, 1 } })
+	c.look = v3(c.look.x * (1 - up), lerp(c.look.y, L.tip, up), c.look.z * (1 - up))
+	c.head = v3(c.head.x * (1 - up), lerp(c.head.y, L.headUp, up), lerp(c.head.z, 0, up))
+	c.tailLong = lerp(1, L.tailLeft, track(t, { { L.tailFrom, 0 }, { stop, 1 } }))
+	c.bloom = L.open * track(t, { { L.openFrom, 0 }, { stop, 1 } })
+	local lids = track(t, { { L.eyesFrom, 1 }, { L.eyesFrom + 0.25, 0 } })
+	c.openR *= lids
+	c.openL *= lids
+	c.hand = 0.5
+	c.tremble = L.tremble * t / stop
+	return c
+end
+
+--[[
 	A bite, `t` seconds in, as in SeedlingMotion.bite. Its petals are the
 	mouth: they are open as the neck shoots out and snap shut on the target.
 ]]

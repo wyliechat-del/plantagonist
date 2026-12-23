@@ -238,6 +238,71 @@ function ShrubosaurusMotion.game(
 end
 
 --[[
+	Growing out of a Saplodocus, `t` seconds after the new look appears, on
+	top of the standing controls `c`. The skirt starts up on the neck, shut
+	round the new head as the old flower was. It peels open backwards, slides
+	down to the hips, and the head, tentacles and back legs grow out. `G` is
+	Config/Shrubosaurus.grow. Returns nil once it is over.
+]]
+function ShrubosaurusMotion.grow(Motion: any, G: any, c: any, t: number): any
+	if t >= G.stop then
+		return nil
+	end
+	local lerp, track = Motion.maths.lerp, Motion.track
+	local slide = track(t, { { G.slideFrom, 0 }, { G.slideUntil, 1 } })
+	c.grow = {
+		cup = G.cup,
+		peel = clamp((t - G.peelFrom) / (G.peelUntil - G.peelFrom), 0, 1),
+		late = G.peelLate,
+		curl = G.peelCurl,
+		ring = G.slideTop * (1 - slide),
+		long = lerp(G.petalStart, 1, track(t, { { 0.2, 0 }, { G.slideUntil, 1 } })),
+		finAfter = G.finAfter,
+		finOver = G.finOver,
+		finFlat = G.finFlat,
+		hind = lerp(G.hindStart, 1, track(t, { { G.hindFrom, 0 }, { G.hindUntil, 1 } })),
+	}
+	-- 1 the old flower's colours, 0 the skirt's own.
+	c.young = 1 - track(t, { { G.colourFrom, 0 }, { G.colourUntil, 1 } })
+	c.skirtLift += G.flop * track(t, {
+		{ G.slideUntil - 0.45, 0 },
+		{ G.slideUntil - 0.1, 1 },
+		{ G.slideUntil + 0.05, 0 },
+	})
+
+	local down = track(t, { { G.lookFrom, 0 }, { G.lookUntil, 1 } })
+	c.look = v3(c.look.x * down, lerp(G.tip, c.look.y, down), c.look.z * down)
+	c.head = v3(c.head.x * down, lerp(G.headUp, c.head.y, down), lerp(0, c.head.z, down))
+	c.jaw += G.roar * track(t, {
+		{ G.roarFrom, 0 },
+		{ G.roarWide, 1 },
+		{ G.roarHold, 0.9 },
+		{ G.roarShut, 0 },
+	})
+	local lids = track(t, { { G.eyesFrom, 0 }, { G.eyesFrom + 0.25, 1 }, { G.stop, 0.5 } })
+	c.openR, c.openL = lids, lids
+	c.gazeYaw *= down
+
+	c.armLong = lerp(G.armsStart, 1, track(t, { { G.armsFrom, 0 }, { G.armsUntil, 1 } }))
+	local reach = track(t, {
+		{ G.slideUntil - 0.75, 0 },
+		{ G.slideUntil - 0.4, 1 },
+		{ G.slideUntil - 0.1, 1 },
+		{ G.slideUntil + 0.35, 0 },
+	})
+	for i, n in { "R", "L" } do
+		c[`arm{n}`] += v3(G.armsReach[1], G.armsReach[2], 0) * reach
+		local s = if n == "R" then 1 else -1
+		local from = G.stepFrom + (i - 1) * G.stepSeconds
+		local on = track(t, { { from, 0 }, { from + G.stepSeconds, 1 } })
+		local start = v3(s * G.feetStart[1], 0.03, G.feetStart[2])
+		c[`foot{n}`] = start + (c[`foot{n}`] - start) * on + v3(0, G.stepLift * sin(pi * on), 0)
+	end
+	c.tremble = G.tremble * (1 - track(t, { { 0, 0 }, { G.peelUntil, 1 } }))
+	return c
+end
+
+--[[
 	Bored: `t` seconds into the tentacle mouths' two yawns, on top of the
 	standing controls `c`. `B` is Config/Shrubosaurus.bored.
 ]]
@@ -299,6 +364,27 @@ function ShrubosaurusMotion.bite(
 	t: number
 ): any
 	return Motion.bite(B, soil, target, radius, t)
+end
+
+-- The frame the skirt hangs from as it slides down the neck: `at` is how far
+-- up the neck it is, 0 on the body and 1 at the head.
+function ShrubosaurusMotion.ring(maths: any, bones: any, body: any, at: number): any
+	local pot = bones.Pot
+	if at <= 0 then
+		return pot
+	end
+	local names, soil = body.neck, body.size.soilY
+	local i = at * (#names - 1) + 1
+	local low = min(math.floor(i), #names - 1)
+	local a, b = bones[names[low]], bones[names[low + 1]]
+	local f = i - low
+	local y = maths.unit(a.y + (b.y - a.y) * f)
+	local on = maths.smooth(min(at / 0.15, 1))
+	y = maths.unit(pot.y + (y - pot.y) * on)
+	local x = maths.unit(pot.x - y * vector.dot(pot.x, y))
+	-- Petals are placed from the body's middle, so this is as far below.
+	local p = a.p + (b.p - a.p) * f - y * soil
+	return { p = pot.p + (p - pot.p) * on, x = x, y = y, z = vector.cross(x, y) }
 end
 
 local function turned(maths: any, from: any, p: vector, r: vector): any
@@ -366,6 +452,8 @@ function ShrubosaurusMotion.step(
 	end
 	local body, head = bones.Pot, bones.Head
 
+	local grow = c.grow
+
 	-- Back legs.
 	for _, side in SIDES do
 		local n, s = side[1], side[2]
@@ -378,6 +466,7 @@ function ShrubosaurusMotion.step(
 			curl = foot.curl,
 			ahead = -c.bowAhead,
 			splay = config.legs.hindSplay,
+			out = if grow then grow.hind else nil,
 		})
 	end
 
@@ -385,11 +474,15 @@ function ShrubosaurusMotion.step(
 	local rows = model.rows
 	for k, petal in model.skirt do
 		local a = rad(petal.way)
-		local out = dir(body, v3(sin(a), 0, -cos(a)))
-		local side = dir(body, v3(cos(a), 0, sin(a)))
-		local p = put(body, v3(sin(a) * petal.ring, petal.up, -cos(a) * petal.ring))
+		local ring = if grow
+			then ShrubosaurusMotion.ring(maths, bones, sim.body, grow.ring)
+			else body
+		local out = dir(ring, v3(sin(a), 0, -cos(a)))
+		local side = dir(ring, v3(cos(a), 0, sin(a)))
+		local p = put(ring, v3(sin(a) * petal.ring, petal.up, -cos(a) * petal.ring))
 		local count = #petal.hang - 1
-		local step = petal.long / count * (if petal.wing then lerp(1, S.wingLong, spread) else 1)
+		local long = petal.long * (if grow then grow.long else 1)
+		local step = long / count * (if petal.wing then lerp(1, S.wingLong, spread) else 1)
 		local lift, lag = lifts[k], lags[k]
 		local names, row = sim.petals[k].names, 1
 		for i = 0, count do
@@ -401,8 +494,17 @@ function ShrubosaurusMotion.step(
 				-- A wing beats from its foot, and its tip follows late.
 				e += c.wing * (0.4 + 0.6 * min(f * 2.5, 1)) * sin(c.beatAt - f * 1.1)
 			end
+			if grow then
+				-- Shut, then peeling back from the tip.
+				local peel =
+					maths.smooth(clamp(grow.peel * (1 + grow.late) - (1 - f) * grow.late, 0, 1))
+				local at = f * (#grow.cup - 1) + 1
+				local low = min(math.floor(at), #grow.cup - 1)
+				local shut = lerp(grow.cup[low], grow.cup[low + 1], at - low)
+				e = lerp(shut, e, peel) - grow.curl * f * f * sin(pi * peel)
+			end
 			e = rad(e)
-			local along = out * cos(e) + body.y * sin(e)
+			local along = out * cos(e) + ring.y * sin(e)
 			while rows[row] and rows[row] * count < i + 1 do
 				bones[names[row]] = {
 					p = p + along * (step * (rows[row] * count - i)),
@@ -429,6 +531,12 @@ function ShrubosaurusMotion.step(
 		local f = { p = put(from, vec(leaf.at)), x = from.x, y = from.y, z = from.z }
 		-- They stand on edge as fins, and a ripple from side to side runs
 		-- down them.
+		if grow then
+			-- Flat on the neck until the skirt has slid past.
+			local at = 1 - (k - 1) / model.count.neck
+			local up = maths.smooth(clamp((at - grow.ring - grow.finAfter) / grow.finOver, 0, 1))
+			f = spin(f, f.x, rad(-grow.finFlat * (1 - up)))
+		end
 		bones[`Mane{k}`] = spin(f, f.y, rad(1.6 * c.flutter * sin(t * 3.6 - k * 0.8)))
 	end
 
@@ -445,12 +553,12 @@ function ShrubosaurusMotion.step(
 	end
 
 	-- Tentacles. Each one's end runs straight into the back of its mouth.
-	local long = model.size.armLength
+	local long = model.size.armLength * (c.armLong or 1)
 	for _, side in SIDES do
 		local n, s = side[1], side[2]
 		local a = model.armAt
 		local foot = put(body, v3(a[1] * s, a[2], a[3]))
-		local h = hands[n]
+		local h = hands[n] * (c.armLong or 1)
 		local wrist = put(body, v3((a[1] + h.x) * s, a[2] + h.y, a[3] + h.z))
 		local far = vector.magnitude(wrist - foot)
 		if far > long * 0.95 then

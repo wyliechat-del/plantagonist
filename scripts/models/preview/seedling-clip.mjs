@@ -7,13 +7,13 @@
 //   node scripts/models/preview/seedling-clip.mjs models/plants/Seedling.glb OUT_DIR wake|short|move|bite|bored|fly [name]
 // Budteryx (budteryx-frames.luau): models/plants/Budteryx.glb OUT_DIR show|slow|idle|evolve [name]
 // Saplodocus (saplodocus-frames.luau): models/plants/Saplodocus.glb OUT_DIR show|slow|idle|evolve [name]
-// Shrubosaurus (shrubosaurus-frames.luau): models/plants/Shrubosaurus.glb OUT_DIR walk|show|idle [name]
+// Shrubosaurus (shrubosaurus-frames.luau): models/plants/Shrubosaurus.glb OUT_DIR walk|show|idle|evolve [name]
 // Env: AT="0,1.2,4.6" draws only those times (seconds) as one contact sheet,
 // SIZE="640x640", VIEW='{"azimuth":0,"distance":6}' overrides the camera.
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
-import { join, extname, basename } from "node:path";
+import { join, extname, basename, dirname } from "node:path";
 import { execFileSync } from "node:child_process";
 const here = new URL(".", import.meta.url).pathname;
 const { chromium } = createRequire(here + "/render.mjs")("playwright");
@@ -28,7 +28,7 @@ mkdirSync(dir, { recursive: true });
 const server = createServer((req, res) => {
   const url = decodeURIComponent(req.url.split("?")[0]);
   try {
-    const file = url === "/model.glb" ? glbPath : join(here, url);
+    const file = url === "/model.glb" ? glbPath : url === "/other.glb" ? join(dirname(glbPath), "Saplodocus.glb") : join(here, url);
     const body = readFileSync(file);
     res.writeHead(200, { "content-type": { ".html": "text/html", ".js": "text/javascript" }[extname(file)] || "application/octet-stream" });
     res.end(body);
@@ -40,6 +40,8 @@ page.on("pageerror", (e) => console.error(e.message));
 await page.goto(`http://localhost:${server.address().port}/seedling.html`);
 await page.waitForFunction(() => window.ready);
 await page.evaluate(([i, a, b]) => window.setup("/model.glb", i, a, b), [info, w, h]);
+// Shrubosaurus is filmed growing out of the plant before it.
+if (plant === "shrubosaurus" && clip === "evolve") { await page.evaluate(() => window.addOther("/other.glb")); await page.evaluate(() => window.addYoung()); }
 let { frames, bites } = JSON.parse(execFileSync("lune", ["run", join(here, `${plant}-frames.luau`), clip, String(FPS)],
   { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] }));
 if (bites) await page.evaluate((b) => window.balls(b), bites);
@@ -60,6 +62,7 @@ function camera({ t, at }) {
   }
   if (plant === "shrubosaurus") {
     if (clip === "walk") return { azimuth: k([0, 16], [1.4, 16], [3.0, 84], [5.6, 84], [7.1, 50]), elevation: 8, distance: 20, aim: [0, 3.6, at[2] - 0.4] };
+    if (clip === "evolve") return { azimuth: 34, elevation: 8, distance: k([0, 17], [0.6, 17], [1.7, 20], [3, 24.5], [3.5, 24.5], [4.9, 21.5]), aim: [0, k([0, 2.8], [0.6, 2.8], [1.7, 3.6], [3, 4.6], [3.5, 4.6], [4.9, 3.8]), -0.3] };
     if (clip === "idle") return { azimuth: 12, elevation: 7, distance: 19.5, aim: [0, 3.9, 0] };
     return { azimuth: k([0, 52], [3.2, 52], [4.2, 44], [5.9, 44], [7.4, 26], [9, 30], [10.8, 46]), elevation: k([0, 6], [5.9, 6], [7.4, -14], [8.6, -14], [9.8, 5], [10.8, 7]),
       distance: k([0, 22], [5.9, 23], [7.4, 25], [10.8, 22]), aim: [0, 3.7 + at[1] * 0.85, at[2] - k([0, 1.6], [3.2, 1.6], [4, 0.2])] };

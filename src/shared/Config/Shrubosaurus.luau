@@ -217,4 +217,102 @@ Shrubosaurus.bored = table.freeze({
 	leave = 0.22,
 })
 
+-- Growing out of a Saplodocus (Wylie: its head peels open backwards and
+-- becomes the skirt). The new look takes over `swapAt` seconds into the
+-- change, with its skirt shut round the new head like the old flower. Every
+-- other time is seconds after that. The `...Start` numbers are shares of the
+-- full size.
+Shrubosaurus.grow = table.freeze({
+	swapAt = 1.25,
+	stop = 4.15,
+	-- The petals peel open from their tips, fold right back, and slide down
+	-- the neck to the hips.
+	cup = table.freeze({ 0, 8, 38, 72, 88, 94, 97, 97, 92, 70, 30 }),
+	peelFrom = 0.05,
+	peelUntil = 1.5,
+	-- The tips go first: how much later the foot of a petal follows, and how
+	-- far the tips curl back on the way.
+	peelLate = 0.55,
+	peelCurl = 62,
+	slideFrom = 1,
+	slideUntil = 2.1,
+	-- Where on the neck they start (1 is its top).
+	slideTop = 0.93,
+	petalStart = 1.08,
+	-- They swing up as they reach the hips, and flop.
+	flop = 32,
+	-- From the old flower's colours to the skirt's orange.
+	colourFrom = 0.3,
+	colourUntil = 1.95,
+	-- The new head comes up out of the middle, roars at the sky, and looks
+	-- ahead.
+	tip = 84,
+	headUp = 2.6,
+	lookFrom = 1.15,
+	lookUntil = 2.2,
+	eyesFrom = 1.1,
+	roarFrom = 0.9,
+	roarWide = 1.5,
+	roarHold = 2.75,
+	roarShut = 3.2,
+	roar = 46,
+	-- The arms grow into tentacles.
+	armsStart = 0.5,
+	armsFrom = 0.2,
+	armsUntil = 1.95,
+	-- They reach up as the skirt slides down past them: out and up.
+	armsReach = table.freeze({ -1.1, 1.5 }),
+	-- The two legs step forwards, and two more grow out behind them.
+	stepFrom = 0.45,
+	stepSeconds = 0.6,
+	stepLift = 0.55,
+	feetStart = table.freeze({ 0.95, 0.1 }),
+	hindFrom = 0.6,
+	hindUntil = 1.9,
+	hindStart = 0.12,
+	-- Each fin on the neck unfolds once the skirt has slid this far past it.
+	finAfter = 0.05,
+	finOver = 0.22,
+	finFlat = 62,
+	tremble = 1.1,
+	-- A burst of leaves round the flower, as in Config/Evolution.burst, as the
+	-- new look takes over.
+	burstAt = 1.13,
+	burst = table.freeze({
+		count = 90,
+		seconds = 0.55,
+		middle = 1.08,
+		start = 0.08,
+		near = 0.12,
+		far = 0.4,
+		rise = 0.2,
+		fall = 0.3,
+		size = 1.25,
+	}),
+	-- The leaves, as in Config/Evolution.leaves, but kept low, round the body
+	-- and legs, so the peeling flower can be seen.
+	leaves = table.freeze({
+		count = 165,
+		first = 0.35,
+		last = 2.9,
+		seconds = 1.1,
+		low = -0.05,
+		high = 0.76,
+		near = 0.24,
+		far = 0.56,
+		turns = 1.3,
+		length = 0.12,
+		width = 0.06,
+		thick = 0.01,
+		tumble = 1.4,
+		colours = table.freeze({
+			table.freeze({ 142, 208, 78 }),
+			table.freeze({ 98, 184, 66 }),
+			table.freeze({ 190, 232, 112 }),
+			table.freeze({ 58, 142, 52 }),
+			table.freeze({ 236, 130, 40 }),
+		}),
+	}),
+})
+
 return table.freeze(Shrubosaurus)
