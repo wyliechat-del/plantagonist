@@ -1087,15 +1087,17 @@ Map.Forest = table.freeze({
 		table.freeze({ height = 50, thickness = 1.7, reach = 10, riseDegrees = 39, puff = 8 }),
 	}),
 	branchTurnDegrees = 120,
-	-- Sleeping bats (build 16S) hang under the branches, one under the long
-	-- (first) branch near the trunk, two under the second branch (high up,
-	-- for looks, reached by flying). Each: which branch, and how far along
-	-- it from the trunk's middle to its tip (0 to 1). An eaten bat is back
+	-- Sleeping bats (build 16S). One hangs under the long (first) branch near
+	-- the trunk: `along` is how far from the trunk's middle to its tip (0 to
+	-- 1). Two hang from the underside of the big leaf puff over the high
+	-- deck, a jump and a bite up (build 35, Wylie: they were under the second
+	-- branch, buried in the leaves): `out` studs from the trunk's middle,
+	-- `turnDegrees` round it from the high deck's way. An eaten bat is back
 	-- `batRespawnSeconds` later.
 	roosts = table.freeze({
 		table.freeze({ branch = 1, along = 0.4 }),
-		table.freeze({ branch = 2, along = 0.45 }),
-		table.freeze({ branch = 2, along = 0.75 }),
+		table.freeze({ out = 8, turnDegrees = 35 }),
+		table.freeze({ out = 8, turnDegrees = -35 }),
 	}),
 	batRespawnSeconds = 5,
 	-- The tall tree (build 26Y, Wylie): one big tree (`tree`, its place in
@@ -1414,6 +1416,12 @@ Map.Forest = table.freeze({
 	-- nearer end, `logExitMargin` studs out.
 	logMaxLevel = 3,
 	logExitMargin = 4,
+	-- Plants keep their look out of the wood (build 35, Rules/LogFit), at
+	-- levels up to `logMaxLevel` and within `near` studs of a log. `headGap`
+	-- studs are kept round the middle of the head and `leafGap` round petals,
+	-- leaf arms and tail, both at scale 1. The limits widen by `flare` studs
+	-- for each stud past an open end, so nothing jumps on the way in or out.
+	logFit = table.freeze({ near = 8, headGap = 1.2, leafGap = 0.2, flare = 1.5 }),
 	-- Build 22: an invisible wall across each log end (collision group
 	-- `logWallGroup`) stops plants above `logMaxLevel` going in; smaller
 	-- plants and everything else pass through.

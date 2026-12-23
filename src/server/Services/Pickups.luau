@@ -51,12 +51,34 @@ type Pickup = {
 local folder: Folder
 local pickups: { Pickup } = {}
 
+-- The ground at (x, z) under `height`, so something dropped in a tunnel lands
+-- on its floor and not on the hill over it.
+local function groundUnder(x: number, height: number, z: number): number
+	local from = Vector3.new(x, height, z)
+	local hit = workspace:Raycast(from, Vector3.new(0, -400, 0), MapBuilder.raycastParams())
+	return if hit then hit.Position.Y else MapBuilder.groundY(x, z)
+end
+
 local function landingSpot(origin: Vector3): Vector3
-	local angle = Util.random() * math.pi * 2
-	local distance = Util.random() * PickupsConfig.scatterRadius
-	local x = origin.X + math.cos(angle) * distance
-	local z = origin.Z + math.sin(angle) * distance
-	return Vector3.new(x, MapBuilder.groundY(x, z), z)
+	local floor = groundUnder(origin.X, origin.Y, origin.Z)
+	local x, z = MapRules.dropSpot(
+		Map,
+		origin.X,
+		origin.Z,
+		PickupsConfig.scatterRadius,
+		PickupsConfig.scatterTries,
+		Util.random,
+		function(sx, sz)
+			if groundUnder(sx, origin.Y, sz) - floor > PickupsConfig.scatterRise then
+				return false
+			end
+			-- No wall, log or cliff between it and the plant.
+			local way = Vector3.new(sx - origin.X, 0, sz - origin.Z)
+			return way.Magnitude < 0.01
+				or workspace:Raycast(origin, way, MapBuilder.shotParams()) == nil
+		end
+	)
+	return Vector3.new(x, groundUnder(x, origin.Y, z), z)
 end
 
 local function add(

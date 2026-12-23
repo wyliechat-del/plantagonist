@@ -15,6 +15,12 @@ Pickups.readyDelay = 1
 
 -- Pickups land within this many studs of where they drop.
 Pickups.scatterRadius = 6
+-- They land inside the arena, where plants can get to them (build 35, Wylie:
+-- some fell over the edge fence): a spot with no wall or pen fence in the
+-- way and no more than `scatterRise` studs over the ground it came from. The
+-- best of `scatterTries` random spots, or right where it dropped.
+Pickups.scatterTries = 12
+Pickups.scatterRise = 3
 
 -- Rings for eating a fruit (on top of the power up it carries).
 Pickups.ringsPerFruit = 1

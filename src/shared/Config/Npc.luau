@@ -34,6 +34,16 @@ Npc.attackWaitMax = 0.75
 -- Seconds between reach checks while an NPC hunts a plant.
 Npc.fightCheckSeconds = 0.1
 
+-- A bot that tries to move but gets no further than `stuckStuds` for
+-- `stuckSeconds` turns `stuckTurnDegrees` and walks that way for
+-- `detourSeconds`, then goes on with what it was doing (build 35, Wylie). If
+-- it is stuck again within `stuckMemory` seconds it turns that much more.
+Npc.stuckStuds = 1.5
+Npc.stuckSeconds = 3
+Npc.stuckTurnDegrees = 30
+Npc.detourSeconds = 1.5
+Npc.stuckMemory = 6
+
 Npc.names = table.freeze({
 	"Sprouty",
 	"Chompers",

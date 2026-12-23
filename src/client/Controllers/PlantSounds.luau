@@ -2,7 +2,9 @@
 	Plant sounds (build 26C). Any plant near yours (your own, other
 	players', bots) loops a step sound while it walks, at the creature
 	distances (Config/Sounds). The sound goes by the ground it is on
-	(MapRules.stepGround, build 27H); stepping into the river plays a
+	(MapRules.stepGround, build 27H). Sounds in Sounds.footfalls don't loop:
+	Controllers/Seedlings calls `footstep` as each foot lands (build 35).
+	Stepping into the river plays a
 	splash once, and there are no steps in the river. The start sound is the
 	pot breaking in the starting animation (Controllers/Seedlings, build 28).
 	Off the ground the steps stop, a flight flaps like the bat and landing
@@ -11,6 +13,7 @@
 	animation; nothing plays it yet.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,6 +21,7 @@ local TweenService = game:GetService("TweenService")
 
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
+local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local AirSounds = require(ReplicatedStorage.Shared.Rules.AirSounds)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
@@ -261,7 +265,11 @@ local function check(dt: number)
 		local walking = near and moved / dt >= Sounds.stepMinSpeed
 		state.near = near
 		local surface = if near then groundUnder(root.Position) else "step"
-		local wanted = if walking and surface ~= "river" then surface else nil
+		-- Played foot by foot instead (`footstep`).
+		local footfall = Sounds.footfalls[surface] ~= nil
+			and root.Parent ~= nil
+			and CollectionService:HasTag(root.Parent, Seedling.tag)
+		local wanted = if walking and surface ~= "river" and not footfall then surface else nil
 		if wanted ~= state.stepName then
 			if state.step then
 				state.step:Destroy()
@@ -305,15 +313,24 @@ local function playOwn(name: string): Sound?
 	return sound
 end
 
--- What a bored plant does: smack its lips, yawn or growl (`name` is in
--- Sounds.ids). With `seconds`, only that much of it plays, and the last `fade`
--- seconds of that fade out.
-function PlantSounds.bored(root: BasePart, name: string, seconds: number?, fade: number?): Sound?
+-- Plays a plant's sound once (`name` is in Sounds.ids). With `seconds`, only
+-- that much of it plays, and the last `fade` seconds of that fade out. It
+-- starts `from` seconds in.
+local function playOnce(
+	root: BasePart,
+	name: string,
+	seconds: number?,
+	fade: number?,
+	from: number?
+): Sound?
 	local sound = newSound(name, root, false)
 	if sound then
 		sound.Ended:Once(function()
 			sound:Destroy()
 		end)
+		if from and from > 0 then
+			sound.TimePosition = from
+		end
 		sound:Play()
 		if seconds then
 			local out = fade or 0
@@ -330,6 +347,25 @@ function PlantSounds.bored(root: BasePart, name: string, seconds: number?, fade:
 		end
 	end
 	return sound
+end
+
+-- What a bored plant does: smack its lips, yawn, growl or snap.
+function PlantSounds.bored(root: BasePart, name: string, seconds: number?, fade: number?): Sound?
+	return playOnce(root, name, seconds, fade)
+end
+
+-- A foot of a plant lands (Controllers/Seedlings): one step, on the grounds
+-- whose sound isn't a loop (Sounds.footfalls).
+function PlantSounds.footstep(root: BasePart)
+	local state = states[root]
+	if state == nil or not state.near or state.quiet then
+		return
+	end
+	local name = groundUnder(root.Position)
+	local slice = Sounds.footfalls[name]
+	if slice then
+		playOnce(root, name, slice.seconds, slice.fade, slice.from)
+	end
 end
 
 -- The pottery smash of your own plant's pot.

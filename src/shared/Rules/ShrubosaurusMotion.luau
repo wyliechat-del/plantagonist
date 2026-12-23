@@ -91,6 +91,16 @@ function ShrubosaurusMotion.foot(
 		Motion.track(f, { { 0, 2 }, { 0.35, -30 }, { 0.7, 36 }, { 1, 20 } })
 end
 
+-- Where in the walk each of the four feet lands, `run` (0 to 1) of the way
+-- from walking to running.
+function ShrubosaurusMotion.lands(run: number): { number }
+	local lands = {}
+	for _, at in ShrubosaurusMotion.STRIDE do
+		table.insert(lands, (at[1] + (at[2] - at[1]) * run) % 1)
+	end
+	return lands
+end
+
 -- The controls for standing, walking, running, jumping and flying; the
 -- arguments are SeedlingMotion.game's, and how far over the ground it is.
 function ShrubosaurusMotion.game(

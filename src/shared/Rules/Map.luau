@@ -1880,13 +1880,28 @@ function MapRules.vinePullAt(
 end
 
 -- Where the sleeping bats hang (map.Forest.roosts on every big tree): the
--- middle of a bat `batSize` across, just under its branch. Each has `x`,
--- `y`, `z`, `tree` (its place in layout.trees) and `out` (the unit { x, z }
--- the branch points).
+-- middle of a bat `batSize` across, just under its branch or the big leaf
+-- puff. Each has `x`, `y`, `z`, `tree` (its place in layout.trees) and `out`
+-- (the unit { x, z } it faces, away from the trunk).
 function MapRules.forestRoosts(map: any, layout: any, batSize: number): { any }
 	local roosts = {}
 	for index, tree in layout.trees do
 		for _, roost in map.Forest.roosts do
+			if roost.branch == nil then
+				local high = tree.decks[3]
+				local angle = math.atan2(high.out[2], high.out[1]) + math.rad(roost.turnDegrees)
+				local ux, uz = math.cos(angle), math.sin(angle)
+				local crown = tree.puffs[1]
+				local radius = crown.size / 2
+				table.insert(roosts, {
+					tree = index,
+					x = crown.x + ux * roost.out,
+					y = crown.y - math.sqrt(radius * radius - roost.out * roost.out) - batSize / 2,
+					z = crown.z + uz * roost.out,
+					out = { ux, uz },
+				})
+				continue
+			end
 			local branch = tree.branches[roost.branch]
 			local base, tip = branch.base, branch.tip
 			local share = roost.along
@@ -2624,6 +2639,33 @@ function MapRules.randomPointIn(map: any, territory: string, random: () -> numbe
 		end
 	end
 	return x * info.signX, z * info.signZ
+end
+
+-- Where something dropped at (x, z) lands: a random spot within `radius`,
+-- inside the arena's edges, on the same side of any pen fence, and that
+-- `reachable(x, z)` (walls, height) says yes to. After `tries` tries, right
+-- where it dropped, moved inside the edges.
+function MapRules.dropSpot(
+	map: any,
+	x: number,
+	z: number,
+	radius: number,
+	tries: number,
+	random: () -> number,
+	reachable: (number, number) -> boolean
+): (number, number)
+	local limit = map.halfSize - map.edgeMargin
+	local pen = MapRules.cowPenAt(map, x, z)
+	for _ = 1, tries do
+		local angle = random() * math.pi * 2
+		local distance = random() * radius
+		local sx = math.clamp(x + math.cos(angle) * distance, -limit, limit)
+		local sz = math.clamp(z + math.sin(angle) * distance, -limit, limit)
+		if MapRules.cowPenAt(map, sx, sz) == pen and reachable(sx, sz) then
+			return sx, sz
+		end
+	end
+	return math.clamp(x, -limit, limit), math.clamp(z, -limit, limit)
 end
 
 -- The perches (MapBuilder.chameleonPerches: { position: Vector3-like with

@@ -67,6 +67,11 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   mouth bites (`closest`). Its mesh `Young` is the old green legs, shown only
   while it grows. `scripts/models/mane_clearance.py show|walk|idle` measures
   its tentacles against its mane; run it after changing either.
+- What can be aimed at on a plant is `Plants.bodies` (balls per level over its
+  look's body, neck and head); change it when a look changes shape. Bite
+  reach still goes by `radiusAtScale1`. `Rules/LogFit` keeps levels 1 to 3 out
+  of the hollow logs' wood by bone name, so a new small look's bones need
+  adding to its lists.
 
 ## Known traps
 - Selene's `roblox` std rejects string requires (`require("./x")`), so `src`

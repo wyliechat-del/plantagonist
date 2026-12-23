@@ -287,7 +287,7 @@ Bushiraptor.bored = table.freeze({
 	-- The growl (a name in Config/Sounds.ids), when it starts, and how much
 	-- of it plays (Wylie: part of it), the last `soundFade` of it fading out.
 	sound = "growl",
-	soundAt = 2.85,
+	soundAt = 2.55,
 	soundSeconds = 1.5,
 	soundFade = 0.35,
 	-- Where the mouths go to squabble.
@@ -297,7 +297,9 @@ Bushiraptor.bored = table.freeze({
 		table.freeze({ 2.05, -0.75, -3.5 }),
 		table.freeze({ -2.0, -0.85, -3.6 }),
 	}),
-	-- Each snap: when the jaws shut, which mouth, and at which one.
+	-- Each snap: when the jaws shut, which mouth, and at which one. Each
+	-- plays `snapSound` (Wylie, build 35).
+	snapSound = "mouthSnap",
 	snaps = table.freeze({
 		table.freeze({ 0.72, 1, 3 }),
 		table.freeze({ 1.12, 3, 1 }),

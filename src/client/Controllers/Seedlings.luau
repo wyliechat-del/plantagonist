@@ -28,6 +28,7 @@ local Budteryx = require(ReplicatedStorage.Shared.Config.Budteryx)
 local BudteryxModel = require(ReplicatedStorage.Shared.Config.BudteryxModel)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local Evolution = require(ReplicatedStorage.Shared.Config.Evolution)
+local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local Saplodocus = require(ReplicatedStorage.Shared.Config.Saplodocus)
 local SaplodocusModel = require(ReplicatedStorage.Shared.Config.SaplodocusModel)
@@ -40,6 +41,8 @@ local BiteRules = require(ReplicatedStorage.Shared.Rules.Bite)
 local BudteryxMotion = require(ReplicatedStorage.Shared.Rules.BudteryxMotion)
 local BushiraptorMotion = require(ReplicatedStorage.Shared.Rules.BushiraptorMotion)
 local EvolutionRules = require(ReplicatedStorage.Shared.Rules.Evolution)
+local LogFit = require(ReplicatedStorage.Shared.Rules.LogFit)
+local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local SaplodocusMotion = require(ReplicatedStorage.Shared.Rules.SaplodocusMotion)
 local SeedlingMotion = require(ReplicatedStorage.Shared.Rules.SeedlingMotion)
 local ShrubosaurusMotion = require(ReplicatedStorage.Shared.Rules.ShrubosaurusMotion)
@@ -74,6 +77,7 @@ type Shown = { [string]: boolean | number }
 -- out of the one before, and `leave` for one that gets ready to be grown out
 -- of (seconds in, and when the next look takes over), up to level `leaveFor`.
 -- `closest` is for one with several mouths: which of them is nearest to a place.
+-- `lands` is for one without just two feet: where in its walk each one lands.
 type Look = {
 	name: string,
 	config: any,
@@ -89,6 +93,7 @@ type Look = {
 	leave: ((any, number, number) -> any)?,
 	leaveFor: number?,
 	closest: ((any, any) -> number)?,
+	lands: ((any) -> { number })?,
 }
 type State = {
 	character: Model,
@@ -130,6 +135,23 @@ type State = {
 }
 
 local states: { [Model]: State } = {}
+
+-- The balls over a plant's body that can be aimed at (Config/Plants.bodies).
+function Seedlings.body(root: BasePart, level: number): { Aim.Ball }
+	local at, look = root.Position, root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	flat = if flat.Magnitude > 0.01 then flat.Unit else Vector3.zAxis
+	return Aim.bodyAt(
+		PlantsConfig.bodies[level],
+		PlantsConfig.scaleByLevel[level],
+		PlantsConfig.rootHeight,
+		at.X,
+		at.Y,
+		at.Z,
+		flat.X,
+		flat.Z
+	)
+end
 -- Your character, once it has started its starting animation. (Kept here, not
 -- in a weak table, which can forget it while it wears a placeholder.)
 local begun: Model? = nil
@@ -291,6 +313,9 @@ local LOOKS: { [string]: Look } = {
 			return ShrubosaurusMotion.leave(SeedlingMotion, Shrubosaurus.leave, controls, t, stop)
 		end,
 		leaveFor = Bushiraptor.levels[1],
+		lands = function(motion)
+			return ShrubosaurusMotion.lands(motion.run)
+		end,
 	},
 	Bushiraptor = {
 		name = "Bushiraptor",
@@ -642,14 +667,16 @@ local function boredom(
 	if isMine and t < bored.turnSeconds then
 		faceCamera(root, math.min(1, dt / (bored.turnSeconds - t)))
 	end
+	-- A plant hiding in the grass isn't given away.
+	local heard = isMine or state.character:GetAttribute("InGrass") ~= true
+	for _, snap in if bored.snapSound and heard then bored.snaps else {} do
+		if before < snap[1] and t >= snap[1] then
+			PlantSounds.bored(root, bored.snapSound)
+		end
+	end
 	-- One sound, or one for each of its mouths.
 	for _, at in if bored.sound then bored.soundsAt or { bored.soundAt } else {} do
-		-- A plant hiding in the grass isn't given away.
-		if
-			before < at
-			and t >= at
-			and (isMine or state.character:GetAttribute("InGrass") ~= true)
-		then
+		if before < at and t >= at and heard then
 			if state.smack then
 				state.smack:Destroy()
 			end
@@ -657,6 +684,44 @@ local function boredom(
 		end
 	end
 	return t
+end
+
+-- Keeps the look out of the wood of a hollow log it is in or beside.
+local function fitLog(state: State, poses: any, feet: CFrame, units: number)
+	local forest = Map.Forest
+	local fit, config = forest.logFit, state.look.config
+	if config.levels[#config.levels] > forest.logMaxLevel then
+		return
+	end
+	local at = feet.Position
+	for _, log in forest.logs do
+		local along, across = MapRules.logLocal(log, at.X, at.Z)
+		if
+			math.abs(along) > log.length / 2 + fit.near
+			or math.abs(across) > forest.logInnerWidth / 2 + forest.logThickness + fit.near
+		then
+			continue
+		end
+		local function turned(way: Vector3): vector
+			way *= units
+			return if log.alongZ
+				then vector.create(way.Z, way.Y, way.X)
+				else vector.create(way.X, way.Y, way.Z)
+		end
+		local scale = units / config.studsPerUnit
+		LogFit.fit(
+			LogFit.sizes(forest, log),
+			poses,
+			vector.create(along, at.Y - Map.groundY, across),
+			turned(feet.RightVector),
+			turned(feet.UpVector),
+			turned(-feet.LookVector),
+			fit.headGap * scale,
+			fit.leafGap * scale,
+			state.look.model.count.neck
+		)
+		return
+	end
 end
 
 local function animate(state: State, dt: number, isMine: boolean)
@@ -692,6 +757,7 @@ local function animate(state: State, dt: number, isMine: boolean)
 	-- What it does now.
 	local steps = math.max(1, math.ceil(dt / Seedling.springStep))
 	local part = dt / steps
+	local phase = state.motion.phase
 	local controls = look.game(
 		state.motion,
 		dt,
@@ -703,6 +769,12 @@ local function animate(state: State, dt: number, isMine: boolean)
 		over
 	)
 	local wake = state.wake
+	if wake == nil and not inAir and speed > gait.still then
+		local lands = if look.lands then look.lands(state.motion) else SeedlingMotion.LANDS
+		if SeedlingMotion.footLanded(phase, state.motion.phase, lands) then
+			PlantSounds.footstep(root)
+		end
+	end
 	local evolve = evolving[state.character]
 	local busy = evolve ~= nil
 		or speed > gait.still
@@ -806,6 +878,17 @@ local function animate(state: State, dt: number, isMine: boolean)
 				else target
 			if body and body:IsA("BasePart") then
 				biting.point = body.Position
+				local level = target:GetAttribute("PlantLevel")
+				if body ~= target and type(level) == "number" then
+					-- A plant is bitten on the nearest part of its body.
+					local from = root.Position
+					local ball = Aim.nearestBall(
+						Seedlings.body(body, level),
+						{ x = from.X, y = from.Y, z = from.Z }
+					)
+					biting.point = Vector3.new(ball.x, ball.y, ball.z)
+					biting.radius = ball.radius
+				end
 			end
 		end
 		local place = (feet:PointToObjectSpace(biting.point) / units) :: any
@@ -842,6 +925,9 @@ local function animate(state: State, dt: number, isMine: boolean)
 		if wake and wake.brokeAt then
 			adrift = feet:ToObjectSpace(wake.brokeAt)
 		end
+	end
+	if state.wake == nil and not state.waiting then
+		fitLog(state, poses, feet, units)
 	end
 	local lift = Vector3.new(0, raise.Y * units, 0)
 	for _, row in state.bones do

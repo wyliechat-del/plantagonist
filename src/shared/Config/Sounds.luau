@@ -31,6 +31,8 @@ Sounds.ids = table.freeze({
 	-- Bushiraptor's main head growling at its small mouths (Wylie,
 	-- build 34). Part of it plays: Config/Bushiraptor.bored.
 	growl = "rbxassetid://1330032861",
+	-- Each bite of its small mouths in the idle (Wylie, build 35).
+	mouthSnap = "rbxassetid://9119055413",
 	roar = "rbxasset://sounds/uuhhh.mp3",
 	toss = "rbxasset://sounds/uuhhh.mp3",
 	gateBang = "rbxasset://sounds/collide.wav",
@@ -207,6 +209,15 @@ Sounds.stepMinSpeed = 2
 -- under our steps, and in the river).
 Sounds.mutedRoblox = table.freeze({ "Running", "Swimming" })
 Sounds.stepRayDepth = 100
+-- Step sounds played once for each foot that lands (build 35, Wylie: the
+-- loop was too fast and out of time with the feet), for plants with a
+-- walking model. The recording is a loop of many steps, so only a slice of
+-- it plays: `from` seconds in, for `seconds`, the last `fade` of it fading
+-- out. If the slice misses the step in the recording, move `from`. The
+-- other grounds' sounds still loop.
+Sounds.footfalls = table.freeze({
+	step = table.freeze({ from = 0, seconds = 0.25, fade = 0.08 }),
+})
 -- A plant going in and out along the river's edge splashes (`riverEnter`)
 -- at most once in this many seconds.
 Sounds.riverEnterCooldown = 1

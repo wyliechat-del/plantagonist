@@ -1,3 +1,4 @@
+local Plants = require("../src/shared/Config/Plants")
 local Aim = require("../src/shared/Rules/Aim")
 
 local origin = { x = 0, y = 0, z = 0 }
@@ -55,5 +56,39 @@ return function(t)
 		local far = Aim.missPoint(origin, { x = 0, y = 2, z = -20 }, 5)
 		t.expectEqual(far.z, -5)
 		t.expectEqual(far.y, 2)
+	end)
+
+	t.test("a plant is clicked anywhere on its body, at every level", function()
+		for level, balls in Plants.bodies do
+			local scale = Plants.scaleByLevel[level]
+			-- 10 studs away along -z, facing +x.
+			local y = Plants.rootHeight * scale
+			local body = Aim.bodyAt(balls, scale, Plants.rootHeight, 0, y, -10, 1, 0)
+			local plant = {
+				key = level,
+				x = 0,
+				y = y,
+				z = -10,
+				radius = Plants.radiusAtScale1 * scale,
+				body = body,
+			}
+			for i, ball in balls do
+				local at = { x = ball.ahead * scale, y = ball.up * scale, z = 0 }
+				local best = Aim.pickOnRay({ plant }, at, forward, { x = 0, y = y, z = 0 }, 12, 0)
+				t.expectEqual(best and best.key, level, `level {level} ball {i}`)
+			end
+			-- Reach still goes by its middle.
+			local from = { x = 0, y = y, z = 20 }
+			t.expectEqual(Aim.pickOnRay({ plant }, from, forward, from, 12, 0), nil)
+			t.expect(balls[1].up + balls[1].radius < Plants.heightAtScale1)
+		end
+		t.expectEqual(#Plants.bodies, #Plants.scaleByLevel)
+	end)
+
+	t.test("the nearest part of a body", function()
+		local body = { { x = 0, y = 0, z = 0, radius = 1 }, { x = 5, y = 0, z = 0, radius = 2 } }
+		local ball, gap = Aim.nearestBall(body, { x = 9, y = 0, z = 0 })
+		t.expectEqual(ball, body[2])
+		t.expectEqual(gap, 2)
 	end)
 end

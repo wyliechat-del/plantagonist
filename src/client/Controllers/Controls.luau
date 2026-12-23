@@ -102,10 +102,14 @@ local function candidates(plantsOnly: boolean): { Aim.Candidate }
 			or model:GetAttribute("Protected") == true
 		if type(level) == "number" and root and not hidden then
 			local p = root.Position
-			table.insert(
-				list,
-				{ key = model, x = p.X, y = p.Y, z = p.Z, radius = plantRadius(level) }
-			)
+			table.insert(list, {
+				key = model,
+				x = p.X,
+				y = p.Y,
+				z = p.Z,
+				radius = plantRadius(level),
+				body = Seedlings.body(root, level),
+			})
 		end
 	end
 	return list

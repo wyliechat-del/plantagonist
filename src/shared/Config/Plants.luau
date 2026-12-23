@@ -78,6 +78,49 @@ Plants.flyClickSlackStuds = 8
 -- A plant's body radius in studs at scale 1 (multiplied by the level's scale).
 Plants.radiusAtScale1 = 1.5
 
+-- Where each level can be aimed at (build 35, Wylie: the spot was hard to
+-- find; it was one ball of `radiusAtScale1` round the root part). Balls over
+-- its look's body, neck and main head, the body first: how high over its
+-- feet, how far ahead of its middle, and the radius, all at scale 1. How far a
+-- bite reaches still goes by `radiusAtScale1`.
+Plants.bodies = table.freeze({
+	table.freeze({
+		table.freeze({ up = 2.2, ahead = 0, radius = 1.5 }),
+		table.freeze({ up = 4.6, ahead = -0.3, radius = 0.9 }),
+		table.freeze({ up = 6.7, ahead = 0.6, radius = 1.5 }),
+	}),
+	table.freeze({
+		table.freeze({ up = 2.8, ahead = 0, radius = 1.4 }),
+		table.freeze({ up = 5, ahead = -0.3, radius = 0.9 }),
+		table.freeze({ up = 6.8, ahead = 0.5, radius = 1.4 }),
+	}),
+	table.freeze({
+		table.freeze({ up = 2.4, ahead = 0, radius = 1.5 }),
+		table.freeze({ up = 4.5, ahead = -0.1, radius = 0.9 }),
+		table.freeze({ up = 6.4, ahead = 1.4, radius = 1.4 }),
+	}),
+	table.freeze({
+		table.freeze({ up = 2.7, ahead = 0, radius = 1.8 }),
+		table.freeze({ up = 4.8, ahead = 0, radius = 1 }),
+		table.freeze({ up = 6.6, ahead = 1.7, radius = 1.5 }),
+	}),
+	-- Bushiraptor is long: hips, chest, the start of its tail and its head.
+	table.freeze({
+		table.freeze({ up = 4.3, ahead = 0, radius = 1.6 }),
+		table.freeze({ up = 4.7, ahead = 2.8, radius = 1.6 }),
+		table.freeze({ up = 4.6, ahead = -2.4, radius = 1.2 }),
+		table.freeze({ up = 5, ahead = 6, radius = 1.4 }),
+	}),
+	-- The placeholder.
+	table.freeze({
+		table.freeze({ up = 1.7, ahead = 0, radius = 1.5 }),
+		table.freeze({ up = 4, ahead = 0, radius = 1 }),
+		table.freeze({ up = 6, ahead = 0, radius = 1.5 }),
+	}),
+})
+-- A power up shot hits a plant within this many studs of its body.
+Plants.shotSlack = 1.5
+
 -- Hit checks: extra studs allowed on top of reach for network lag.
 Plants.hitTolerance = 4
 

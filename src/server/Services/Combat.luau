@@ -59,6 +59,29 @@ local function gapTo(attacker: Plant, position: Vector3, radius: number): number
 	)
 end
 
+-- The balls over a plant's body that shots hit (Config/Plants.bodies).
+local function bodyOf(plant: Plant): { Aim.Ball }
+	local at, look = plant.root.Position, plant.root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	flat = if flat.Magnitude > 0.01 then flat.Unit else Vector3.zAxis
+	return Aim.bodyAt(
+		PlantsConfig.bodies[plant.level],
+		Plants.scale(plant),
+		PlantsConfig.rootHeight,
+		at.X,
+		at.Y,
+		at.Z,
+		flat.X,
+		flat.Z
+	)
+end
+
+-- The middle of its body, which shots fly at.
+local function bodyCentre(plant: Plant): Vector3
+	local ball = bodyOf(plant)[1]
+	return Vector3.new(ball.x, ball.y, ball.z)
+end
+
 -- Is there rock (or other solid map) between two points? Bites and shots
 -- don't go through cliffs or cave walls.
 -- Whether something blocks the way from `from` to `to`: rock and walls
@@ -637,8 +660,8 @@ local function fireProjectile(
 		end
 	end
 	local aim = if target
-		then target.root.Position
-		elseif homing then homing.root.Position
+		then bodyCentre(target)
+		elseif homing then bodyCentre(homing)
 		elseif point and flying then point
 		elseif point then Vector3.new(point.X, start.Y, point.Z)
 		else start + attacker.root.CFrame.LookVector * 10
@@ -691,7 +714,7 @@ local function stepProjectiles(dt: number)
 		local shot = projectiles[index]
 		local homing = shot.homing
 		if homing and homing.alive and homing.root.Parent then
-			local towards = homing.root.Position - shot.part.Position
+			local towards = bodyCentre(homing) - shot.part.Position
 			if towards.Magnitude > 0.01 then
 				shot.velocity = towards.Unit * shot.velocity.Magnitude
 			end
@@ -706,10 +729,19 @@ local function stepProjectiles(dt: number)
 		shot.part.CFrame = CFrame.lookAt(position, position + step)
 		local hit: Plant? = nil
 		for _, plant in plants do
-			if
-				plant ~= shot.owner
-				and (plant.root.Position - position).Magnitude <= Plants.radius(plant) + 1.5
-			then
+			if plant == shot.owner then
+				continue
+			end
+			-- Round its middle, or anywhere on its body.
+			local gap = (plant.root.Position - position).Magnitude - Plants.radius(plant)
+			if gap > PlantsConfig.shotSlack then
+				local _, bodyGap = Aim.nearestBall(
+					bodyOf(plant),
+					{ x = position.X, y = position.Y, z = position.Z }
+				)
+				gap = bodyGap
+			end
+			if gap <= PlantsConfig.shotSlack then
 				hit = plant
 				break
 			end

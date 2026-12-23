@@ -484,7 +484,7 @@ return function(t)
 		return Plants.heightAtScale1 * Plants.scaleByLevel[level]
 	end
 
-	t.test("forest bats: one bitable from the middle deck, two high up", function()
+	t.test("forest bats: all bitable from the decks, clear of the leaves", function()
 		local forest = Map.Forest
 		local layout = MapRules.forestLayout(Map)
 		local batSize = 3.5
@@ -496,13 +496,19 @@ return function(t)
 			local out = math.sqrt((roost.x - tree.trunk[1]) ^ 2 + (roost.z - tree.trunk[2]) ^ 2)
 			t.expect(out > forest.trunkDiameter / 2 + batSize / 2, "bat clear of the trunk")
 		end
-		-- The long branch bat (first roost of each tree) hangs over a deck,
-		-- within a level 1 plant's jump and bite.
-		for index = 1, #layout.trees * #forest.roosts, #forest.roosts do
+		-- Each hangs over a deck, within a level 1 plant's jump and bite,
+		-- and isn't buried in a leaf puff (build 35).
+		for index = 1, #layout.trees * #forest.roosts do
 			local roost = roosts[index]
 			local tree = layout.trees[roost.tree]
 			local level = MapRules.forestDeckAt(Map, tree, roost.x, roost.z)
-			t.expect(level ~= nil, "long branch bat hangs over a deck")
+			t.expect(level ~= nil, "bat hangs over a deck")
+			for _, puff in tree.puffs do
+				local gap = math.sqrt(
+					(roost.x - puff.x) ^ 2 + (roost.y - puff.y) ^ 2 + (roost.z - puff.z) ^ 2
+				) - puff.size / 2
+				t.expect(gap > 0.5, `bat {index} is {gap} from the leaves`)
+			end
 			local deck = tree.decks[level :: number]
 			local bottom = roost.y - batSize / 2
 			t.expect(
@@ -1737,5 +1743,31 @@ return function(t)
 			return false
 		end)
 		t.expectEqual(#none, 0)
+	end)
+
+	t.test("drops land inside the arena, where plants can reach", function()
+		local limit = Map.halfSize - Map.edgeMargin
+		local function anywhere()
+			return true
+		end
+		for _ = 1, 200 do
+			local x, z = MapRules.dropSpot(Map, 348, 347, 6, 12, math.random, anywhere)
+			t.expect(x <= limit and z <= limit, `landed at {x}, {z}`)
+		end
+		-- Nowhere to go: right where it was dropped.
+		local x, z = MapRules.dropSpot(Map, 100, 20, 6, 12, math.random, function()
+			return false
+		end)
+		t.expect(x == 100 and z == 20)
+		-- Not over a pen's fence.
+		local pen = Map.Grassland.cowFields[1]
+		for angle = 0, 350, 10 do
+			local a = math.rad(angle)
+			local px, pz =
+				pen.x + math.cos(a) * pen.size * 0.55, pen.z + math.sin(a) * pen.size * 0.55
+			local before = MapRules.cowPenAt(Map, px, pz)
+			local sx, sz = MapRules.dropSpot(Map, px, pz, 6, 12, math.random, anywhere)
+			t.expectEqual(MapRules.cowPenAt(Map, sx, sz), before)
+		end
 	end)
 end

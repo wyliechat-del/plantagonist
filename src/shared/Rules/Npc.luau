@@ -58,4 +58,59 @@ function NpcRules.decide(
 	return { kind = "wander" }
 end
 
+export type Stuck = {
+	-- Where it last got to, and when.
+	x: number,
+	z: number,
+	since: number,
+	-- How far it has turned (degrees), which way it walks to get free (a unit
+	-- direction), and until when.
+	turned: number,
+	dirX: number,
+	dirZ: number,
+	detourUntil: number,
+}
+
+function NpcRules.newStuck(x: number, z: number, now: number): Stuck
+	return { x = x, z = z, since = now, turned = 0, dirX = 0, dirZ = 0, detourUntil = -math.huge }
+end
+
+--[[
+	Gets a stuck bot moving again. Call at each decision, with where it is and
+	where it wants to go. `trying` is false while it has a reason to stand
+	still. Returns the direction to walk while it is getting free, or nil to go
+	where it wants to.
+]]
+function NpcRules.unstick(
+	npc: any,
+	state: Stuck,
+	now: number,
+	x: number,
+	z: number,
+	goalX: number,
+	goalZ: number,
+	trying: boolean
+): (number?, number?)
+	local moved = math.sqrt((x - state.x) ^ 2 + (z - state.z) ^ 2)
+	if not trying or moved > npc.stuckStuds then
+		state.x, state.z, state.since = x, z, now
+	end
+	if not trying then
+		state.detourUntil = -math.huge
+	elseif now - state.since >= npc.stuckSeconds then
+		if now - state.detourUntil > npc.stuckMemory then
+			state.turned = 0
+		end
+		state.turned = (state.turned + npc.stuckTurnDegrees) % 360
+		local angle = math.atan2(goalZ - z, goalX - x) + math.rad(state.turned)
+		state.dirX, state.dirZ = math.cos(angle), math.sin(angle)
+		state.detourUntil = now + npc.detourSeconds
+		state.x, state.z, state.since = x, z, now
+	end
+	if now < state.detourUntil then
+		return state.dirX, state.dirZ
+	end
+	return nil, nil
+end
+
 return table.freeze(NpcRules)

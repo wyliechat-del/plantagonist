@@ -38,6 +38,7 @@ type Brain = {
 	-- The plant it is hunting, and an attack on it waiting to land.
 	prey: Plants.Plant?,
 	pending: Pending?,
+	stuck: NpcRules.Stuck?,
 }
 
 local folder: Folder
@@ -186,6 +187,27 @@ local function fight(brain: Brain)
 	end
 end
 
+-- Walks towards `goal`, or round what it is stuck against. `arrived`: it is
+-- close enough to what it wants, so standing still is fine.
+local function walk(brain: Brain, goal: Vector3, arrived: boolean)
+	local me = brain.plant
+	local position, now = me.root.Position, Plants.now()
+	local stuck = brain.stuck or NpcRules.newStuck(position.X, position.Z, now)
+	brain.stuck = stuck
+	local trying = not arrived
+		and me.humanoid.WalkSpeed > 0
+		and not me.root.Anchored
+		and me.heldToken == nil
+		and now >= me.holdUntil
+		and now >= me.evolvingUntil
+	local dx, dz =
+		NpcRules.unstick(NpcConfig, stuck, now, position.X, position.Z, goal.X, goal.Z, trying)
+	if dx and dz then
+		goal = position + Vector3.new(dx, 0, dz) * 30
+	end
+	me.humanoid:MoveTo(goal)
+end
+
 local function think(brain: Brain)
 	local me = brain.plant
 	local position = me.root.Position
@@ -196,7 +218,6 @@ local function think(brain: Brain)
 		plants,
 		creatures
 	)
-	local humanoid = me.humanoid
 	local reach = reachOf(me)
 
 	if action.kind ~= "hunt" then
@@ -208,7 +229,7 @@ local function think(brain: Brain)
 		local away = position - threat.root.Position
 		local flat = Vector3.new(away.X, 0, away.Z)
 		local direction = if flat.Magnitude > 0.01 then flat.Unit else Vector3.xAxis
-		humanoid:MoveTo(position + direction * 30)
+		walk(brain, position + direction * 30, false)
 		local special = loadedAttack(me, { special = true })
 		if special and Util.random() < NpcConfig.powerUpChance then
 			Combat.useSlot(me, special, nil)
@@ -220,8 +241,8 @@ local function think(brain: Brain)
 		end
 		brain.prey = prey
 		local there = prey.root.Position
-		humanoid:MoveTo(there)
 		local distance = (there - position).Magnitude - Plants.radius(prey)
+		walk(brain, there, distance <= reach)
 		local attack = loadedAttack(me, { melee = true, range = true })
 		if brain.pending == nil and attack and Util.random() < NpcConfig.powerUpChance then
 			if distance <= attackLimit(me, attack) then
@@ -232,8 +253,9 @@ local function think(brain: Brain)
 	elseif action.kind == "eat" then
 		local creature = action.key :: Creatures.Creature
 		local there = creature.part.Position
-		humanoid:MoveTo(there)
-		if (there - position).Magnitude - creature.radius <= reach then
+		local near = (there - position).Magnitude - creature.radius <= reach
+		walk(brain, there, false)
+		if near then
 			Combat.bite(me, creature.part)
 		end
 	else
@@ -246,7 +268,7 @@ local function think(brain: Brain)
 			wx, wz = MapRules.randomPointIn(Map, territory, Util.random)
 			brain.wanderX, brain.wanderZ = wx, wz
 		end
-		humanoid:MoveTo(Vector3.new(wx :: number, position.Y, wz :: number))
+		walk(brain, Vector3.new(wx :: number, position.Y, wz :: number), false)
 	end
 end
 

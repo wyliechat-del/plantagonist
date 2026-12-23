@@ -1330,4 +1330,27 @@ function SeedlingMotion.bite(
 	}
 end
 
+--[[
+	Whether a foot landed as the walk went from phase `before` to `after` (each
+	0 to 1, going round). `lands` lists where in the walk each foot comes down.
+]]
+function SeedlingMotion.footLanded(before: number, after: number, lands: { number }): boolean
+	local gone = (after - before) % 1
+	-- More than half way round in one frame is a walk going backwards.
+	local from = before
+	if gone > 0.5 then
+		from, gone = after, 1 - gone
+	end
+	for _, at in lands do
+		local ahead = (at - from) % 1
+		if ahead > 0 and ahead <= gone then
+			return true
+		end
+	end
+	return false
+end
+
+-- Two feet: the right one lands as the walk starts, the left half way.
+SeedlingMotion.LANDS = table.freeze({ 0, 0.5 })
+
 return SeedlingMotion

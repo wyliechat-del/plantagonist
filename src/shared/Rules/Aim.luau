@@ -3,17 +3,67 @@
 
 	A candidate is { key = any, x, y, z, radius }. Distances to a candidate
 	are measured to its edge, so big targets are easier to reach and to hit.
+	One with a `body` (a list of balls, see bodyAt) is clicked by any of them;
+	how far away it is still goes by its own place and radius.
 ]]
 
 local Aim = {}
 
-export type Candidate = { key: any, x: number, y: number, z: number, radius: number }
+export type Ball = { x: number, y: number, z: number, radius: number }
+export type Candidate = {
+	key: any,
+	x: number,
+	y: number,
+	z: number,
+	radius: number,
+	body: { Ball }?,
+}
 export type Point = { x: number, y: number, z: number }
 
 -- Gap from a point to the candidate's edge (0 when inside it).
 function Aim.gap(candidate: Candidate, from: Point): number
 	local dx, dy, dz = candidate.x - from.x, candidate.y - from.y, candidate.z - from.z
 	return math.max(0, math.sqrt(dx * dx + dy * dy + dz * dz) - candidate.radius)
+end
+
+-- A plant's body in the world: `balls` (Config/Plants.bodies for its level)
+-- at `scale`, with its root part at (x, y, z), `rootHeight` over its feet at
+-- scale 1, facing (lookX, lookZ), a flat unit direction.
+function Aim.bodyAt(
+	balls: { any },
+	scale: number,
+	rootHeight: number,
+	x: number,
+	y: number,
+	z: number,
+	lookX: number,
+	lookZ: number
+): { Ball }
+	local body = {}
+	for i, ball in balls do
+		local ahead = ball.ahead * scale
+		body[i] = {
+			x = x + lookX * ahead,
+			y = y + (ball.up - rootHeight) * scale,
+			z = z + lookZ * ahead,
+			radius = ball.radius * scale,
+		}
+	end
+	return body
+end
+
+-- The ball of a body whose edge is nearest to a point, and how far away that
+-- is (negative inside it).
+function Aim.nearestBall(body: { Ball }, from: Point): (Ball, number)
+	local best, bestGap = body[1], math.huge
+	for _, ball in body do
+		local dx, dy, dz = ball.x - from.x, ball.y - from.y, ball.z - from.z
+		local gap = math.sqrt(dx * dx + dy * dy + dz * dz) - ball.radius
+		if gap < bestGap then
+			best, bestGap = ball, gap
+		end
+	end
+	return best, bestGap
 end
 
 -- The candidate under a click: the one closest to the ray from `origin`
@@ -30,15 +80,17 @@ function Aim.pickOnRay(
 	local best: Candidate? = nil
 	local bestOff, bestAlong = math.huge, math.huge
 	for _, candidate in candidates do
-		if Aim.gap(candidate, from) <= reach then
-			local cx, cy, cz =
-				candidate.x - origin.x, candidate.y - origin.y, candidate.z - origin.z
+		if Aim.gap(candidate, from) > reach then
+			continue
+		end
+		for _, ball in candidate.body or { candidate :: any } do
+			local cx, cy, cz = ball.x - origin.x, ball.y - origin.y, ball.z - origin.z
 			local along = cx * direction.x + cy * direction.y + cz * direction.z
 			if along > 0 then
 				local px = cx - direction.x * along
 				local py = cy - direction.y * along
 				local pz = cz - direction.z * along
-				local off = math.max(0, math.sqrt(px * px + py * py + pz * pz) - candidate.radius)
+				local off = math.max(0, math.sqrt(px * px + py * py + pz * pz) - ball.radius)
 				if off <= slack and (off < bestOff or (off == bestOff and along < bestAlong)) then
 					best, bestOff, bestAlong = candidate, off, along
 				end

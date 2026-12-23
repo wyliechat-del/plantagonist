@@ -5,6 +5,7 @@ local PlantsConfig = require("../src/shared/Config/Plants")
 local Sounds = require("../src/shared/Config/Sounds")
 local Rig = require("../src/shared/Rules/Rig")
 local SeedlingMotion = require("../src/shared/Rules/SeedlingMotion")
+local ShrubosaurusMotion = require("../src/shared/Rules/ShrubosaurusMotion")
 
 local v3 = vector.create
 local DT = 1 / 120
@@ -199,5 +200,23 @@ return function(t)
 			Rig.solve(place("LegR1"), place("LegL1"), place("Head"), w * 2, low, high) == nil,
 			"the wrong shape is refused"
 		)
+	end)
+
+	t.test("each foot is heard once a stride", function()
+		local lands = SeedlingMotion.LANDS
+		local four = ShrubosaurusMotion.lands(0)
+		local two, all, back = 0, 0, 0
+		local phase = 0.9
+		for _ = 1, 400 do
+			local after = (phase + 0.0125) % 1
+			two += if SeedlingMotion.footLanded(phase, after, lands) then 1 else 0
+			all += if SeedlingMotion.footLanded(phase, after, four) then 1 else 0
+			back += if SeedlingMotion.footLanded(after, phase, lands) then 1 else 0
+			phase = after
+		end
+		t.expectEqual(two, 10, "five strides on two feet")
+		t.expectEqual(all, 20, "five strides on four")
+		t.expect(math.abs(back - 10) <= 1, `backwards {back}`)
+		t.expect(not SeedlingMotion.footLanded(0.3, 0.3, lands), "standing still")
 	end)
 end
