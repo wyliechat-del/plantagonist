@@ -53,6 +53,9 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
 - Budteryx (level 2) is `build_budteryx.py`, `budteryx_config.py` and
   `Rules/BudteryxMotion`, which adds to `Rules/SeedlingMotion`. Bones can't
   change size, so parts that grow (its wings) have bones along their edges.
+- Saplodocus (level 3) is `build_saplodocus.py`, `saplodocus_config.py` and
+  `Rules/SaplodocusMotion`; its petals are its mouth, with bones that go
+  between three poses (shut, open, yawn). Preview only so far.
 
 ## Known traps
 - Selene's `roblox` std rejects string requires (`require("./x")`), so `src`

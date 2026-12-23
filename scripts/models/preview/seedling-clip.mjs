@@ -6,6 +6,7 @@
 // Usage (from the repo root):
 //   node scripts/models/preview/seedling-clip.mjs models/plants/Seedling.glb OUT_DIR wake|short|move|bite|bored|fly [name]
 // Budteryx (budteryx-frames.luau): models/plants/Budteryx.glb OUT_DIR show|slow|idle|evolve [name]
+// Saplodocus (saplodocus-frames.luau): models/plants/Saplodocus.glb OUT_DIR show|slow|idle [name]
 // Env: AT="0,1.2,4.6" draws only those times (seconds) as one contact sheet,
 // SIZE="640x640", VIEW='{"azimuth":0,"distance":6}' overrides the camera.
 import { createRequire } from "node:module";
@@ -50,6 +51,12 @@ const track = (t, keys) => {
 };
 function camera({ t, at }) {
   const k = (...keys) => track(t, keys);
+  if (plant === "saplodocus") {
+    if (clip === "show") return { azimuth: k([0, 42], [3, 62], [5.4, 62], [6, 70], [7.4, 70], [9, 60], [10.6, 68], [12.4, 60]), elevation: 6,
+      distance: k([0, 21.5], [7.4, 23], [8.6, 26], [12, 24]), aim: [0, 3.9 + at[1] * 0.8, at[2] - k([0, 0], [2.9, 0.4], [3.2, 1.8], [5.3, 1.8], [5.8, 0.2])] };
+    if (clip === "idle") return { azimuth: 24, elevation: 5, distance: 20, aim: [0, 4.4, -0.2] };
+    return { azimuth: 50, elevation: 6, distance: 20, aim: [0, 4, -2] };
+  }
   if (clip === "show") return { azimuth: k([0, 42], [3, 58], [5.4, 58], [6, 68], [7.4, 68], [9, 58], [10.6, 66], [12.4, 60]), elevation: 7,
     distance: k([0, 19], [7.4, 21], [8.6, 24], [12, 22]), aim: [0, 3.3 + at[1] * 0.8, at[2] - k([0, 0.2], [2.9, 0.6], [3.2, 1.8], [5.3, 1.8], [5.8, 0.4])] };
   if (clip === "idle") return { azimuth: 14, elevation: 9, distance: 15, aim: [0, 3.9, -0.4] };

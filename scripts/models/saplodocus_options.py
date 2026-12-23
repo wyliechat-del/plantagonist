@@ -17,6 +17,9 @@ make lips (side ones bend in, top and bottom ones out), hands 1.1 times as big
 and held by the middle of their backs, big leaves on the chest instead of the
 fern curl, little leaves 1.1 times as big, and a yawn for the idle (a third
 pose, option5-yawn.glb).
+
+Option 6 is draft 3: all five petal tips curl back, and one hand is shut while
+the other is open. build_saplodocus.py makes the moving model from it.
 """
 import math
 import os
@@ -68,6 +71,10 @@ OPTIONS[5] = dict(
     yawn=dict(top=[(0, 58), (.3, 26), (.56, 12), (.72, 60), (.86, 150), (1, 230)], side=[(0, 36), (.3, 26), (.65, 4), (1, -30)],
               low=[(0, 46), (.4, 34), (.62, 40), (.82, 130), (1, 220)], eyes_open=True),
 )
+OPTIONS[6] = dict(
+    OPTIONS[5], lips="all", side=[(0, 34), (.5, 74), (.70, 88), (.85, 150), (1, 230)], low=[(0, 34), (.5, 80), (.70, 95), (.85, 155), (1, 235)],
+    yawn=dict(OPTIONS[5]["yawn"], side=[(0, 36), (.3, 28), (.62, 24), (.80, 110), (1, 215)]),
+)
 # The bud's outline when its tips make lips: they don't flare by themselves.
 LIPS = dict(LOOK, floppy=False, r=[(0, .22), (.08, .52), (.22, .82), (.36, .94), (.55, .74), (.70, .43), (.80, .25), (1, .19)])
 
@@ -80,6 +87,9 @@ class Bud(B.Bud):
         self.p = o
 
     def shut(self, petal, s, q):
+        if self.p.get("lips") == "all" and LOOK["petals"].index(petal) > 2:
+            # The side tips stay wide enough to curl.
+            q = q * (1 + 1.1 * np.clip((s - .60) / .25, 0, 1))
         P = super().shut(petal, s, q)
         if self.p.get("lip_shut") and petal is LOOK["petals"][0]:
             # The tip already rolls up and back.
@@ -90,7 +100,10 @@ class Bud(B.Bud):
             i = LOOK["petals"].index(petal)
             f = np.clip((s - .76) / .24, 0, 1)
             z = P[..., 2] + 2.93 * np.maximum(s - .76, 0)       # as if it stopped there
-            if i > 2:
+            if i > 2 and self.p["lips"] == "all":
+                a, big, way = f * rad(205), .13, 1 if i == 3 else -1
+                P = np.stack([P[..., 0] + way * big * (1 - np.cos(a)), P[..., 1] * (1 + .5 * f), z - big * np.sin(a) - .06 * f], -1)
+            elif i > 2:
                 # The side ones tuck in between the lips.
                 g = f * f * (3 - 2 * f)
                 P = np.stack([P[..., 0] * (1 - .80 * g), P[..., 1] * (1 - .5 * g) - .05 * g, z - .34 * f], -1)
@@ -113,7 +126,7 @@ class Bud(B.Bud):
         step = 2.15 * o["size"] * (1.42 if i == 0 else 1.05) / 200
         fwd, rise = np.cumsum(np.cos(lean)) * step, np.cumsum(np.sin(lean)) * step
         f, g = np.interp(s, t, fwd), np.interp(s, t, rise)
-        w = .56 * o["half"] * np.maximum(self.outline(s), np.interp(s, [0, .25, .8, 1], [.62, .75, .5, .05] if i else [.62, .80, .86, .62])) * (1.32 if i == 0 else 1)
+        w = .56 * o["half"] * np.maximum(self.outline(s), np.interp(s, [0, .25, .8, 1], [.62, .80, .86, .62] if not i else [.62, .75, .60, .42] if o.get("lips") == "all" else [.62, .75, .5, .05])) * (1.32 if i == 0 else 1)
         cup = .26 * w * q * q * np.interp(s, [0, .6, .85], [1, 1, .3])
         n = np.stack([np.interp(s, t, np.sin(lean)), np.interp(s, t, np.cos(lean))], -1)  # share ahead, share inward
         p = out * (.38 + g - cup * n[..., 1])[..., None] + side * (w * q)[..., None]
@@ -526,6 +539,6 @@ if __name__ == "__main__":
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
     for number in [int(n) for n in os.environ.get("ONLY", "1234")]:
-        for pose in ("shut", "bite") + (("yawn",) if number == 5 else ()):
+        for pose in ("shut", "bite") + (("yawn",) if number > 4 else ()):
             info = build(number, pose, f"{out}/option{number}-{pose}.glb")
             print(number, pose, info["triangles"], flush=True)

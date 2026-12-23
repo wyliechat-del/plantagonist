@@ -298,7 +298,9 @@ function SeedlingMotion.rest(): Controls
 		liftL = 0,
 		toeR = 16,
 		toeL = 16,
+		-- How far the legs bend out to the side and forwards.
 		bow = 0.55,
+		bowAhead = 0.15,
 	}
 end
 
@@ -589,7 +591,7 @@ function SeedlingMotion.step(
 		local down = unit(
 			dir(
 				body,
-				v3(s * lerp(c.bow, 0.15, trail), lerp(-1, -0.5, trail), lerp(-0.15, 1, trail))
+				v3(s * lerp(c.bow, 0.15, trail), lerp(-1, -0.5, trail), lerp(-c.bowAhead, 1, trail))
 			)
 		)
 		local into = unit(toe * lerp(1, -1, trail) - UP * lerp(0.35, 0.1, trail))
