@@ -305,9 +305,9 @@ local function playOwn(name: string): Sound?
 	return sound
 end
 
--- A plant smacking its lips.
-function PlantSounds.lipSmack(root: BasePart): Sound?
-	local sound = newSound("lipSmack", root, false)
+-- What a bored plant does: smack its lips, or yawn (`name` is in Sounds.ids).
+function PlantSounds.bored(root: BasePart, name: string): Sound?
+	local sound = newSound(name, root, false)
 	if sound then
 		sound.Ended:Once(function()
 			sound:Destroy()

@@ -1,15 +1,17 @@
 --[[
 	Moves every plant that wears a model with bones (tagged Seedling.tag):
 	yours, other players' and bots'. `LOOKS` lists them: the Seedling (level
-	1) and Budteryx (level 2, build 30). Each frame the look's own motion
-	(Rules/SeedlingMotion, Rules/BudteryxMotion) says where the bones go for what the plant is doing (standing, walking,
-	running, in the air, biting or in its starting animation) and this lays
-	the model's bones there.
+	1), Budteryx (level 2, build 30) and Saplodocus (level 3, build 32). Each
+	frame the look's own motion (Rules/SeedlingMotion, Rules/BudteryxMotion,
+	Rules/SaplodocusMotion) says where the bones go for what the plant is
+	doing (standing, walking, running, in the air, biting or in its starting
+	animation) and this lays the model's bones there.
 
 	The server stands the model on the ground and marks its feet with the
 	attachment SeedlingFrame. Bones are moved from that and from where each
-	one rests (Config/SeedlingModel, Config/BudteryxModel), so it doesn't matter which mesh part the
-	import put them in or how it turned them.
+	one rests (Config/SeedlingModel, Config/BudteryxModel,
+	Config/SaplodocusModel), so it doesn't matter which mesh part the import
+	put them in or how it turned them.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -24,11 +26,14 @@ local BudteryxModel = require(ReplicatedStorage.Shared.Config.BudteryxModel)
 local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local Evolution = require(ReplicatedStorage.Shared.Config.Evolution)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
+local Saplodocus = require(ReplicatedStorage.Shared.Config.Saplodocus)
+local SaplodocusModel = require(ReplicatedStorage.Shared.Config.SaplodocusModel)
 local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local SeedlingModel = require(ReplicatedStorage.Shared.Config.SeedlingModel)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
 local BiteRules = require(ReplicatedStorage.Shared.Rules.Bite)
 local BudteryxMotion = require(ReplicatedStorage.Shared.Rules.BudteryxMotion)
+local SaplodocusMotion = require(ReplicatedStorage.Shared.Rules.SaplodocusMotion)
 local SeedlingMotion = require(ReplicatedStorage.Shared.Rules.SeedlingMotion)
 
 local PlantSounds = require(script.Parent.PlantSounds)
@@ -95,7 +100,8 @@ type State = {
 	speed: Vector3,
 	airUntil: number,
 	wakeSeen: number,
-	-- Seconds since it last moved or attacked, and its lip smack sound.
+	-- Seconds since it last moved or attacked, and the sound it makes when
+	-- bored.
 	still: number,
 	-- How far its feet are under its root, in studs (0 until worked out).
 	legs: number,
@@ -186,6 +192,40 @@ local LOOKS: { [string]: Look } = {
 		step = BudteryxMotion.step,
 		grow = function(controls, t)
 			return BudteryxMotion.grow(SeedlingMotion, Budteryx, BudteryxModel, controls, t)
+		end,
+	},
+	Saplodocus = {
+		name = "Saplodocus",
+		config = Saplodocus,
+		model = SaplodocusModel,
+		restOf = restFrames(SaplodocusModel),
+		new = function()
+			return SaplodocusMotion.new(SeedlingMotion, Saplodocus, SaplodocusModel)
+		end,
+		drag = SaplodocusMotion.drag,
+		game = function(motion, dt, speed, ahead, inAir, rise, height, over)
+			return SaplodocusMotion.game(
+				SeedlingMotion,
+				Saplodocus,
+				motion,
+				dt,
+				speed,
+				ahead,
+				inAir,
+				rise,
+				height,
+				over
+			)
+		end,
+		bored = function(controls, t)
+			return SaplodocusMotion.bored(SeedlingMotion, Saplodocus.bored, controls, t)
+		end,
+		bite = function(config, soil, target, radius, t)
+			return SaplodocusMotion.bite(SeedlingMotion, config, soil, target, radius, t)
+		end,
+		step = SaplodocusMotion.step,
+		grow = function(controls, t)
+			return SaplodocusMotion.grow(SeedlingMotion, Saplodocus, SaplodocusModel, controls, t)
 		end,
 	},
 }
@@ -324,7 +364,7 @@ local function newState(character: Model): State
 	local id = character:GetAttribute("PlantId")
 	local offset = if type(id) == "number" then id * 1.37 else 0
 	state.motion.t = offset
-	-- (Budteryx's clock is in the Seedling's motion inside it.)
+	-- (The other looks' clock is in the Seedling's motion inside it.)
 	local clock = state.sim.body or state.sim
 	clock.t = offset
 	local function mark(item: Instance)
@@ -352,11 +392,12 @@ local function stateOf(character: Model): State
 end
 
 -- Shows and hides the parts that come and go (the pot's whole and broken
--- parts, Budteryx's eyes and inner mouth). `fade` is how see-through
+-- parts, eyes, and what is inside a mouth). `fade` is how see-through
 -- the broken pieces are.
 local function show(state: State, parts: { [string]: boolean }, fade: number)
 	-- Parts that always show say how see-through the plant is now.
-	local body = state.meshes.Pot and state.meshes.Pot[1]
+	local whole = state.meshes.Pot or state.meshes.Plant
+	local body = whole and whole[1]
 	local normal = if body then body.Transparency else 0
 	local key = `{math.floor(fade * 20)}{normal}`
 	for name, on in parts do
@@ -500,7 +541,7 @@ local function boredom(
 	if before < bored.soundAt and t >= bored.soundAt then
 		-- A plant hiding in the grass isn't given away.
 		if isMine or state.character:GetAttribute("InGrass") ~= true then
-			state.smack = PlantSounds.lipSmack(root)
+			state.smack = PlantSounds.bored(root, bored.sound)
 		end
 	end
 	return t

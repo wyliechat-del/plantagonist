@@ -2,9 +2,10 @@
 	Films Saplodocus's own motion (Rules/SaplodocusMotion) for seedling-clip.mjs:
 	prints the frames as JSON.
 
-	Usage: lune run scripts/models/preview/saplodocus-frames.luau show|slow|idle FPS
+	Usage: lune run scripts/models/preview/saplodocus-frames.luau show|slow|idle|evolve FPS
 	show: stands, walks, bites, runs and jumps, then flies and lands.
 	idle: bored, with a big yawn.
+	evolve: growing out of a Budteryx (without the leaves).
 	slow: one bite at its real speed, then at a sixth of it.
 ]]
 local process = require("@lune/process")
@@ -29,7 +30,7 @@ local GRAVITY = 196.2 / UNITS
 local JUMP = { at = 6.0, speed = math.sqrt(2 * GRAVITY * 7.2 / UNITS) * 0.86 }
 JUMP.stop = JUMP.at + 2 * JUMP.speed / GRAVITY
 local FLY = { from = 7.6, sink = 9.8, top = 10, down = 7 }
-local LENGTH = { show = 13, slow = 7.4, idle = 5 }
+local LENGTH = { show = 13, slow = 7.4, idle = 5, evolve = 2.6 }
 -- Bites: when, and where from the plant.
 local BITES = if clip == "show"
 	then {
@@ -83,6 +84,9 @@ local function step(t: number, dt: number, draw: boolean)
 	local c = Saplodocus.game(Motion, Config, state, dt, speed, 1, inAir, rise, height, y)
 	if clip == "idle" and t > 0.4 and t < 0.4 + Config.bored.stop then
 		c = Saplodocus.bored(Motion, Config.bored, c, t - 0.4)
+	end
+	if clip == "evolve" then
+		c = Saplodocus.grow(Motion, Config, Model, c, t) or c
 	end
 	local bite
 	for _, b in BITES do

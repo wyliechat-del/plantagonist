@@ -1,7 +1,6 @@
 --[[
-	Saplodocus (level 3): how it moves. Not in the game yet: the preview films
-	it (scripts/models/preview/saplodocus-frames.luau). The motion is
-	Rules/SaplodocusMotion, on top of the Seedling's (Rules/SeedlingMotion);
+	Saplodocus (level 3) in the game (build 32): its imported model and how it
+	moves. The motion is Rules/SaplodocusMotion, on top of the Seedling's (Rules/SeedlingMotion);
 	bone places are in Config/SaplodocusModel.
 
 	Distances are in the model's own units, times in seconds, angles in
@@ -9,6 +8,34 @@
 ]]
 
 local Saplodocus = {}
+
+-- Imported from models/plants/Saplodocus.glb into ServerStorage under this
+-- name. Without it, level 3 keeps the placeholder look.
+Saplodocus.model = "Saplodocus"
+Saplodocus.bonePrefix = "Bone"
+Saplodocus.topBone = "Neck12"
+-- Bones that move nothing themselves, which Studio leaves out.
+Saplodocus.unskinned = table.freeze({})
+Saplodocus.levels = table.freeze({ 3 })
+-- Hidden until the client shows them: the teeth.
+Saplodocus.wakeOnly = table.freeze({ "Teeth" })
+Saplodocus.lineEnding = "Line"
+
+Saplodocus.anchors = table.freeze({
+	PlantHead = table.freeze({ bone = "Head", size = 1.7 }),
+	PlantPot = table.freeze({ bone = "Pot", size = 1.5 }),
+})
+Saplodocus.points = table.freeze({
+	Head = table.freeze({ anchor = "PlantHead", at = { 0, 1.15, -0.7 } }),
+	Jaw = table.freeze({ anchor = "PlantHead", at = { 0, -0.75, -1.4 } }),
+	Back = table.freeze({ anchor = "PlantPot", at = { 0, 1.8, 0.7 } }),
+	Tail = table.freeze({ anchor = "PlantPot", at = { 0, 1.4, 1.6 } }),
+	Hands = table.freeze({ anchor = "PlantPot", at = { 1.9, 1.9, -0.9 } }),
+	Feet = table.freeze({ anchor = "PlantPot", at = { 0, -1, 0 } }),
+})
+Saplodocus.footSearch = 1
+Saplodocus.footRate = 18
+Saplodocus.terrainLift = 0.25
 
 -- Level 3 is character scale 1.1, so this makes it as tall standing as the
 -- placeholder is (about 8.1 studs).
@@ -56,14 +83,17 @@ Saplodocus.flight = table.freeze({
 })
 
 -- How it walks, like a bird: the head shoots forward and then stays where it
--- is while the body catches up, twice a step (once for each foot).
+-- is while the body catches up. Once for each two footsteps, so it is slow
+-- and even like a pigeon's, and never more than `mostBobs` a second however
+-- fast the plant runs (build 32, Wylie).
 Saplodocus.bird = table.freeze({
 	-- How far the head goes forward and back, standing height lost to it, and
 	-- the share of each bob spent shooting forward.
-	neck = 0.62,
-	runNeck = 0.42,
+	mostBobs = 1.35,
+	neck = 0.72,
+	runNeck = 0.6,
 	dip = 0.16,
-	quick = 0.36,
+	quick = 0.38,
 	-- The tail goes up as the head goes forward, by this many degrees.
 	tail = 15,
 	-- The body rocks nose down and up.
@@ -89,8 +119,8 @@ Saplodocus.neck = table.freeze({
 	tip = -4,
 	airTip = 2,
 	-- How quickly and calmly the head follows the body.
-	rate = 5.5,
-	calm = 0.6,
+	rate = 4,
+	calm = 0.75,
 })
 
 -- The bite: the petals burst open as the neck shoots out, and snap shut on
@@ -129,14 +159,15 @@ Saplodocus.tips = table.freeze({
 	most = 24,
 })
 
+-- In the air they are held out to the sides like wings (build 32, Wylie).
 -- The arms: where each hand is from its shoulder (out, up, and forwards as
 -- less than 0) standing, in the air and stretched in a yawn.
 Saplodocus.arms = table.freeze({
-	still = table.freeze({ 1.62, 0.42, -0.85 }),
-	air = table.freeze({ 1.95, 0.45, 0.05 }),
-	stretch = table.freeze({ 1.55, 1.5, 0.1 }),
+	still = table.freeze({ 1.55, 1.45, 0.1 }),
+	air = table.freeze({ 1.98, 0.3, 0.12 }),
+	stretch = table.freeze({ 1.05, 1.78, 0.25 }),
 	-- They swing by this much as it walks, and beat in flight.
-	swing = 0.42,
+	swing = 0.15,
 	beat = 0.55,
 	sway = 0.07,
 	rate = 2,
@@ -150,7 +181,8 @@ Saplodocus.hands = table.freeze({
 	shut = 0,
 	-- One shuts, then the other opens, in this long.
 	swap = 0.2,
-	-- Standing or flying, they swap this often. Walking, with each step.
+	-- Standing, they swap this often. Walking, with each step. Both are shut in
+	-- the air.
 	every = 1.3,
 })
 
@@ -199,6 +231,9 @@ Saplodocus.bored = table.freeze({
 	smacks = table.freeze({}),
 	smackSeconds = 0.32,
 	smackWide = 26,
+	-- The yawn's sound (Sounds.ids) and when it starts.
+	sound = "yawn",
+	soundAt = 0.7,
 	headUp = 4,
 	headTilt = 7,
 	-- The yawn: a breath in, wide open, then shut.
@@ -217,6 +252,26 @@ Saplodocus.bored = table.freeze({
 	back = 0.75,
 	up = 0.3,
 	tip = 26,
+})
+
+-- Growing out of a Budteryx (Config/Evolution), in seconds after the new look
+-- appears. The `...Start` numbers are shares of the full size. The flower
+-- bursts open on its new teeth, snaps shut, and then the eyes open.
+Saplodocus.grow = table.freeze({
+	limbsFrom = 0.1,
+	limbsUntil = 1,
+	legsStart = 0.6,
+	armsStart = 0.45,
+	neckStart = 0.55,
+	tailFrom = 0.3,
+	tailUntil = 1.2,
+	tailStart = 0.35,
+	bloomFrom = 0.45,
+	bloomWide = 0.8,
+	bloomUntil = 1.2,
+	bloomShut = 1.34,
+	eyesFrom = 1.4,
+	stop = 1.9,
 })
 
 return table.freeze(Saplodocus)

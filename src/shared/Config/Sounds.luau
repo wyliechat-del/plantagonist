@@ -25,6 +25,8 @@ Sounds.ids = table.freeze({
 	land = "rbxassetid://94310729742353",
 	-- The Seedling smacking its lips when it's bored (build 29).
 	lipSmack = "rbxassetid://9116313418",
+	-- Saplodocus yawning when it's bored (build 32, Wylie's pick).
+	yawn = "rbxassetid://128496412651560",
 	roar = "rbxasset://sounds/uuhhh.mp3",
 	toss = "rbxasset://sounds/uuhhh.mp3",
 	gateBang = "rbxasset://sounds/collide.wav",

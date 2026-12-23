@@ -50,7 +50,7 @@ return function(t)
 			local right, left = Saplodocus.hands(i / 100)
 			t.expect(right == 0 or left == 0, `both are open at {i}`)
 		end
-		for _, how in { {}, { speed = WALK }, { inAir = true } } do
+		for _, how in { {}, { speed = WALK } } do
 			local least, most = 1, 0
 			run(4, how, function(_, _, sim)
 				least, most = math.min(least, sim.turn), math.max(most, sim.turn)
@@ -73,6 +73,54 @@ return function(t)
 		end)
 		t.expect(head[2] - head[1] > 0.5, `the head moved {head[2] - head[1]}`)
 		t.expect(tail[2] - tail[1] > 0.5, `the tail moved {tail[2] - tail[1]}`)
+	end)
+
+	t.test("Saplodocus: the head bobs slowly, however fast it runs", function()
+		for _, speed in { 4.4, 16 } do
+			local bobs, last = 0, 0
+			run(6, { speed = speed }, function(_, _, _, state)
+				if state.bobAt < last then
+					bobs += 1
+				end
+				last = state.bobAt
+			end)
+			t.expect(bobs >= 5 and bobs <= 9, `{bobs} bobs in 6 seconds at {speed}`)
+		end
+	end)
+
+	t.test("Saplodocus: in the air both hands are shut and out like wings", function()
+		local bones, _, sim = run(1.5, { inAir = true })
+		local right, left = Saplodocus.hands(sim.turn)
+		t.expect(right == 0 and left == 0, "a hand is open")
+		local wide = bones.HandR.p.x - bones.HandL.p.x
+		t.expect(wide > 4, `the hands are {wide} apart`)
+		t.expect(math.abs(bones.HandR.p.y - bones.ArmR1.p.y) < 1.2, "the arm isn't level")
+	end)
+
+	t.test("Saplodocus: grown, it stands as it always does", function()
+		local function stand(growing)
+			local sim, state = Saplodocus.new(Motion, Config, Model), Motion.newState()
+			local bones, over
+			for i = 1, math.round(6 / DT) do
+				local c = Saplodocus.game(Motion, Config, state, DT, 0, 1, false, 0, nil, 0)
+				if growing then
+					local g = Saplodocus.grow(Motion, Config, Model, c, i * DT)
+					over = g == nil
+					c = g or c
+				end
+				bones = Saplodocus.step(sim, c, DT, true, nil)
+				for name, f in bones do
+					t.expect(vector.magnitude(f.p) < 100, `{name} is lost at {i * DT}`)
+				end
+			end
+			return bones, over
+		end
+		local bones, over = stand(true)
+		t.expect(over, "it never stops growing")
+		for name, f in stand(false) do
+			local off = vector.magnitude(f.p - bones[name].p)
+			t.expect(off < 0.3, `{name} is {off} off`)
+		end
 	end)
 
 	t.test("Saplodocus: the chest leaves lift in the air and hang down again", function()

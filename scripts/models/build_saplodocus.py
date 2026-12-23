@@ -44,7 +44,7 @@ MIDDLE = np.array([0, HIP, .05])
 CHEST = HIP + 0.32                          # where the neck starts
 HEAD_AT = np.array([0, 7.6, 0.0])
 NECK_LEN, NECK_N = 4.1, 13
-LEG_LEN, LEG_N, LEG_AT = 3.85, 12, np.array([0.36, HIP - .22, 0.02])
+LEG_LEN, LEG_N, LEG_AT = 3.85, 12, np.array([0.36, HIP - .22, 0])  # under the neck: the game measures the model by both
 ARM_LEN, ARM_N, ARM_AT = 2.15, 8, np.array([0.38, HIP + .40, -.12])
 TAIL_LEN, TAIL_N, TAIL_AT = 4.1, 12, np.array([0, HIP + .04, .70])
 CHEST_N = 4                                 # bones along each chest leaf
@@ -229,6 +229,13 @@ def build():
         m = trimesh.creation.icosphere(subdivisions=1, radius=.13)
         m.apply_transform(place)
         M.add("Hands", m, "skin", np.full((len(m.vertices), 2), (.52, .1)), M.rigid("Hand" + n, len(m.vertices)), LINE, angle=80)
+        # A dark throat over the arm's end, small enough to fit the shut trap.
+        m = trimesh.creation.uv_sphere(radius=1, count=[8, 14])
+        m.merge_vertices()
+        edge = np.hypot(m.vertices[:, 0], m.vertices[:, 1])
+        m.vertices = m.vertices * (.30, .18, .055) + (0, 0, -.12)
+        m.apply_transform(place)
+        M.add("Hands", m, "soil", np.c_[edge * 0 + .5, .02 + .10 * edge], M.rigid("Hand" + n, len(edge)), 0, angle=80)
         for k, upper in ((1, True), (2, False)):
             bone, way = f"Trap{n}{k}", 1 if upper else -1
             grid, u = lobe(upper)

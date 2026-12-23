@@ -93,14 +93,17 @@ function SaplodocusMotion.game(
 ): any
 	local maths = Motion.maths
 	local lerp, smooth = maths.lerp, maths.smooth
+	local was = state.phase
 	local c = Motion.game(config, state, dt, speed, ahead, inAir, rise, height)
 	local G, N, T, A = config.bird, config.neck, config.tail, config.arms
 	local move, run, air = smooth(state.move), smooth(state.run), smooth(state.air)
 	local flapping, glide = smooth(state.flap), smooth(state.glide)
 	local flying = max(flapping, glide, smooth(state.dash))
 	local w = 2 * pi * state.phase
-	-- Each foot lands at the start of a bob.
-	local bob = SaplodocusMotion.bob((state.phase * 2) % 1, G.quick) * move
+	-- One bob for each two footsteps, up to so many a second.
+	local stepped = math.abs((state.phase - was + 0.5) % 1 - 0.5)
+	state.bobAt = ((state.bobAt or 0) + min(stepped, G.mostBobs * dt)) % 1
+	local bob = SaplodocusMotion.bob(state.bobAt, G.quick) * move
 
 	-- Neck forward and back, tail up and down, against each other.
 	c.head = v3(
@@ -146,7 +149,8 @@ function SaplodocusMotion.game(
 	end
 	-- The hands swap with each step, or now and then.
 	local left = if move > 0.5 then state.phase >= 0.5 else (state.t / config.hands.every) % 2 >= 1
-	c.hand = if left then 1 else 0
+	c.hand = if inAir then 0.5 elseif left then 1 else 0
+	c.wings = air
 
 	-- Chest leaves: with each step, with each beat, and up in a jump.
 	local C = config.chest
@@ -203,10 +207,42 @@ function SaplodocusMotion.bored(Motion: any, B: any, c: any, t: number): any
 	})
 	c.openR *= lids
 	c.openL *= lids
-	c.stretch = max(breath, 0)
+	c.armsUp = max(breath, 0)
 	c.tailUp += 16 * breath
 	c.chestLift += 26 * max(breath, 0)
 	c.roll = lerp(c.roll, 0, max(breath, 0))
+	return c
+end
+
+--[[
+	Growing out of a Budteryx, `t` seconds after the new look appears, on top
+	of the controls `c`. It starts low, with short legs, arms, neck and tail;
+	they grow, the flower bursts open and snaps shut, and the eyes open.
+	`config` is Config/Saplodocus. Returns nil once it is over.
+]]
+function SaplodocusMotion.grow(Motion: any, config: any, model: any, c: any, t: number): any
+	local G = config.grow
+	if t >= G.stop then
+		return nil
+	end
+	local lerp, track = Motion.maths.lerp, Motion.track
+	local limbs = track(t, { { G.limbsFrom, 0 }, { G.limbsUntil, 1 } })
+	c.legOut = lerp(G.legsStart, 1, limbs)
+	-- Short legs, so nearer the ground.
+	c.at -= v3(0, (1 - c.legOut) * (config.stand + model.legAt[2]), 0)
+	c.armLong = lerp(G.armsStart, 1, limbs)
+	c.tailLong = lerp(G.tailStart, 1, track(t, { { G.tailFrom, 0 }, { G.tailUntil, 1 } }))
+	c.head = v3(c.head.x, c.head.y * lerp(G.neckStart, 1, limbs), c.head.z)
+	c.bloom = track(t, {
+		{ G.bloomFrom, 0 },
+		{ G.bloomWide, 1 },
+		{ G.bloomUntil, 1 },
+		{ G.bloomShut, 0 },
+	})
+	c.hand = 0.5
+	local lids = track(t, { { G.eyesFrom, 0 }, { G.eyesFrom + 0.2, 1 }, { G.stop, 0.45 } })
+	c.openR, c.openL = lids, lids
+	c.tremble = track(t, { { 0, 0.6 }, { G.bloomShut, 0 } })
 	return c
 end
 
@@ -273,7 +309,7 @@ function SaplodocusMotion.step(
 
 	c = table.clone(c)
 	c.jaw = 0
-	local stretch = c.stretch or 0
+	local armsUp = c.armsUp or 0
 	c.stretch = 1
 	if bite then
 		-- The body leans into it.
@@ -305,7 +341,7 @@ function SaplodocusMotion.step(
 		local n = side[1]
 		local up = A.stretch
 		local to = c[`arm{n}`]
-		to += (v3(up[1], up[2], up[3]) - to) * stretch
+		to += (v3(up[1], up[2], up[3]) - to) * armsUp
 		hands[n] = maths.chase3(sim[`hand{n}`], to, dt)
 	end
 	local more = dt / config.hands.swap
@@ -335,7 +371,7 @@ function SaplodocusMotion.step(
 	-- Petals: shut, open and yawning, the tips flopping.
 	local wide, yawn = 0, c.yawn or 0
 	for k, petal in model.buds do
-		local open = if bite then bite.flower[k] else 0
+		local open = if bite then bite.flower[k] else (c.bloom or 0)
 		wide = max(wide, open)
 		-- A little life in the shut bud: it breathes.
 		open += 0.012 * (1 - min(open, 1)) * (1 + sin(t * 2.1 + k))
@@ -383,29 +419,31 @@ function SaplodocusMotion.step(
 	end
 
 	-- Arms: a vine from the shoulder to the hand, and the fly trap on its end.
+	local wings, armLong = c.wings or 0, c.armLong or 1
 	local openR, openL = SaplodocusMotion.hands(maths.smooth(sim.turn))
 	for _, side in SIDES do
 		local n, s = side[1], side[2]
 		local a = model.armAt
 		local shoulder = put(body, v3(a[1] * s, a[2], a[3]))
-		local h = hands[n]
+		local h = hands[n] * armLong
 		local wrist = put(body, v3((a[1] + h.x) * s, a[2] + h.y, a[3] + h.z))
 		local far = vector.magnitude(wrist - shoulder)
 		-- No further than the arm is long.
-		local most = model.size.armLength * 0.97
+		local most = model.size.armLength * 0.97 * armLong
 		if far > most then
 			wrist = shoulder + (wrist - shoulder) * (most / far)
 		end
 		local along = unit(wrist - shoulder)
-		-- It leaves the body upwards, dips, and comes up to the hand.
-		local first = unit(dir(body, v3(s * 0.8, 0.75, -0.1)))
-		local way = unit(along * 0.7 + dir(body, v3(s * 0.12, 0.05, -0.85)))
+		-- It leaves the body upwards, dips, and comes up to the hand, which
+		-- faces ahead. As wings, arm and hand go straight out.
+		local first = unit(dir(body, v3(s * 0.8, lerp(0.75, 0.3, wings), -0.1)))
+		local way = unit(along * 0.7 + dir(body, v3(s * 0.12, 0.05, -0.85)) * (1 - wings))
 		local points = maths.bend(
 			shoulder,
 			first,
 			wrist,
-			unit(along + way + body.y * 0.7),
-			model.size.armLength,
+			unit(along + way + body.y * lerp(0.7, 0.1, wings)),
+			model.size.armLength * armLong,
 			1,
 			14
 		)
@@ -417,7 +455,7 @@ function SaplodocusMotion.step(
 		local z = way * -1
 		local x = unit(vector.cross(body.y, z))
 		local hand = { p = wrist + way * 0.04, x = x, y = vector.cross(z, x), z = z }
-		hand = spin(hand, hand.z, rad(-14 * s))
+		hand = spin(hand, hand.z, rad(-14 * s * (1 - wings)))
 		bones[`Hand{n}`] = hand
 		local H = config.hands
 		local gape = rad(lerp(H.shut, H.open, if n == "R" then openR else openL))
@@ -446,6 +484,7 @@ function SaplodocusMotion.step(
 
 	-- Tail: back from the body, turning up, with a wave running to the leaf.
 	local steps = 18
+	local long = model.size.tailLength * (c.tailLong or 1)
 	local p = put(body, v3(model.tailAt[1], model.tailAt[2], model.tailAt[3]))
 	local level = facing(ORIGIN, c.yaw, c.pitch * 0.3, c.roll * 0.5)
 	local line = { p }
@@ -457,7 +496,7 @@ function SaplodocusMotion.step(
 				+ c.tailWave * 0.35 * f * sin(c.tailAt * 2 - f * 3)
 		)
 		local a = rad(tail.z * f + c.tailWave * f * f * sin(c.tailAt - f * 2.6))
-		p += dir(level, v3(cos(e) * sin(a), sin(e), cos(e) * cos(a))) * (model.size.tailLength / steps)
+		p += dir(level, v3(cos(e) * sin(a), sin(e), cos(e) * cos(a))) * (long / steps)
 		line[i + 1] = p
 	end
 	maths.lay(bones, sim.tailNames, maths.relax(line, 2), dir(level, v3(1, 0, 0)), 0)

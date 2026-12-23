@@ -180,6 +180,7 @@ Budteryx.bored = table.freeze({
 	smacks = table.freeze({ 0.9, 1.35, 1.8 }),
 	smackSeconds = 0.32,
 	smackWide = 26,
+	sound = "lipSmack",
 	soundAt = 0.6,
 	headUp = 9,
 	headTilt = 10,

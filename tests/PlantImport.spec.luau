@@ -11,6 +11,8 @@ local Budteryx = require("../src/shared/Config/Budteryx")
 local BudteryxModel = require("../src/shared/Config/BudteryxModel")
 local Rig = require("../src/shared/Rules/Rig")
 local Seedling = require("../src/shared/Config/Seedling")
+local Saplodocus = require("../src/shared/Config/Saplodocus")
+local SaplodocusModel = require("../src/shared/Config/SaplodocusModel")
 local SeedlingModel = require("../src/shared/Config/SeedlingModel")
 
 local U16 = 5123
@@ -54,6 +56,7 @@ return function(t)
 		{
 			{ config = Seedling, model = SeedlingModel },
 			{ config = Budteryx, model = BudteryxModel },
+			{ config = Saplodocus, model = SaplodocusModel },
 		}
 	do
 		local config, rest = look.config, look.model.rest

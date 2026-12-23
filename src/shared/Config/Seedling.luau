@@ -199,6 +199,7 @@ Seedling.bored = table.freeze({
 	smacks = table.freeze({ 0.9, 1.35, 1.8 }),
 	smackSeconds = 0.32,
 	smackWide = 26,
+	sound = "lipSmack",
 	soundAt = 0.6,
 	-- Head up at the camera, and tipped to one side.
 	headUp = 9,

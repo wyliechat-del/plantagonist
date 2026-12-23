@@ -1,9 +1,9 @@
 --[[
 	How a plant looks, on a normal Roblox character whose own body is hidden.
 
-	Level 1 wears the imported Seedling model (build 28) and level 2 the
-	Budteryx one (build 30): one bendy skin moved by bones, which each
-	player's game animates (client Controllers/Seedlings). `RIGS` lists them;
+	Level 1 wears the imported Seedling model (build 28), level 2 the
+	Budteryx one (build 30) and level 3 the Saplodocus one (build 32): one
+	bendy skin moved by bones, which each player's game animates (client Controllers/Seedlings). `RIGS` lists them;
 	each has a Config module with the same settings. The other levels keep the
 	placeholder look until their models are made: the character's legs show as
 	brown roots (so the run animation still works) and a pot, stem and
@@ -24,6 +24,8 @@ local BudteryxModel = require(ReplicatedStorage.Shared.Config.BudteryxModel)
 local Plants = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local PowerUps = require(ReplicatedStorage.Shared.Config.PowerUps)
+local Saplodocus = require(ReplicatedStorage.Shared.Config.Saplodocus)
+local SaplodocusModel = require(ReplicatedStorage.Shared.Config.SaplodocusModel)
 local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local SeedlingModel = require(ReplicatedStorage.Shared.Config.SeedlingModel)
 local Rig = require(ReplicatedStorage.Shared.Rules.Rig)
@@ -37,6 +39,7 @@ type RigLook = { config: any, rest: any }
 local RIGS: { [string]: RigLook } = {
 	Seedling = { config = Seedling, rest = SeedlingModel.rest },
 	Budteryx = { config = Budteryx, rest = BudteryxModel.rest },
+	Saplodocus = { config = Saplodocus, rest = SaplodocusModel.rest },
 }
 
 local VISUAL = "PlantVisual"

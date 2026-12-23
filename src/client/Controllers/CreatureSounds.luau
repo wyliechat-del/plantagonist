@@ -192,6 +192,7 @@ local function preload()
 			"munch",
 			"land",
 			"lipSmack",
+			"yawn",
 			"seedlingRoar",
 			"squelch",
 		}
