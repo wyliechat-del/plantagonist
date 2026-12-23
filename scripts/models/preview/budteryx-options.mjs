@@ -4,7 +4,8 @@
 //   node scripts/models/preview/budteryx-options.mjs MODELS_DIR OUT_DIR [option numbers, e.g. 1234]
 // Draft 2 (option 5): NAME=budteryx-draft-2 TITLE="Budteryx draft 2" VIEWS=shut,bite,fly
 // Saplodocus (saplodocus_options.py): PRE=saplodocus-option VIEWS=shut3,open3,lip3
-// Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front
+// Shrubosaurus (shrubosaurus_options.py): PRE=shrubosaurus-option COLS=2 VIEWS=shut4,front4,open4,fly4
+// Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front, COLS=how many side by side
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
@@ -30,10 +31,19 @@ const VIEWS = {
   gape3: { model: "yawn", azimuth: 36, elevation: 8, distance: 9, aim: [0, 7.1, -1.3], sun: [-3, -8] },
   chest3: { model: "shut", azimuth: 22, elevation: 6, distance: 13.5, aim: [0.1, 3.0, -0.3], sun: [-3, -8] },
   hands3: { model: "shut", azimuth: 100, elevation: 14, distance: 11, aim: [0.3, 3.3, -0.4], sun: [-3, -8] },
+  // Shrubosaurus: standing, mouth open, and flying seen from below.
+  shut4: { model: "shut", azimuth: 48, elevation: 9, distance: 18.2, aim: [-0.15, 3.35, 0], sun: [-3, -8] },
+  open4: { model: "bite", azimuth: 62, elevation: 6, distance: 18.2, aim: [0, 3.35, -0.5], sun: [-3, -8] },
+  fly4: { model: "fly", azimuth: 32, elevation: -24, distance: 19.5, aim: [0, 5.3, 0], sun: [-3, -8], up: 2 },
+  head4: { model: "shut", azimuth: 40, elevation: 8, distance: 9, aim: [0, 6, -1.4], sun: [-3, -8] },
+  front4: { model: "shut", azimuth: 6, elevation: 5, distance: 18.8, aim: [0, 3.45, 0], sun: [-3, -8] },
+  side4: { model: "shut", azimuth: 90, elevation: 5, distance: 17, aim: [0, 3.55, 0], sun: [-3, -8] },
+  jaw4: { model: "bite", azimuth: 55, elevation: 4, distance: 9, aim: [0, 5.6, -1.9], sun: [-3, -8] },
   side: { model: "shut", azimuth: 90, elevation: 4, distance: 19.5, aim: [0, 3.35, 0.1] },
   front: { model: "shut", azimuth: 8, elevation: 5, distance: 19.5, aim: [0, 3.35, 0] },
 };
 const views = (process.env.VIEWS || "shut,bite").split(",");
+const cols = Number(process.env.COLS || views.length);
 mkdirSync(outDir, { recursive: true });
 const server = createServer((req, res) => {
   const url = decodeURIComponent(req.url.split("?")[0]);
@@ -58,8 +68,8 @@ for (const n of which) {
     shots.push(await page.evaluate(([p, w]) => window.frame(p, w), [{ bones: { Pot: [...identity.slice(0, 13), view.up ?? 0, 0, 1] }, show: {} }, view]));
     await page.close();
   }
-  const page = await browser.newPage({ viewport: { width: size * views.length, height: size }, deviceScaleFactor: scale });
-  await page.setContent(`<style>body{margin:0;display:flex;font:700 ${size / 18}px sans-serif;color:#33402f}img{width:${size}px;height:${size}px}b{position:absolute;left:${size / 28}px;top:${size / 32}px}</style>`
+  const page = await browser.newPage({ viewport: { width: size * cols, height: size * Math.ceil(views.length / cols) }, deviceScaleFactor: scale });
+  await page.setContent(`<style>body{margin:0;display:flex;flex-wrap:wrap;font:700 ${size / 18}px sans-serif;color:#33402f}img{width:${size}px;height:${size}px}b{position:absolute;left:${size / 28}px;top:${size / 32}px}</style>`
     + shots.map((s) => `<img src="${s}">`).join("") + `<b>${process.env.TITLE || `Option ${n}`}</b>`);
   await page.waitForFunction(() => [...document.images].every((i) => i.complete));
   writeFileSync(join(outDir, `${process.env.NAME || `${process.env.PRE || "budteryx-option"}-${n}`}.png`), await page.screenshot());
