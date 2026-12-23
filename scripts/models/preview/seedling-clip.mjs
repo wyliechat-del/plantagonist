@@ -7,6 +7,7 @@
 //   node scripts/models/preview/seedling-clip.mjs models/plants/Seedling.glb OUT_DIR wake|short|move|bite|bored|fly [name]
 // Budteryx (budteryx-frames.luau): models/plants/Budteryx.glb OUT_DIR show|slow|idle|evolve [name]
 // Saplodocus (saplodocus-frames.luau): models/plants/Saplodocus.glb OUT_DIR show|slow|idle|evolve [name]
+// Shrubosaurus (shrubosaurus-frames.luau): models/plants/Shrubosaurus.glb OUT_DIR walk|show|idle [name]
 // Env: AT="0,1.2,4.6" draws only those times (seconds) as one contact sheet,
 // SIZE="640x640", VIEW='{"azimuth":0,"distance":6}' overrides the camera.
 import { createRequire } from "node:module";
@@ -56,6 +57,12 @@ function camera({ t, at }) {
       distance: k([0, 21.5], [7.4, 23], [8.6, 26], [12, 24]), aim: [0, 3.9 + at[1] * 0.8, at[2] - k([0, 0], [2.9, 0.4], [3.2, 1.8], [5.3, 1.8], [5.8, 0.2])] };
     if (clip === "idle") return { azimuth: 24, elevation: 5, distance: 20, aim: [0, 4.4, -0.2] };
     return { azimuth: 50, elevation: 6, distance: 20, aim: [0, 4, -2] };
+  }
+  if (plant === "shrubosaurus") {
+    if (clip === "walk") return { azimuth: k([0, 16], [2.4, 16], [4.4, 82], [7, 52]), elevation: 8, distance: 20, aim: [0, 3.6, at[2] - 0.4] };
+    if (clip === "idle") return { azimuth: 12, elevation: 7, distance: 19.5, aim: [0, 3.9, 0] };
+    return { azimuth: k([0, 52], [3.2, 52], [4.2, 44], [5.9, 44], [7.4, 26], [9, 30], [10.8, 46]), elevation: k([0, 6], [5.9, 6], [7.4, -14], [8.6, -14], [9.8, 5], [10.8, 7]),
+      distance: k([0, 22], [5.9, 23], [7.4, 25], [10.8, 22]), aim: [0, 3.7 + at[1] * 0.85, at[2] - k([0, 1.6], [3.2, 1.6], [4, 0.2])] };
   }
   if (clip === "show") return { azimuth: k([0, 42], [3, 58], [5.4, 58], [6, 68], [7.4, 68], [9, 58], [10.6, 66], [12.4, 60]), elevation: 7,
     distance: k([0, 19], [7.4, 21], [8.6, 24], [12, 22]), aim: [0, 3.3 + at[1] * 0.8, at[2] - k([0, 0.2], [2.9, 0.6], [3.2, 1.8], [5.3, 1.8], [5.8, 0.4])] };

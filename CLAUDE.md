@@ -56,6 +56,9 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
 - Saplodocus (level 3) is `build_saplodocus.py`, `saplodocus_config.py` and
   `Rules/SaplodocusMotion`; its petals are its mouth, with bones that go
   between three poses (shut, open, yawn).
+- Shrubosaurus (level 4, not in the game yet) is `build_shrubosaurus.py`,
+  `shrubosaurus_config.py` and `Rules/ShrubosaurusMotion`. Each tentacle
+  mouth is placed on its tentacle's last bone, so the two can't come apart.
 
 ## Known traps
 - Selene's `roblox` std rejects string requires (`require("./x")`), so `src`

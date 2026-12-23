@@ -301,6 +301,9 @@ function SeedlingMotion.rest(): Controls
 		-- How far the legs bend out to the side and forwards.
 		bow = 0.55,
 		bowAhead = 0.15,
+		-- The shares of a leg down to the heel, and along the ground.
+		shin = 0.70,
+		foot = 0.34,
 	}
 end
 
@@ -377,6 +380,61 @@ function SeedlingMotion.drag(sim: Sim, by: vector, yaw: number)
 	if head.x then
 		head.x -= v3(yaw, 0, 0)
 	end
+end
+
+--[[
+	One leg: from the hip down to the heel, then the leaf foot along the
+	ground (or trailing in the air), smoothed into one tentacle. `how` has its
+	side (1 right, -1 left), hip (from the body), heel (`at`), how far the toe
+	lifts and curls, and how far the leg bends `ahead`.
+]]
+function SeedlingMotion.leg(
+	bones: { [string]: Frame },
+	list: { string },
+	sim: Sim,
+	c: Controls,
+	how: any
+)
+	local body, t, s = bones.Pot, sim.t, how.side
+	local hip = put(body, how.hip)
+	local length = max(sim.size.legLength * c.legOut, 0.06)
+	local toe = unit(dir(facing(ORIGIN, c.yaw - s * c.splay, 0, 0), v3(0, 0, -1)))
+	local heel = dir(facing(ORIGIN, c.yaw * 0.8, 0, 0), how.at)
+	if c.legOut < 1 then
+		heel = hip + (heel - hip) * c.legOut
+	end
+	local trail = c.trail
+	local down = unit(
+		dir(
+			body,
+			v3(s * lerp(c.bow, 0.15, trail), lerp(-1, -0.5, trail), lerp(-how.ahead, 1, trail))
+		)
+	)
+	local into = unit(toe * lerp(1, -1, trail) - UP * lerp(0.35, 0.1, trail))
+	local points = bend(hip, down, heel, into, length * c.shin, 1, 14)
+	local p = heel
+	for i = 1, 8 do
+		local f = i / 8
+		local a = rad(how.lift * (1 - f * 0.4) + how.curl * f * f)
+		p += (toe * cos(a) + UP * sin(a)) * (length * c.foot / 8)
+		table.insert(points, p)
+	end
+	relax(points, 20)
+	-- A sideways ripple down the leg: loose, no knees.
+	local across = unit(cross(UP, toe))
+	local low = if c.legOut > 0.5 then c.floor + 0.055 else c.floor
+	local ripple = c.ripple * c.legOut
+	local late = if s > 0 then 1 else 4
+	local count = #points
+	for i = 1, count do
+		local f = (i - 1) / (count - 1)
+		local bulge = ripple * sin(pi * f)
+		local b = points[i]
+			+ toe * (0.8 * bulge * sin(t * 9 - f * 7 + late))
+			+ across * (bulge * sin(t * 7.5 - f * 6 + (if s > 0 then 0 else pi)))
+		points[i] = if b.y < low then v3(b.x, low, b.z) else b
+	end
+	lay(bones, list, points, across, 0)
 end
 
 --[[
@@ -570,8 +628,7 @@ function SeedlingMotion.step(
 		end
 	end
 
-	-- Legs: from the hip down to the heel, then the leaf foot along the
-	-- ground (or trailing in the air), smoothed into one tentacle.
+	-- Legs.
 	for _, side in SIDES do
 		local n, s = side[1], side[2]
 		local at, toeLift, toeCurl
@@ -580,45 +637,14 @@ function SeedlingMotion.step(
 		else
 			at, toeLift, toeCurl = c.footL, c.liftL, c.toeL
 		end
-		local hip = put(body, v3(sim.legAt[1] * s, sim.legAt[2], sim.legAt[3]))
-		local length = max(size.legLength * c.legOut, 0.06)
-		local toe = unit(dir(facing(ORIGIN, c.yaw - s * c.splay, 0, 0), v3(0, 0, -1)))
-		local heel = dir(heading, at)
-		if c.legOut < 1 then
-			heel = hip + (heel - hip) * c.legOut
-		end
-		local trail = c.trail
-		local down = unit(
-			dir(
-				body,
-				v3(s * lerp(c.bow, 0.15, trail), lerp(-1, -0.5, trail), lerp(-c.bowAhead, 1, trail))
-			)
-		)
-		local into = unit(toe * lerp(1, -1, trail) - UP * lerp(0.35, 0.1, trail))
-		local points = bend(hip, down, heel, into, length * 0.70, 1, 14)
-		local p = heel
-		for i = 1, 8 do
-			local f = i / 8
-			local a = rad(toeLift * (1 - f * 0.4) + toeCurl * f * f)
-			p += (toe * cos(a) + UP * sin(a)) * (length * 0.34 / 8)
-			table.insert(points, p)
-		end
-		relax(points, 20)
-		-- A sideways ripple down the leg: loose, no knees.
-		local across = unit(cross(UP, toe))
-		local low = if c.legOut > 0.5 then c.floor + 0.055 else c.floor
-		local ripple = c.ripple * c.legOut
-		local late = if s > 0 then 1 else 4
-		local count = #points
-		for i = 1, count do
-			local f = (i - 1) / (count - 1)
-			local bulge = ripple * sin(pi * f)
-			local b = points[i]
-				+ toe * (0.8 * bulge * sin(t * 9 - f * 7 + late))
-				+ across * (bulge * sin(t * 7.5 - f * 6 + (if s > 0 then 0 else pi)))
-			points[i] = if b.y < low then v3(b.x, low, b.z) else b
-		end
-		lay(bones, sim[`Leg{n}`], points, across, 0)
+		SeedlingMotion.leg(bones, sim[`Leg{n}`], sim, c, {
+			side = s,
+			hip = v3(sim.legAt[1] * s, sim.legAt[2], sim.legAt[3]),
+			at = at,
+			lift = toeLift,
+			curl = toeCurl,
+			ahead = c.bowAhead,
+		})
 	end
 	return bones
 end
