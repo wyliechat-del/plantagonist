@@ -1,12 +1,12 @@
 {
  "meshes": {
   "Body": {
-   "triangles": 11300,
-   "points": 11632
+   "triangles": 13106,
+   "points": 13565
   },
   "BodyLine": {
-   "triangles": 11036,
-   "points": 5712
+   "triangles": 12554,
+   "points": 6517
   },
   "Glow": {
    "triangles": 1552,
@@ -49,7 +49,7 @@
    "points": 1508
   }
  },
- "triangles": 71640,
+ "triangles": 74964,
  "bones": [
   "Spine1",
   "Spine2",
@@ -402,8 +402,8 @@
  "glow": [
   [
    0.0,
-   3.656228151587992,
-   -2.86160601024305,
+   4.355259158851346,
+   -2.8808338675946423,
    1.6275000000000002,
    "Chest"
   ],
