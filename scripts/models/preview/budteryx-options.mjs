@@ -81,6 +81,11 @@ const VIEWS = {
   // The rib cage from the side, and from below, where its arch shows.
   ribs8: { model: "shut", azimuth: 96, elevation: -14, distance: 11, aim: [0, 3.7, -3.2], sun: [6, -4, 9], wide: 14 },
   below8: { model: "shut", azimuth: 6, elevation: -68, distance: 13, aim: [0, 3.4, -3.0], sun: [-5, -8, 11], wide: 14 },
+  // From behind, low and as a player sees it, and the hips from the side.
+  behind9: { model: "shut", azimuth: 180, elevation: 2, distance: 20, aim: [0, 4.6, 0], sun: [5, 8, 14], wide: 14 },
+  follow9: { model: "shut", azimuth: 172, elevation: 14, distance: 30, aim: [0, 5.4, 0], sun: [5, 8, 17], wide: 14 },
+  hips9: { model: "shut", azimuth: 90, elevation: 2, distance: 17, aim: [0, 4.9, -1.6], sun: [6, -4, 14], wide: 14 },
+  under9: { model: "shut", azimuth: 160, elevation: -12, distance: 15, aim: [0, 4.6, -1.0], sun: [5, 6, 8], wide: 14 },
   // The petals from the side, and a lower mouth.
   petals8: { model: "shut", azimuth: 90, elevation: 8, distance: 17, aim: [0, 7.4, -1.6], sun: [6, -7, 17], wide: 14 },
   hand8: { model: "shut", azimuth: 72, elevation: 6, distance: 8.5, aim: [1.7, 3.0, -4.4], sun: [-6, -7, 14], wide: 14 },

@@ -145,10 +145,14 @@ OPTIONS[8] = dict(
     + [(a, 1.75, .56, CORE, i % 2) for i, a in enumerate((0, 60, 120, 180, -120, -60))],
 )
 # Draft 8: the legs a tiny bit closer to the ribs, everything else in place.
+# Draft 9 (Wylie's edits after build 36F, 2026-12-24): the heart is set into the
+# backbone at the top of the rib cavity (`nest`: how far along the chest its
+# middle is, 0 the tummy end, and how far under the backbone's line), and a bowl of wood and vines closes the hips (`pelvis`:
+# how deep it hangs).
 OPTIONS[9] = dict(
     OPTIONS[8],
     spine=[*OPTIONS[8]["spine"][:3], (6.95, .60, .66), *OPTIONS[8]["spine"][4:]],
-    node=dict(OPTIONS[8]["node"], at=.355),
+    node=dict(OPTIONS[8]["node"], at=.355), nest=(.36, .56), pelvis=1.75,
 )
 HINGE = H.HINGE
 
@@ -721,6 +725,8 @@ def build(number, pose, path, rig=None):
     long = np.linalg.norm(at(qc1) - at(qc0)) * .56
     if "cage" in o:
         mid = rib_cage(add, vine, o, at, axes, qc0, qc1, 1.05 if biting else 1)
+        if "nest" in o:
+            mid = at(qc0 + (qc1 - qc0) * o["nest"][0]) - up * o["nest"][1]
     elif not r.get("open"):
         vine([(a + b) / 2 for a, b in zip(bottoms[1], bottoms[-1])], r["thick"] * 1.1, r["cell"], sections=9)
     frame = np.eye(4)
@@ -751,7 +757,14 @@ def build(number, pose, path, rig=None):
         if big > 1:
             glow.append([*mid, 1.05 * big])
         add("Glow" if big > 1 else "Plant", m, "dark", np.c_[np.arctan2(x, z) / 6.28 + .5, y * .5 + .5], line=.02, move=frame)
-        for a in range(5):
+        for a in range(6 if "nest" in o else 0):
+            # Roots from the backbone hold it, like a stone in a ring.
+            b = rad(60 * a + 30)
+            go = side * math.sin(b) + f * math.cos(b)
+            wide_, tall_ = .34 * big, .46 * big
+            grip = [mid + up * o["nest"][1] * .55 + go * (.30 + .25 * abs(math.cos(b))), mid + up * tall_ * .55 + go * wide_ * 1.02, mid + go * wide_ * 1.16, mid - up * tall_ * (.42 if a % 2 else .22) + go * wide_ * 1.02]
+            vine(grip, [(0, .15), (.5, .10), (1, .015)], "pot", line=.014, sections=7)
+        for a in range(5 if "nest" not in o else 0):
             d = np.array([math.sin(a * 1.26), 0, math.cos(a * 1.26)])
             go = side * d[0] + f * d[2]
             vine([mid + up * .30 * big + go * .10, mid + up * .62 * big + go * .32, at(qc0 + (qc1 - qc0) * (.15 + .16 * a))], .035, "petal", line=.012, sections=6)
@@ -1074,6 +1087,32 @@ def build(number, pose, path, rig=None):
                 vine(place([p, p + split * .5 * far * long - UP * .02, (p + split * far * long) * (1, 0, 1) + UP * .03]), [(0, .070 * fat * paw), (1, .010)], "pot", sections=7, line=.014)
 
     f, side, up = axes(qh)
+    if "pelvis" in o:
+        # A bowl between the legs, so nobody sees up inside: a heart of dark
+        # wood, trunks slung from hip to hip, one from the tail to the waist
+        # under them, and green vines across.
+        use("rigid", "Pot", at(qh), (side, up, -f))
+        deep, half = o["pelvis"], width(qh) * .72 + .42 * g * o["hips"] * thigh_ ** .5
+        base = at(qh)
+        m = trimesh.creation.uv_sphere(radius=1, count=[16, 24])
+        m.merge_vertices()
+        x, y, z = m.vertices.T
+        m.vertices = base + np.c_[x * half * .78, y * deep * .60 - deep * .32, z * .72]
+        add("Plant", m, "pot", np.c_[np.arctan2(x, z) / 6.28 * 3 % 1, np.clip(y * .5 + .5, 0, 1)], line=0)
+        for z, down, r_ in ((-.74, .62, .13), (-.44, .88, .17), (-.10, 1.0, .18), (.26, .96, .18), (.56, .72, .15)):
+            sling = [base + (s * half * out, -deep * down * low, z * (1 - .25 * low)) for s, out, low in ((1, 1.0, .05), (1, .80, .50), (1, .42, .90), (1, 0, 1.0), (-1, .42, .90), (-1, .80, .50), (-1, 1.0, .05))]
+            vine(sling, [(0, r_ * .8), (.5, r_), (1, r_ * .8)], "pot", sections=9, count=44)
+        keel = [at(qh - .10) - UP * .15, base + (0, -deep * .62, .92), base + (0, -deep * 1.04, .30), base + (0, -deep * 1.0, -.30), base + (0, -deep * .55, -.95), at(qh + .11) - UP * .10]
+        vine(keel, [(0, .10), (.3, .20), (.7, .20), (1, .10)], "pot", sections=10, count=50)
+        for s in (1, -1):
+            for z0, z1, low in ((.80, -.62, .98), (.30, -.85, .82), (.86, .10, .70)):
+                lace = [base + (s * half * .95, -.20, z0 * .8), base + (s * half * .60, -deep * low * .72, z0), base + (0, -deep * low - .16, (z0 + z1) / 2), base + (-s * half * .60, -deep * low * .72, z1), base + (-s * half * .95, -.20, z1 * .8)]
+                vine(lace, .075, "petal", line=.014, sections=7, count=40)
+        # Roots hang from it, longest in the middle.
+        for x, z, long, r_ in ((.02, -.30, 1.75, .13), (-.22, .02, 1.55, .12), (.24, -.08, 1.45, .12), (-.42, -.34, 1.20, .10), (.44, -.40, 1.25, .10), (.12, .34, 1.30, .11), (-.12, -.62, 1.45, .11), (.26, -.66, 1.15, .09), (-.58, .10, .95, .09), (.60, .05, .90, .09)):
+            top = base + (x, -deep * (1.02 - .45 * abs(x)), z)
+            hang = [top + UP * .30, top - UP * long * .30 + (x * .10, 0, .05), top - UP * long * .68 + (-x * .25, 0, -.07), top - UP * long + (x * .10, 0, .04)]
+            vine(hang, [(0, r_), (.5, r_ * .75), (1, .012)], "petal" if z in (-.62, -.40, .02) else "pot", line=.014, sections=7)
     for s in (1, -1):
         spread = width(qh) * .72 + .42 * g * o["hips"] * thigh_ ** .5
         hip = at(qh) + np.array([s * spread, -.10, 0])
