@@ -354,6 +354,24 @@ function PlantSounds.bored(root: BasePart, name: string, seconds: number?, fade:
 	return playOnce(root, name, seconds, fade)
 end
 
+-- A sleeping plant's snore, over and over until `hush`.
+function PlantSounds.snore(root: BasePart, name: string): Sound?
+	local sound = newSound(name, root, true)
+	if sound then
+		sound:Play()
+	end
+	return sound
+end
+
+-- Fades a sound out over `fade` seconds and removes it.
+function PlantSounds.hush(sound: Sound, fade: number)
+	local tween = TweenService:Create(sound, TweenInfo.new(fade), { Volume = 0 })
+	tween.Completed:Once(function()
+		sound:Destroy()
+	end)
+	tween:Play()
+end
+
 -- A foot of a plant lands (Controllers/Seedlings): one step, on the grounds
 -- whose sound isn't a loop (Sounds.footfalls).
 function PlantSounds.footstep(root: BasePart)

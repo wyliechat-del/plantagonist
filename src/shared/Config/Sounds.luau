@@ -33,6 +33,8 @@ Sounds.ids = table.freeze({
 	growl = "rbxassetid://1330032861",
 	-- Each bite of its small mouths in the idle (Wylie, build 35).
 	mouthSnap = "rbxassetid://9119055413",
+	-- Snaposauras Rex asleep (Wylie, build 36A), looped until it wakes.
+	snore = "rbxassetid://135148954440171",
 	roar = "rbxasset://sounds/uuhhh.mp3",
 	toss = "rbxasset://sounds/uuhhh.mp3",
 	gateBang = "rbxasset://sounds/collide.wav",

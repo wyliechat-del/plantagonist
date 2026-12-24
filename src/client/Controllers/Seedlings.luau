@@ -718,7 +718,11 @@ local function boredom(
 	local t = state.still - bored.after
 	if t < 0 or t >= bored.stop then
 		if state.smack and state.still == 0 then
-			state.smack:Destroy()
+			if bored.soundLoops then
+				PlantSounds.hush(state.smack, bored.soundFade)
+			else
+				state.smack:Destroy()
+			end
 			state.smack = nil
 		end
 		if t >= bored.stop then
@@ -735,6 +739,15 @@ local function boredom(
 		if before < snap[1] and t >= snap[1] then
 			PlantSounds.bored(root, bored.snapSound)
 		end
+	end
+	if bored.soundLoops then
+		if t >= bored.soundAt and heard then
+			state.smack = state.smack or PlantSounds.snore(root, bored.sound)
+		elseif state.smack then
+			PlantSounds.hush(state.smack, bored.soundFade)
+			state.smack = nil
+		end
+		return t
 	end
 	-- One sound, or one for each of its mouths.
 	for _, at in if bored.sound then bored.soundsAt or { bored.soundAt } else {} do
@@ -1046,6 +1059,10 @@ local function forget(character: Model)
 	if state then
 		for _, connection in state.connections do
 			connection:Disconnect()
+		end
+		-- A snore would go on for ever.
+		if state.smack then
+			state.smack:Destroy()
 		end
 	end
 	states[character] = nil

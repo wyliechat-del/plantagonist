@@ -354,6 +354,12 @@ Snaposauras.bored = table.freeze({
 	after = 5,
 	turnSeconds = 0.45,
 	stop = math.huge,
+	-- It snores (a name in Config/Sounds.ids) over and over from when its
+	-- eyes are out, and stops within `soundFade` seconds of waking.
+	sound = "snore",
+	soundAt = 3.7,
+	soundLoops = true,
+	soundFade = 0.3,
 })
 Snaposauras.sleep = table.freeze({
 	kneel = table.freeze({ 0.1, 1.6 }),

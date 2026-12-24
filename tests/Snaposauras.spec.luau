@@ -1,3 +1,4 @@
+local Sounds = require("../src/shared/Config/Sounds")
 local Config = require("../src/shared/Config/Snaposauras")
 local Model = require("../src/shared/Config/SnaposaurasModel")
 local Motion = require("../src/shared/Rules/SeedlingMotion")
@@ -77,6 +78,12 @@ return function(t)
 		end
 		local c = Snaposauras.game(Motion, Config, state, DT, 0, 1, false, 0)
 		t.expect(Snaposauras.sleep(Motion, Config, state, c, DT, 7, Config.sleep.wake) == nil)
+	end)
+
+	t.test("Snaposauras: snores once its eyes are out, with a sound that exists", function()
+		t.expect(Sounds.ids[Config.bored.sound] ~= nil, "no such sound")
+		t.expect(Config.bored.soundAt >= Config.sleep.eyes[2], "it snores with its eyes lit")
+		t.expect(Config.bored.soundFade < Config.sleep.wake, "it snores after it is up")
 	end)
 
 	t.test("Snaposauras: grows from its petals round its neck to its own shape", function()
