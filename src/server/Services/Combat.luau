@@ -45,6 +45,9 @@ type Plant = Plants.Plant
 
 local Combat = {}
 
+-- A bot's snap at nothing goes this far ahead, past any bite area.
+local MISS_AHEAD = 100
+
 local function gapTo(attacker: Plant, position: Vector3, radius: number): number
 	local a = attacker.root.Position
 	return HitCheck.gap(
@@ -59,11 +62,16 @@ local function gapTo(attacker: Plant, position: Vector3, radius: number): number
 	)
 end
 
+-- The way a plant faces, along the ground.
+local function facing(plant: Plant): Vector3
+	local look = plant.root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	return if flat.Magnitude > 0.01 then flat.Unit else Vector3.zAxis
+end
+
 -- The balls over a plant's body that shots hit (Config/Plants.bodies).
 local function bodyOf(plant: Plant): { Aim.Ball }
-	local at, look = plant.root.Position, plant.root.CFrame.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	flat = if flat.Magnitude > 0.01 then flat.Unit else Vector3.zAxis
+	local at, look = plant.root.Position, facing(plant)
 	return Aim.bodyAt(
 		PlantsConfig.bodies[plant.level],
 		Plants.scale(plant),
@@ -71,9 +79,52 @@ local function bodyOf(plant: Plant): { Aim.Ball }
 		at.X,
 		at.Y,
 		at.Z,
-		flat.X,
-		flat.Z
+		look.X,
+		look.Z
 	)
+end
+
+-- Where a plant's bites and melee power ups reach (Config/Combat.biteAreas),
+-- with `extra` studs all round.
+local function biteArea(plant: Plant, extra: number): Aim.Area
+	local at, look = plant.root.Position, facing(plant)
+	return Aim.areaAt(
+		CombatConfig.biteAreas[plant.level],
+		Plants.scale(plant),
+		CombatConfig.biteHeightStuds + Plants.radius(plant),
+		at.X,
+		at.Y,
+		at.Z,
+		look.X,
+		look.Z,
+		extra
+	)
+end
+
+-- A ball (a creature or cow), or a plant's whole body, for Aim.inArea.
+local function ballAt(position: Vector3, radius: number): Aim.Candidate
+	return { key = nil, x = position.X, y = position.Y, z = position.Z, radius = radius }
+end
+
+local function plantTarget(plant: Plant): Aim.Candidate
+	local target = ballAt(plant.root.Position, Plants.radius(plant))
+	target.body = bodyOf(plant)
+	return target
+end
+
+-- Whether a plant's bite area, grown by `extra` studs, holds another plant,
+-- or a creature. The bots decide with these.
+function Combat.areaHoldsPlant(attacker: Plant, victim: Plant, extra: number): boolean
+	return Aim.inArea(biteArea(attacker, extra), plantTarget(victim))
+end
+
+function Combat.areaHolds(
+	attacker: Plant,
+	position: Vector3,
+	radius: number,
+	extra: number
+): boolean
+	return Aim.inArea(biteArea(attacker, extra), ballAt(position, radius))
 end
 
 -- The middle of its body, which shots fly at.
@@ -95,35 +146,32 @@ local function rockBetween(from: Vector3, to: Vector3, forShot: boolean?): boole
 	return workspace:Raycast(from, direction, params) ~= nil
 end
 
--- A creature or cow out of reach: too far, or with rock or a wall in the way.
-local function outOfReach(
-	attacker: Plant,
-	position: Vector3,
-	radius: number,
-	reach: number
-): boolean
-	return gapTo(attacker, position, radius) > reach
+-- A creature or cow out of reach of a bite: outside the plant's bite area,
+-- or with rock or a wall in the way.
+local function outOfReach(attacker: Plant, position: Vector3, radius: number): boolean
+	return not Combat.areaHolds(attacker, position, radius, PlantsConfig.hitTolerance)
 		or rockBetween(attacker.root.Position, position)
 end
 
 -- Whether an attack can't get to a plant: "far", or "blocked" by rock or a
--- wall; nil if it can. Reach goes from any part of the attacker's body to any
--- part of the victim's (as Aim.reaches does on the attacker's screen).
-local function plantOutOfReach(
-	attacker: Plant,
-	victim: Plant,
-	reach: number,
-	forShot: boolean?
-): string?
+-- wall; nil if it can. Bites and melee power ups reach the attacker's bite
+-- area. A shot goes `shotRange` studs, from any part of the attacker's body
+-- to any part of the victim's (as Aim.reaches does on its screen).
+local function plantOutOfReach(attacker: Plant, victim: Plant, shotRange: number?): string?
 	local middle = victim.root.Position
 	local body = bodyOf(victim)
-	if
-		gapTo(attacker, middle, Plants.radius(victim)) > reach
-		and Aim.bodyGap(bodyOf(attacker), body) > reach
-	then
+	local near
+	if shotRange then
+		near = gapTo(attacker, middle, Plants.radius(victim)) <= shotRange
+			or Aim.bodyGap(bodyOf(attacker), body) <= shotRange
+	else
+		near = Combat.areaHoldsPlant(attacker, victim, PlantsConfig.hitTolerance)
+	end
+	if not near then
 		return "far"
 	end
 	local from = attacker.root.Position
+	local forShot = shotRange ~= nil
 	if not rockBetween(from, middle, forShot) then
 		return nil
 	end
@@ -289,12 +337,10 @@ end
 local function miss(attacker: Plant, point: Vector3?, now: number)
 	attacker.lastBiteAt = now
 	local from = attacker.root.Position
-	local towards = point or (from + attacker.root.CFrame.LookVector)
-	local reach = Bite.reachStuds(CombatConfig, attacker.level) + Plants.radius(attacker)
+	local towards = point or (from + facing(attacker) * MISS_AHEAD)
 	local spot = Aim.missPoint(
-		{ x = from.X, y = from.Y, z = from.Z },
-		{ x = towards.X, y = from.Y + Plants.scale(attacker), z = towards.Z },
-		reach
+		biteArea(attacker, 0),
+		{ x = towards.X, y = from.Y + Plants.scale(attacker), z = towards.Z }
 	)
 	local position = Vector3.new(spot.x, spot.y, spot.z)
 	Effects.sendAll("miss", { position = position, scale = Plants.scale(attacker) })
@@ -302,9 +348,9 @@ local function miss(attacker: Plant, point: Vector3?, now: number)
 end
 
 -- Big plants roar first: everyone sees the head flash and hears it, then
--- after `roarSeconds` the hit lands if the victim is still in `reach` and not
+-- after `roarSeconds` the hit lands if the victim is still in reach and not
 -- protected; otherwise it is a miss.
-local function afterRoar(attacker: Plant, victim: Plant, reach: number, land: () -> ())
+local function afterRoar(attacker: Plant, victim: Plant, land: () -> ())
 	Effects.sendAll("roar", { model = attacker.model, seconds = CombatConfig.roarSeconds })
 	Effects.sound("roar", attacker.root.Position)
 	task.delay(CombatConfig.roarSeconds, function()
@@ -313,7 +359,7 @@ local function afterRoar(attacker: Plant, victim: Plant, reach: number, land: ()
 		end
 		local inReach = victim.alive
 			and victim.root.Parent ~= nil
-			and plantOutOfReach(attacker, victim, reach) == nil
+			and plantOutOfReach(attacker, victim) == nil
 		if inReach and not Plants.isProtected(victim) then
 			land()
 		else
@@ -344,7 +390,6 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 	then
 		return false
 	end
-	local reach = Bite.reachStuds(CombatConfig, attacker.level) + PlantsConfig.hitTolerance
 	-- Attacking from hiding grass gives the plant away.
 	attacker.grassRevealUntil = now + Map.HidingGrass.revealSeconds
 
@@ -357,7 +402,7 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 	if Creatures.isCow(target) then
 		local part = target :: BasePart
 		local size = math.max(part.Size.X, part.Size.Z) / 2
-		if outOfReach(attacker, part.Position, size, reach) then
+		if outOfReach(attacker, part.Position, size) then
 			return false
 		end
 		attacker.lastBiteAt = now
@@ -380,7 +425,7 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 
 	local creature = Creatures.fromInstance(target)
 	if creature then
-		if outOfReach(attacker, creature.part.Position, creature.radius, reach) then
+		if outOfReach(attacker, creature.part.Position, creature.radius) then
 			return false
 		end
 		attacker.lastBiteAt = now
@@ -394,12 +439,12 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 		if victim.model:GetAttribute("Invisible") == true then
 			return false
 		end
-		local stopped = plantOutOfReach(attacker, victim, reach)
+		local stopped = plantOutOfReach(attacker, victim)
 		if stopped then
 			Effects.notify(
 				attacker.player,
 				if stopped == "far"
-					then "Get closer to bite that plant."
+					then "Turn to it or get closer to bite that plant."
 					else "Something is in the way.",
 				"info"
 			)
@@ -415,7 +460,7 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 			return false
 		end
 		if Bite.roars(CombatConfig, attacker.level) then
-			afterRoar(attacker, victim, reach, function()
+			afterRoar(attacker, victim, function()
 				Combat.bitePlant(attacker, victim, 1, "bite")
 			end)
 			return true
@@ -868,8 +913,7 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 	end
 
 	if kind == "melee" then
-		local reach = Bite.reachStuds(CombatConfig, plant.level) + PlantsConfig.hitTolerance
-		if victim == nil or plantOutOfReach(plant, victim, reach) ~= nil then
+		if victim == nil or plantOutOfReach(plant, victim) ~= nil then
 			Effects.notify(plant.player, "Get closer to a plant to use that.", "info")
 			return false
 		end
@@ -883,7 +927,7 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 		local struck = victim :: Plant
 		if Bite.roars(CombatConfig, plant.level) then
 			-- Like a ranged shot, a melee hit dodged during the roar is spent.
-			afterRoar(plant, struck, reach, function()
+			afterRoar(plant, struck, function()
 				Combat.powerUpHit(plant, struck, id, boost)
 			end)
 		else
@@ -891,7 +935,7 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 		end
 	elseif kind == "range" then
 		local range = Bite.rangeStuds(CombatConfig, plant.level) + PlantsConfig.hitTolerance
-		if victim and plantOutOfReach(plant, victim, range, true) ~= nil then
+		if victim and plantOutOfReach(plant, victim, range) ~= nil then
 			victim = nil
 		end
 		fireProjectile(plant, id, victim, boost, point)

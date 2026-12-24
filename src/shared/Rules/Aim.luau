@@ -6,6 +6,8 @@
 	One with a `body` (a list of balls, see bodyAt) is clicked by any of them,
 	and reached from any part of the attacker's own body, `mine` (build 35A:
 	from middle to middle, two big plants nose to nose were out of reach).
+	Bites and melee power ups reach an oval round the attacker instead, its
+	`area` (build 36H, see areaAt).
 ]]
 
 local Aim = {}
@@ -19,8 +21,21 @@ export type Candidate = {
 	radius: number,
 	body: { Ball }?,
 }
--- The attacker's own radius and body.
-export type Mine = { radius: number, body: { Ball } }
+-- Where bites reach, in the world: `front`, `side` and `behind` studs round
+-- (x, z), and `height` over and under y.
+export type Area = {
+	x: number,
+	y: number,
+	z: number,
+	lookX: number,
+	lookZ: number,
+	front: number,
+	side: number,
+	behind: number,
+	height: number,
+}
+-- The attacker's own radius and body, and its bite area if it is biting.
+export type Mine = { radius: number, body: { Ball }, area: Area? }
 export type Point = { x: number, y: number, z: number }
 
 -- Gap from a point to the candidate's edge (0 when inside it).
@@ -79,9 +94,63 @@ function Aim.bodyGap(a: { Ball }, b: { Ball }): number
 	return best
 end
 
--- Whether a plant at `from` reaches the candidate: `reach` from its middle,
--- or for one with a body, `reach` less its own `radius` from edge to edge.
+-- A level's bite area (one of Config/Combat.biteAreas) in the world, for a
+-- plant of `scale` with its root part at (x, y, z), facing (lookX, lookZ), a
+-- flat unit direction. `extra` studs are added all round.
+function Aim.areaAt(
+	oval: any,
+	scale: number,
+	height: number,
+	x: number,
+	y: number,
+	z: number,
+	lookX: number,
+	lookZ: number,
+	extra: number?
+): Area
+	local more = extra or 0
+	local ahead = oval.ahead * scale
+	return {
+		x = x + lookX * ahead,
+		y = y,
+		z = z + lookZ * ahead,
+		lookX = lookX,
+		lookZ = lookZ,
+		front = oval.front + more,
+		side = oval.side + more,
+		behind = oval.behind + more,
+		height = height + more,
+	}
+end
+
+-- A flat spot as seen from the middle of an area's oval: how far ahead and
+-- to the side it is, as shares of the oval's size grown by `radius` (the
+-- oval's edge is 1 away).
+local function inOval(area: Area, x: number, z: number, radius: number): (number, number)
+	local dx, dz = x - area.x, z - area.z
+	local ahead = dx * area.lookX + dz * area.lookZ - (area.front - area.behind) / 2
+	local aside = dz * area.lookX - dx * area.lookZ
+	return ahead / ((area.front + area.behind) / 2 + radius), aside / (area.side + radius)
+end
+
+-- Whether any part of the candidate is in a bite area.
+function Aim.inArea(area: Area, candidate: Candidate): boolean
+	for _, ball in candidate.body or { candidate :: any } do
+		local u, v = inOval(area, ball.x, ball.z, ball.radius)
+		if u * u + v * v <= 1 and math.abs(ball.y - area.y) - ball.radius <= area.height then
+			return true
+		end
+	end
+	return false
+end
+
+-- Whether a plant at `from` reaches the candidate: in its bite `area`, or
+-- without one `reach` from its middle, or for a candidate with a body `reach`
+-- less its own `radius` from edge to edge.
 function Aim.reaches(candidate: Candidate, from: Point, reach: number, mine: Mine?): boolean
+	if mine and mine.area then
+		return Aim.inArea(mine.area, candidate)
+	end
 	if Aim.gap(candidate, from) <= reach then
 		return true
 	end
@@ -127,12 +196,14 @@ function Aim.pickOnRay(
 end
 
 -- The nearest candidate within `reach` of `from` (phones highlight this one,
--- since there is no mouse to hover with).
+-- since there is no mouse to hover with). With a bite area it is the nearest
+-- to what bites, which on big plants is the head.
 function Aim.nearest(candidates: { Candidate }, from: Point, reach: number, mine: Mine?): Candidate?
 	local best: Candidate? = nil
 	local bestGap = math.huge
+	local middle = if mine and mine.area then mine.area :: Point else from
 	for _, candidate in candidates do
-		local gap = Aim.gap(candidate, from)
+		local gap = Aim.gap(candidate, middle)
 		if gap < bestGap and Aim.reaches(candidate, from, reach, mine) then
 			best, bestGap = candidate, gap
 		end
@@ -140,16 +211,24 @@ function Aim.nearest(candidates: { Candidate }, from: Point, reach: number, mine
 	return best
 end
 
--- Where a miss lands: the clicked point, pulled in to `reach` from the plant
--- (flat distance), so a snap at the air happens in front of the plant.
-function Aim.missPoint(from: Point, point: Point, reach: number): Point
-	local dx, dz = point.x - from.x, point.z - from.z
-	local flat = math.sqrt(dx * dx + dz * dz)
-	if flat <= reach or flat < 0.001 then
+-- Where a miss lands: the clicked point, pulled in towards the plant to the
+-- edge of its bite area, so a snap at the air happens where it could bite.
+function Aim.missPoint(area: Area, point: Point): Point
+	local u, v = inOval(area, point.x, point.z, 0)
+	if u * u + v * v <= 1 then
 		return point
 	end
-	local scale = reach / flat
-	return { x = from.x + dx * scale, y = point.y, z = from.z + dz * scale }
+	-- Along the line from the area's own point (u0, 0) to the click, how much
+	-- of the way the edge is.
+	local u0 = inOval(area, area.x, area.z, 0)
+	local du = u - u0
+	local a, b, c = du * du + v * v, u0 * du, u0 * u0 - 1
+	local share = (math.sqrt(b * b - a * c) - b) / a
+	return {
+		x = area.x + (point.x - area.x) * share,
+		y = point.y,
+		z = area.z + (point.z - area.z) * share,
+	}
 end
 
 return table.freeze(Aim)

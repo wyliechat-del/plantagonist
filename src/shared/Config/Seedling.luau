@@ -110,7 +110,7 @@ Seedling.bite = table.freeze({
 	sink = 0.6,
 	-- The neck reaches from this far over the soil, at least `shortest`
 	-- and at most `longest`; the head stays `lowest` off the ground.
-	-- `longest` covers today's bite reach (Combat.biteReachBaseStuds).
+	-- `longest` covers the front of its bite area (Combat.biteAreas).
 	fromHeight = 0.5,
 	shortest = 1.6,
 	longest = 14,

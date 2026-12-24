@@ -42,7 +42,6 @@ local ShrubosaurusModel = require(ReplicatedStorage.Shared.Config.ShrubosaurusMo
 local Snaposaurus = require(ReplicatedStorage.Shared.Config.Snaposaurus)
 local SnaposaurusModel = require(ReplicatedStorage.Shared.Config.SnaposaurusModel)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
-local BiteRules = require(ReplicatedStorage.Shared.Rules.Bite)
 local BudteryxMotion = require(ReplicatedStorage.Shared.Rules.BudteryxMotion)
 local BushiraptorMotion = require(ReplicatedStorage.Shared.Rules.BushiraptorMotion)
 local EvolutionRules = require(ReplicatedStorage.Shared.Rules.Evolution)
@@ -150,10 +149,14 @@ type State = {
 local states: { [Model]: State } = {}
 
 -- The balls over a plant's body that can be aimed at (Config/Plants.bodies).
-function Seedlings.body(root: BasePart, level: number): { Aim.Ball }
-	local at, look = root.Position, root.CFrame.LookVector
+local function facing(root: BasePart): Vector3
+	local look = root.CFrame.LookVector
 	local flat = Vector3.new(look.X, 0, look.Z)
-	flat = if flat.Magnitude > 0.01 then flat.Unit else Vector3.zAxis
+	return if flat.Magnitude > 0.01 then flat.Unit else Vector3.zAxis
+end
+
+function Seedlings.body(root: BasePart, level: number): { Aim.Ball }
+	local at, look = root.Position, facing(root)
 	return Aim.bodyAt(
 		PlantsConfig.bodies[level],
 		PlantsConfig.scaleByLevel[level],
@@ -161,10 +164,27 @@ function Seedlings.body(root: BasePart, level: number): { Aim.Ball }
 		at.X,
 		at.Y,
 		at.Z,
-		flat.X,
-		flat.Z
+		look.X,
+		look.Z
 	)
 end
+
+-- Where its bites reach (Config/Combat.biteAreas).
+function Seedlings.biteArea(root: BasePart, level: number): Aim.Area
+	local at, look = root.Position, facing(root)
+	local scale = PlantsConfig.scaleByLevel[level]
+	return Aim.areaAt(
+		Combat.biteAreas[level],
+		scale,
+		Combat.biteHeightStuds + PlantsConfig.radiusAtScale1 * scale,
+		at.X,
+		at.Y,
+		at.Z,
+		look.X,
+		look.Z
+	)
+end
+
 -- Your character, once it has started its starting animation. (Kept here, not
 -- in a weak table, which can forget it while it wears a placeholder.)
 local begun: Model? = nil
@@ -1221,13 +1241,9 @@ function Seedlings.bite(model: Instance?, target: Instance?, point: Vector3?): b
 	else
 		local level = model:GetAttribute("PlantLevel")
 		local mine = if type(level) == "number" then level else 1
-		local reach = BiteRules.reachStuds(Combat, mine)
-			+ PlantsConfig.radiusAtScale1 * PlantsConfig.scaleByLevel[mine]
-		local from = root.Position
 		local spot = Aim.missPoint(
-			{ x = from.X, y = from.Y, z = from.Z },
-			{ x = at.X, y = from.Y + PlantsConfig.scaleByLevel[mine], z = at.Z },
-			reach
+			Seedlings.biteArea(root, mine),
+			{ x = at.X, y = root.Position.Y + PlantsConfig.scaleByLevel[mine], z = at.Z }
 		)
 		at = Vector3.new(spot.x, spot.y, spot.z)
 	end

@@ -125,11 +125,6 @@ local function slotPowerUp(index: number): (string?, string?)
 	return id, if creature then creature.kind else nil
 end
 
--- Reach from the plant's edge for a bite, or for the primed power up.
-local function biteReach(): number
-	return Bite.reachStuds(CombatConfig, myLevel()) + plantRadius(myLevel())
-end
-
 local function primedKind(): string?
 	if primedSlot == nil then
 		return nil
@@ -138,11 +133,12 @@ local function primedKind(): string?
 	return kind
 end
 
-local function primedReach(): number
-	if primedKind() == "range" then
-		return Bite.rangeStuds(CombatConfig, myLevel()) + plantRadius(myLevel())
-	end
-	return biteReach()
+-- How far the primed ranged power up shoots; nil for bites and melee, which
+-- reach your bite area.
+local function primedRange(): number?
+	return if primedKind() == "range"
+		then Bite.rangeStuds(CombatConfig, myLevel()) + plantRadius(myLevel())
+		else nil
 end
 
 local function screenRay(position: Vector2, isTouch: boolean): Ray?
@@ -156,25 +152,34 @@ local function screenRay(position: Vector2, isTouch: boolean): Ray?
 		else camera:ViewportPointToRay(position.X, position.Y)
 end
 
--- Your own plant's body, which reaches other plants from any part of it.
-local function myBody(root: BasePart?): Aim.Mine?
+-- Your own plant: its body, which shoots from any part of it, and for a bite
+-- (no `range`) its bite area.
+local function myReach(root: BasePart?, range: number?): Aim.Mine?
+	if root == nil then
+		return nil
+	end
 	local level = myLevel()
-	return if root then { radius = plantRadius(level), body = Seedlings.body(root, level) } else nil
+	return {
+		radius = plantRadius(level),
+		body = Seedlings.body(root, level),
+		area = if range then nil else Seedlings.biteArea(root, level),
+	}
 end
 
--- What a click at `ray` picks: the target in `reach`, or else what was
--- clicked out of reach, and the world point under the click.
+-- What a click at `ray` picks: the target within `range` studs, or with none
+-- in your bite area, or else what was clicked out of reach, and the world point under the click.
 local function pickAt(
 	ray: Ray,
 	plantsOnly: boolean,
-	reach: number,
+	range: number?,
 	slack: number
 ): (Instance?, Instance?, Vector3)
 	local root = myRoot()
 	local list = candidates(plantsOnly)
 	local origin, direction = point(ray.Origin), point(ray.Direction.Unit)
 	local from = if root then point(root.Position) else origin
-	local inReach = Aim.pickOnRay(list, origin, direction, from, reach, slack, myBody(root))
+	local inReach =
+		Aim.pickOnRay(list, origin, direction, from, range or 0, slack, myReach(root, range))
 	local anything = inReach or Aim.pickOnRay(list, origin, direction, from, HUGE_REACH, slack)
 
 	local params = RaycastParams.new()
@@ -203,7 +208,7 @@ local function clickAt(ray: Ray, isTouch: boolean)
 	end
 	local kind = primedKind()
 	if primedSlot and (kind == "range" or kind == "melee") then
-		local target, _, worldPoint = pickAt(ray, true, primedReach(), slack)
+		local target, _, worldPoint = pickAt(ray, true, primedRange(), slack)
 		-- Ranged attacks fire toward the click even if nothing is there.
 		if kind == "range" or target then
 			Seedlings.stir(player.Character)
@@ -213,7 +218,7 @@ local function clickAt(ray: Ray, isTouch: boolean)
 		end
 		-- A primed melee attack waits for a plant; this click is a normal bite.
 	end
-	local target, outOfReach, worldPoint = pickAt(ray, false, biteReach(), slack)
+	local target, outOfReach, worldPoint = pickAt(ray, false, nil, slack)
 	if target or not outOfReach then
 		-- The neck goes out at once; the server checks the bite itself.
 		if Seedlings.bite(player.Character, target, worldPoint) then
@@ -234,7 +239,7 @@ local function clickAt(ray: Ray, isTouch: boolean)
 		Remotes.event("Bite"):FireServer(nil, worldPoint)
 	elseif outOfReach:IsA("Model") then
 		-- A plant too far away: say so, or it looks like it can't be bitten.
-		Hud.message("Get closer to bite that plant.", "info")
+		Hud.message("Turn to it or get closer to bite that plant.", "info")
 	end
 end
 
@@ -433,15 +438,20 @@ end
 local function updateHighlight()
 	local root = myRoot()
 	local plantsOnly = primedSlot ~= nil
-	local reach = primedReach()
+	local range = primedRange()
 	local target: Instance? = nil
 	if root and UserInputService.MouseEnabled then
 		local ray = screenRay(UserInputService:GetMouseLocation(), false)
 		if ray then
-			target = pickAt(ray, plantsOnly, reach, ControlsConfig.clickSlackStuds)
+			target = pickAt(ray, plantsOnly, range, ControlsConfig.clickSlackStuds)
 		end
 	elseif root then
-		local best = Aim.nearest(candidates(plantsOnly), point(root.Position), reach, myBody(root))
+		local best = Aim.nearest(
+			candidates(plantsOnly),
+			point(root.Position),
+			range or 0,
+			myReach(root, range)
+		)
 		target = if best then best.key else nil
 	end
 	local colour =

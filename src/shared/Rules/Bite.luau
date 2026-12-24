@@ -100,10 +100,6 @@ function Bite.escapeUntil(combat: any, now: number): number
 	return now + combat.escapeSeconds
 end
 
-function Bite.reachStuds(combat: any, level: number): number
-	return combat.biteReachBaseStuds + combat.biteReachStudsPerLevel * level
-end
-
 function Bite.rangeStuds(combat: any, level: number): number
 	return combat.rangeBaseStuds + combat.rangeStudsPerLevel * level
 end

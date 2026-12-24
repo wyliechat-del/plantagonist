@@ -34,11 +34,21 @@ Combat.rangeBaseStuds = 150
 Combat.rangeStudsPerLevel = 0
 Combat.projectileStudsPerSecond = 37.5
 
--- Bite and melee reach from the plant's edge, the same for creatures and
--- plants and for every level since playtest 3 (big plants still reach a bit
--- further from their centre because they are wider).
-Combat.biteReachBaseStuds = 9
-Combat.biteReachStudsPerLevel = 0
+-- Where bites and melee power ups reach at each level (build 36H, from the
+-- ovals Wylie drew): an oval on the ground that turns with the plant. It
+-- reaches `front`, `behind` and at its widest `side` studs from a point
+-- `ahead` of the plant's middle to its target's edge. `ahead` is at scale 1:
+-- levels 1 to 4 reach from their body, 5 and 6 from their main head.
+Combat.biteAreas = table.freeze({
+	table.freeze({ ahead = 0, front = 10, side = 6, behind = 3 }),
+	table.freeze({ ahead = 0, front = 11, side = 7, behind = 3.5 }),
+	table.freeze({ ahead = 0, front = 12, side = 8, behind = 4 }),
+	table.freeze({ ahead = 0, front = 15, side = 12, behind = 6 }),
+	table.freeze({ ahead = 6, front = 18, side = 14, behind = 9 }),
+	table.freeze({ ahead = 6.7, front = 20, side = 15, behind = 10 }),
+})
+-- How far over and under the plant's edge they reach.
+Combat.biteHeightStuds = 9
 
 -- Big plants (from `roarFromLevel`) roar for `roarSeconds` before a bite or
 -- melee hit on a plant lands, so small plants can dart in and out. Bites on

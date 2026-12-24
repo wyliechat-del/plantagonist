@@ -1,6 +1,5 @@
 local Plants = require("../src/shared/Config/Plants")
 local Combat = require("../src/shared/Config/Combat")
-local Bite = require("../src/shared/Rules/Bite")
 local Aim = require("../src/shared/Rules/Aim")
 
 local origin = { x = 0, y = 0, z = 0 }
@@ -52,12 +51,87 @@ return function(t)
 		t.expectEqual(Aim.nearest({ candidates[3] }, origin, 10), nil)
 	end)
 
-	t.test("a miss lands within reach", function()
-		local near = Aim.missPoint(origin, { x = 3, y = 1, z = 0 }, 5)
-		t.expectEqual(near.x, 3)
-		local far = Aim.missPoint(origin, { x = 0, y = 2, z = -20 }, 5)
-		t.expectEqual(far.z, -5)
-		t.expectEqual(far.y, 2)
+	-- A level's bite area with its root over the origin, facing -z.
+	local function area(level: number, extra: number?)
+		local scale = Plants.scaleByLevel[level]
+		local height = Combat.biteHeightStuds + Plants.radiusAtScale1 * scale
+		local y = Plants.rootHeight * scale
+		return Aim.areaAt(Combat.biteAreas[level], scale, height, 0, y, 0, 0, -1, extra)
+	end
+
+	t.test("a miss lands within the bite area", function()
+		for level, oval in Combat.biteAreas do
+			local a = area(level)
+			local near = Aim.missPoint(a, { x = 1, y = 1, z = a.z })
+			t.expectEqual(near.x, 1)
+			local ahead = Aim.missPoint(a, { x = 0, y = 2, z = -90 })
+			t.expect(math.abs(a.z - ahead.z - oval.front) < 1e-6 and ahead.y == 2)
+			local back = Aim.missPoint(a, { x = 0, y = 2, z = 90 })
+			t.expect(math.abs(back.z - a.z - oval.behind) < 1e-6)
+			-- To the side it stops on the oval's edge, on the way to the click.
+			local spot = Aim.missPoint(a, { x = 50, y = 2, z = a.z - 30 })
+			t.expect(math.abs((a.z - spot.z) / spot.x - 0.6) < 1e-6)
+			local ball = { key = 1, x = spot.x, y = 2, z = spot.z, radius = 0.01 }
+			t.expect(Aim.inArea(a, ball))
+			ball.x += 0.1
+			t.expect(not Aim.inArea(a, ball))
+		end
+	end)
+
+	t.test("bites reach an oval: far in front, less to the sides and behind", function()
+		t.expectEqual(#Combat.biteAreas, #Plants.scaleByLevel)
+		for level, oval in Combat.biteAreas do
+			local a = area(level)
+			local middle = a.z - (oval.front - oval.behind) / 2
+			local function holds(x: number, z: number, y: number?): boolean
+				return Aim.inArea(a, { key = 1, x = x, y = y or 1, z = z, radius = 1 })
+			end
+			-- To the target's edge, so a ball of 1 stud adds 1.
+			t.expect(holds(0, a.z - oval.front - 0.9) and not holds(0, a.z - oval.front - 1.1))
+			t.expect(holds(0, a.z + oval.behind + 0.9) and not holds(0, a.z + oval.behind + 1.1))
+			for _, s in { -1, 1 } do
+				t.expect(holds(s * (oval.side + 0.9), middle))
+				t.expect(not holds(s * (oval.side + 1.1), middle))
+			end
+			t.expect(holds(0, middle, a.y + a.height) and not holds(0, middle, a.y + a.height + 2))
+			t.expect(oval.front > oval.side and oval.side > oval.behind)
+			-- The server allows a bit more.
+			local more = area(level, 4)
+			t.expect(
+				Aim.inArea(more, { key = 1, x = 0, y = 1, z = a.z - oval.front - 4, radius = 1 })
+			)
+		end
+	end)
+
+	t.test("levels 1 to 4 bite from the body, 5 and 6 from the main head", function()
+		for level, oval in Combat.biteAreas do
+			if level <= 4 then
+				t.expectEqual(oval.ahead, 0)
+			else
+				local balls = Plants.bodies[level]
+				t.expectEqual(oval.ahead, balls[#balls].ahead)
+			end
+		end
+	end)
+
+	t.test("the area turns with the plant", function()
+		local oval = Combat.biteAreas[6]
+		local a = Aim.areaAt(oval, 1, 10, 0, 0, 0, 1, 0)
+		local function holds(x: number, z: number): boolean
+			return Aim.inArea(a, { key = 1, x = x, y = 0, z = z, radius = 0 })
+		end
+		t.expect(holds(oval.ahead + oval.front - 0.1, 0) and not holds(-oval.front, 0))
+		t.expect(holds(oval.ahead + 5, oval.side - 0.1) and not holds(0, oval.front))
+	end)
+
+	t.test("on a phone a big plant aims at what is nearest its head", function()
+		local a = area(6)
+		local list = {
+			{ key = "feet", x = 0, y = 1, z = a.z + 9, radius = 1 },
+			{ key = "head", x = 0, y = 1, z = a.z - 3, radius = 1 },
+		}
+		local best = Aim.nearest(list, origin, 0, { radius = 1, body = {}, area = a })
+		t.expectEqual(best and best.key, "head")
 	end)
 
 	t.test("a plant is clicked anywhere on its body, at every level", function()
@@ -113,12 +187,9 @@ return function(t)
 				Plants.radiusAtScale1 * scale,
 				y
 		end
-		local mine, myRadius, myY = body(mineLevel, 0, 0)
 		local theirs, radius, y = body(level, math.rad(turn), -apart)
 		local plant = { key = level, x = 0, y = y, z = -apart, radius = radius, body = theirs }
-		local reach = Bite.reachStuds(Combat, mineLevel) + myRadius
-		local from = { x = 0, y = myY, z = 0 }
-		return Aim.reaches(plant, from, reach, { radius = myRadius, body = mine })
+		return Aim.reaches(plant, origin, 0, { radius = 1, body = {}, area = area(mineLevel) })
 	end
 
 	t.test("every level can bite every other with their noses touching", function()
@@ -141,8 +212,26 @@ return function(t)
 	end)
 
 	t.test("reach still ends", function()
-		t.expect(duel(5, 5, 35, 180), "two Bushiraptors facing")
-		t.expect(not duel(5, 5, 45, 180), "too far")
+		t.expect(duel(5, 5, 45, 180), "two Bushiraptors facing")
+		t.expect(not duel(5, 5, 50, 180), "too far")
 		t.expect(duel(1, 1, 10, 180) and not duel(1, 1, 14, 180), "two Seedlings")
+	end)
+
+	t.test("a small plant can sneak up behind a big one", function()
+		for mine = 4, 6 do
+			for level = 1, 3 do
+				-- The small one is behind, and near enough to bite.
+				local behind = -10
+				t.expect(not duel(mine, level, behind, 0), `{mine} can't bite {level} behind it`)
+			end
+		end
+	end)
+
+	t.test("shots still go from any part of the body", function()
+		local mine = { { x = 0, y = 0, z = -10, radius = 1 } }
+		local body = { { x = 0, y = 0, z = -19, radius = 1 } }
+		local plant = { key = 1, x = 0, y = 0, z = -30, radius = 1, body = body }
+		t.expect(Aim.reaches(plant, origin, 8, { radius = 1, body = mine }))
+		t.expect(not Aim.reaches(plant, origin, 7, { radius = 1, body = mine }))
 	end)
 end

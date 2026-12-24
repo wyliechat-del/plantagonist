@@ -99,11 +99,9 @@ return function(t)
 		t.expect(Bite.canBite(Combat, 21.5, nil, safeUntil))
 	end)
 
-	t.test("range and reach are the same for every level", function()
+	t.test("range is the same for every level", function()
 		t.expectEqual(Bite.rangeStuds(Combat, 1), 150)
 		t.expectEqual(Bite.rangeStuds(Combat, 6), 150)
-		t.expectEqual(Bite.reachStuds(Combat, 1), 9)
-		t.expectEqual(Bite.reachStuds(Combat, 6), 9)
 		-- A full range shot takes 4 seconds (build 18).
 		t.expectEqual(Bite.flightSeconds(Combat, 150), 4)
 	end)
