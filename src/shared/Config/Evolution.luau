@@ -214,7 +214,7 @@ Evolution.byLevel = table.freeze({
 			fall = 0.2,
 			size = 2.3,
 			-- From this far behind its middle to this far ahead of it.
-			along = table.freeze({ -0.55, 0.95 }),
+			along = table.freeze({ -0.5, 0.85 }),
 		}),
 	}),
 })

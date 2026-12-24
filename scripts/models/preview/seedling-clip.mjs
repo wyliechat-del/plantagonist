@@ -76,8 +76,8 @@ function camera({ t, at }) {
     if (clip === "bite") return { ...base, azimuth: 66, elevation: 8, distance: 45, aim: [0, 5.2, -6.6] };
     if (clip === "fly") return { ...base, azimuth: k([0, 58], [2, 58], [4.2, 118], [6.2, 118], [8, 58]), elevation: k([0, 8], [2, 8], [4.2, 22], [6.2, 22], [8, 8]),
       distance: k([0, 42], [2, 42], [3.6, 46], [6.2, 46], [8, 42]), aim: [0, 5.2 + at[1] * 0.9, at[2] - 1.2] };
-    if (clip === "sleep") return { ...base, azimuth: 52, elevation: 12, distance: 41, aim: [0, 4.6, -1.8] };
-    if (clip === "evolve") return { ...base, azimuth: 58, elevation: 8, distance: k([0, 33], [1.6, 33], [3.6, 42]), aim: [0, k([0, 4], [1.7, 4], [3.6, 5.6]), -1.8] };
+    if (clip === "sleep") return { ...base, azimuth: 52, elevation: 12, distance: 41, aim: [0, 4.6, -1.2] };
+    if (clip === "evolve") return { ...base, azimuth: 58, elevation: 8, distance: 41, aim: [0, 5.8, -1.8] };
     if (clip === "walk") return { ...base, azimuth: k([0, 56], [2.8, 56], [5.2, 90], [8, 90]), elevation: k([0, 9], [2.8, 9], [5.2, 5]), distance: 41, aim: [0, 5.4, at[2] - 1.6] };
     return { ...base, azimuth: 60, elevation: 8, distance: 41, aim: [0, 5.4, -1.8] };
   }

@@ -69,6 +69,9 @@ return function(t)
 		end
 		t.expect(lying.Head.p.y < 1.4, `its head is {lying.Head.p.y} up`)
 		t.expect(lying.Pot.p.y < 4.2, `its hips are {lying.Pot.p.y} up`)
+		-- Curled round: the head is beside the body, facing the tail.
+		t.expect(lying.Head.p.x > 2.5, `its head is {lying.Head.p.x} to the side`)
+		t.expect(lying.Head.p.z > lying.Spine22.p.z, "its head faces back")
 		for name, f in lying do
 			t.expect(f.p.y > -0.01, `{name} is in the ground`)
 		end

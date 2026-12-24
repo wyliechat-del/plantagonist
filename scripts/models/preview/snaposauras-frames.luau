@@ -54,7 +54,7 @@ local SPEED = {
 local FLY = { from = 1.2, sink = 4.4, top = 8, down = 5.2 }
 
 -- "sleep": when it lies down and when it wakes.
-local SLEEP, WAKE = 0.4, 11.3
+local SLEEP, WAKE = 0.4, 11.6
 -- "evolve": when the change starts, and the Bushiraptor it grows out of.
 local EVOLVE = 0.5
 local CHANGE = EvolutionRules.forLevel(Evolution, 6)

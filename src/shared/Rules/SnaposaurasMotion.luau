@@ -427,6 +427,7 @@ function SnaposaurasMotion.sleep(
 		kneel = kneel,
 		lay = lay,
 		tail = over(Z.tail),
+		neck = over(Z.neck),
 		eyes = track(t, { { Z.eyes[1], 0 }, { Z.eyes[2], 1 } })
 			* (if woke then track(woke, { { 0, 1 }, { Z.wakeEyes, 0 } }) else 1),
 		-- One foot shuffles in, then the other.
@@ -448,11 +449,11 @@ function SnaposaurasMotion.sleep(
 	state.waveAt -= slower * A.waveRate
 	state.vineAt -= slower * V.rate
 	c.vineWave = lerp(c.vineWave, Z.vineWave, lay)
-	local low = vec(Z.low)
 	for k, arm in c.arms do
 		arm.at *= lerp(1, Z.wave, lay)
 		if k > 2 then
-			arm.at += v3(low.x * SIDE[k], low.y, low.z) * lay
+			local low = vec(if k == 4 then Z.overHead else Z.low)
+			arm.at += v3(low.x * SIDE[k], low.y, low.z) * (if k == 4 then kneel else lay)
 		end
 		arm.gape = lerp(arm.gape, Z.gape, lay)
 	end
@@ -621,7 +622,7 @@ function SnaposaurasMotion.step(
 			up = lerp(up, rad(track(share, Z.lie)), much)
 			local tip = max(S.hip - share, 0) / S.hip
 			yaw += Z.curl * tip ^ Z.curlLate * sleep.tail
-			yaw += Z.neckCurl * smooth(max(share - S.chestTo, 0) / (1 - S.chestTo)) * sleep.lay
+			yaw += Z.neckCurl * smooth(max(share - Z.neckFrom, 0) / (1 - Z.neckFrom)) * sleep.neck
 		end
 		if grow then
 			local much = if share > S.chestTo
@@ -763,6 +764,7 @@ function SnaposaurasMotion.step(
 	head = spin(head, head.z, rad(c.headLean))
 	if sleep then
 		head = spin(head, head.x, rad(Z.headUp * sleep.lay))
+		head = spin(head, head.z, rad(Z.headRoll * sleep.neck))
 	end
 	bones.Head = head
 	-- Eyes that are out are back inside the skull.

@@ -10,8 +10,9 @@
 
 local Snaposauras = {}
 
--- Level 6 is character scale 2.6, so one unit is 2.6 studs in the game.
-Snaposauras.studsPerUnit = 1
+-- Level 6 is character scale 2.6, so this makes it 1.1 times as long as the
+-- Bushiraptor, nose to tail (Wylie), at 32 studs.
+Snaposauras.studsPerUnit = 0.68
 
 -- What Rules/SeedlingMotion.game needs. It has its own body height.
 Snaposauras.stand = 0
@@ -294,7 +295,8 @@ Snaposauras.sleep = table.freeze({
 	kneel = table.freeze({ 0.1, 1.6 }),
 	lay = table.freeze({ 0.6, 2.2 }),
 	tail = table.freeze({ 0.8, 2.9 }),
-	eyes = table.freeze({ 2.1, 3.0 }),
+	neck = table.freeze({ 0.8, 3.1 }),
+	eyes = table.freeze({ 2.8, 3.7 }),
 	-- Waking goes the other way.
 	wake = 1.1,
 	wakeEyes = 0.35,
@@ -319,11 +321,16 @@ Snaposauras.sleep = table.freeze({
 		table.freeze({ 1, -4 }),
 	}),
 	headUp = 24,
-	-- The tail's tip and the neck curl round this far (degrees). The tail goes
-	-- straight back past the legs first; more `curlLate`, further.
+	-- It rolls over this far, so its antlers lean away from the petals.
+	headRoll = 22,
+	-- The tail's tip and the neck curl round this far (degrees), both to the
+	-- same side, so the head rests beside the body (Wylie). The tail goes
+	-- straight back past the legs first; more `curlLate`, further. The neck's
+	-- curl starts at this share of the way from the tail's tip to the head.
 	curl = 135,
 	curlLate = 2.4,
-	neckCurl = 16,
+	neckCurl = -145,
+	neckFrom = 0.66,
 	-- Slow, deep breaths: how many a second, and how far the back lifts.
 	breathRate = 0.24,
 	heave = 0.24,
@@ -337,6 +344,8 @@ Snaposauras.sleep = table.freeze({
 	-- keep apart.
 	vineLate = 0.45,
 	low = table.freeze({ 1.3, 2.0, 0.2 }),
+	-- The one on the head's side keeps over its antlers.
+	overHead = table.freeze({ 2.6, 4.4, 0.4 }),
 	gape = 3,
 	-- The eyes sink back into the skull as they go out.
 	eyesBack = 0.8,
