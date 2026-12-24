@@ -17,6 +17,8 @@ local Saplodocus = require("../src/shared/Config/Saplodocus")
 local SaplodocusModel = require("../src/shared/Config/SaplodocusModel")
 local Shrubosaurus = require("../src/shared/Config/Shrubosaurus")
 local ShrubosaurusModel = require("../src/shared/Config/ShrubosaurusModel")
+local Snaposauras = require("../src/shared/Config/Snaposauras")
+local SnaposaurasModel = require("../src/shared/Config/SnaposaurasModel")
 local SeedlingModel = require("../src/shared/Config/SeedlingModel")
 
 local U16 = 5123
@@ -63,6 +65,7 @@ return function(t)
 			{ config = Saplodocus, model = SaplodocusModel },
 			{ config = Shrubosaurus, model = ShrubosaurusModel },
 			{ config = Bushiraptor, model = BushiraptorModel },
+			{ config = Snaposauras, model = SnaposaurasModel },
 		}
 	do
 		local config, rest = look.config, look.model.rest
@@ -89,7 +92,9 @@ return function(t)
 				place(config.topBone),
 				rest.LegR1[1],
 				rest.LegR1[2],
-				rest[config.topBone][2]
+				rest[config.topBone][2],
+				rest.LegR1[3],
+				rest[config.topBone][3]
 			)
 			assert(found, "the bones don't fit")
 			t.expect(math.abs(found.scale - 1) < 1e-4)
@@ -98,4 +103,31 @@ return function(t)
 			t.expect(vector.magnitude(found.x - vector.create(1, 0, 0)) < 1e-4)
 		end)
 	end
+
+	t.test(
+		"Rig: finds a model again that was scaled, turned and moved, from a bone that leans back",
+		function()
+			local x, y = vector.create(0.6, 0, 0.8), vector.create(0.48, 0.8, -0.36)
+			local z = vector.cross(x, y)
+			local at, size = vector.create(5, -3, 9), 2.5
+			local function place(p: { number })
+				return at + (x * p[1] + y * p[2] + z * p[3]) * size
+			end
+			local found = Rig.solve(
+				place({ 1, 6.9, 0.6 }),
+				place({ -1, 6.9, 0.6 }),
+				place({ 0, 12.6, 6.4 }),
+				1,
+				6.9,
+				12.6,
+				0.6,
+				6.4
+			)
+			assert(found, "the bones don't fit")
+			t.expect(math.abs(found.scale - size) < 1e-4)
+			t.expect(vector.magnitude(found.origin - at) < 1e-3)
+			t.expect(vector.magnitude(found.y - y) < 1e-4)
+			t.expect(vector.magnitude(found.z - z) < 1e-4)
+		end
+	)
 end

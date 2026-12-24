@@ -1,7 +1,7 @@
 --[[
-	The Snaposauras Rex (level 6): how it moves. The motion is
-	Rules/SnaposaurasMotion; bone places are in Config/SnaposaurasModel. Not in
-	the game yet.
+	The Snaposauras Rex (level 6) in the game (build 36): its imported model
+	and how it moves. The motion is Rules/SnaposaurasMotion; bone places are in
+	Config/SnaposaurasModel.
 
 	Distances are in the model's own units, times in seconds, angles in
 	degrees. Places are { to the right, up, back }, so ahead is less than 0.
@@ -9,6 +9,44 @@
 ]]
 
 local Snaposauras = {}
+
+-- Imported from models/plants/Snaposauras.glb into ServerStorage under this
+-- name. Without it, level 6 keeps the placeholder look.
+Snaposauras.model = "Snaposauras"
+Snaposauras.bonePrefix = "Bone"
+-- The tail's tip, the highest bone in the middle.
+Snaposauras.topBone = "Spine1"
+Snaposauras.unskinned = table.freeze({})
+Snaposauras.levels = table.freeze({ 6 })
+Snaposauras.wakeOnly = table.freeze({})
+Snaposauras.lineEnding = "Line"
+
+Snaposauras.anchors = table.freeze({
+	PlantHead = table.freeze({ bone = "Head", size = 1.9 }),
+	PlantPot = table.freeze({ bone = "Pot", size = 1.8 }),
+	PlantChest = table.freeze({ bone = "Chest", size = 1 }),
+})
+Snaposauras.points = table.freeze({
+	Head = table.freeze({ anchor = "PlantHead", at = { 0, 1.2, -0.8 } }),
+	Jaw = table.freeze({ anchor = "PlantHead", at = { 0, -0.7, -2.2 } }),
+	Back = table.freeze({ anchor = "PlantPot", at = { 0, 1.2, 0.5 } }),
+	Tail = table.freeze({ anchor = "PlantPot", at = { 0, 3.3, 3.2 } }),
+	Hands = table.freeze({ anchor = "PlantChest", at = { 1.9, -0.8, 0 } }),
+	Feet = table.freeze({ anchor = "PlantPot", at = { 0, -6.2, 0 } }),
+})
+-- The burning heart in its ribs lights them. `range` is in studs.
+Snaposauras.lights = table.freeze({
+	Heart = table.freeze({
+		anchor = "PlantChest",
+		at = { 0, -0.97, 0.65 },
+		colour = { 255, 138, 32 },
+		brightness = 2,
+		range = 10,
+	}),
+})
+Snaposauras.footSearch = 1
+Snaposauras.footRate = 18
+Snaposauras.terrainLift = 0.25
 
 -- Level 6 is character scale 2.6, so this makes it 1.1 times as long as the
 -- Bushiraptor, nose to tail (Wylie), at 32 studs.
@@ -310,6 +348,13 @@ Snaposauras.bite = table.freeze({
 	its tentacles waving all the while (Wylie). Times are seconds from the
 	start, or from when it wakes.
 ]]
+-- It has stood still for `after` seconds (as in Config/Seedling.bored), and
+-- turns to face its player. It sleeps until it does something.
+Snaposauras.bored = table.freeze({
+	after = 5,
+	turnSeconds = 0.45,
+	stop = math.huge,
+})
 Snaposauras.sleep = table.freeze({
 	kneel = table.freeze({ 0.1, 1.6 }),
 	lay = table.freeze({ 0.6, 2.2 }),

@@ -111,11 +111,14 @@ Plants.bodies = table.freeze({
 		table.freeze({ up = 4.6, ahead = -2.4, radius = 1.2 }),
 		table.freeze({ up = 5, ahead = 6, radius = 1.4 }),
 	}),
-	-- The placeholder.
+	-- Snaposauras Rex slopes from its tail down to its head: hips, chest, neck,
+	-- the start of its tail and its head.
 	table.freeze({
-		table.freeze({ up = 1.7, ahead = 0, radius = 1.5 }),
-		table.freeze({ up = 4, ahead = 0, radius = 1 }),
-		table.freeze({ up = 6, ahead = 0, radius = 1.5 }),
+		table.freeze({ up = 4.7, ahead = -0.4, radius = 1.5 }),
+		table.freeze({ up = 3.2, ahead = 2.3, radius = 1.6 }),
+		table.freeze({ up = 2.2, ahead = 4.2, radius = 0.9 }),
+		table.freeze({ up = 6.2, ahead = -2.4, radius = 1 }),
+		table.freeze({ up = 1.6, ahead = 6.7, radius = 1.2 }),
 	}),
 })
 -- A power up shot hits a plant within this many studs of its body.

@@ -2,16 +2,19 @@
 	Moves every plant that wears a model with bones (tagged Seedling.tag):
 	yours, other players' and bots'. `LOOKS` lists them: the Seedling (level
 	1), Budteryx (level 2, build 30), Saplodocus (level 3, build 32),
-	Shrubosaurus (level 4, build 33) and Bushiraptor (level 5, build 34). Each frame the look's own motion
+	Shrubosaurus (level 4, build 33), Bushiraptor (level 5, build 34) and
+	Snaposauras (level 6, build 36). Each frame the look's own motion
 	(Rules/SeedlingMotion, Rules/BudteryxMotion, Rules/SaplodocusMotion,
-	Rules/ShrubosaurusMotion, Rules/BushiraptorMotion) says where the bones go for what the plant is
+	Rules/ShrubosaurusMotion, Rules/BushiraptorMotion,
+	Rules/SnaposaurasMotion) says where the bones go for what the plant is
 	doing (standing, walking, running, in the air, biting or in its starting
 	animation) and this lays the model's bones there.
 
 	The server stands the model on the ground and marks its feet with the
 	attachment SeedlingFrame. Bones are moved from that and from where each
 	one rests (Config/SeedlingModel, Config/BudteryxModel,
-	Config/SaplodocusModel, Config/ShrubosaurusModel, Config/BushiraptorModel), so it
+	Config/SaplodocusModel, Config/ShrubosaurusModel, Config/BushiraptorModel,
+	Config/SnaposaurasModel), so it
 	doesn't matter which mesh part the import put them in or how it turned them.
 ]]
 
@@ -36,6 +39,8 @@ local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local SeedlingModel = require(ReplicatedStorage.Shared.Config.SeedlingModel)
 local Shrubosaurus = require(ReplicatedStorage.Shared.Config.Shrubosaurus)
 local ShrubosaurusModel = require(ReplicatedStorage.Shared.Config.ShrubosaurusModel)
+local Snaposauras = require(ReplicatedStorage.Shared.Config.Snaposauras)
+local SnaposaurasModel = require(ReplicatedStorage.Shared.Config.SnaposaurasModel)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
 local BiteRules = require(ReplicatedStorage.Shared.Rules.Bite)
 local BudteryxMotion = require(ReplicatedStorage.Shared.Rules.BudteryxMotion)
@@ -46,6 +51,7 @@ local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local SaplodocusMotion = require(ReplicatedStorage.Shared.Rules.SaplodocusMotion)
 local SeedlingMotion = require(ReplicatedStorage.Shared.Rules.SeedlingMotion)
 local ShrubosaurusMotion = require(ReplicatedStorage.Shared.Rules.ShrubosaurusMotion)
+local SnaposaurasMotion = require(ReplicatedStorage.Shared.Rules.SnaposaurasMotion)
 
 local PlantSounds = require(script.Parent.PlantSounds)
 
@@ -76,6 +82,9 @@ type Shown = { [string]: boolean | number }
 -- show (nil for always the same ones); `grow` is only for looks that grow
 -- out of the one before, and `leave` for one that gets ready to be grown out
 -- of (seconds in, and when the next look takes over), up to level `leaveFor`.
+-- `sleep` is for one that lies down when bored until it does something (its
+-- state, controls, seconds asleep and, if waking, seconds since then); it
+-- returns nil once it is up.
 -- `closest` is for one with several mouths: which of them is nearest to a place.
 -- `lands` is for one without just two feet: where in its walk each one lands.
 type Look = {
@@ -86,7 +95,8 @@ type Look = {
 	new: () -> any,
 	drag: (any, any, number) -> (),
 	game: (any, number, number, number, boolean, number, number?, number?) -> any,
-	bored: (any, number) -> any,
+	bored: ((any, number) -> any)?,
+	sleep: ((any, any, number, number, number?) -> any)?,
 	bite: (any, any, any, number, number) -> any,
 	step: (any, any, number, boolean, any) -> (any, Shown?),
 	grow: ((any, number) -> any)?,
@@ -123,6 +133,9 @@ type State = {
 	-- Seconds since it last moved or attacked, and the sound it makes when
 	-- bored.
 	still: number,
+	-- How long it has been asleep, and waking up.
+	slept: number?,
+	woke: number?,
 	-- How far its feet are under its root, in studs (0 until worked out).
 	legs: number,
 	smack: Sound?,
@@ -353,7 +366,54 @@ local LOOKS: { [string]: Look } = {
 		grow = function(controls, t)
 			return BushiraptorMotion.grow(SeedlingMotion, Bushiraptor.grow, controls, t)
 		end,
+		leave = function(controls, t, stop)
+			return BushiraptorMotion.leave(SeedlingMotion, Bushiraptor.leave, controls, t, stop)
+		end,
+		leaveFor = Snaposauras.levels[1],
 		closest = BushiraptorMotion.closest,
+	},
+	Snaposauras = {
+		name = "Snaposauras",
+		config = Snaposauras,
+		model = SnaposaurasModel,
+		restOf = restFrames(SnaposaurasModel),
+		new = function()
+			return SnaposaurasMotion.new(SeedlingMotion, Snaposauras, SnaposaurasModel)
+		end,
+		drag = SnaposaurasMotion.drag,
+		game = function(motion, dt, speed, ahead, inAir, rise, height, _over)
+			return SnaposaurasMotion.game(
+				SeedlingMotion,
+				Snaposauras,
+				motion,
+				dt,
+				speed,
+				ahead,
+				inAir,
+				rise,
+				height
+			)
+		end,
+		sleep = function(motion, controls, dt, t, woke)
+			return SnaposaurasMotion.sleep(
+				SeedlingMotion,
+				Snaposauras,
+				motion,
+				controls,
+				dt,
+				t,
+				woke
+			)
+		end,
+		bite = function(config, _soil, target, radius, t)
+			return SnaposaurasMotion.bite(SeedlingMotion, config, target, radius, t)
+		end,
+		step = function(sim, controls, dt, draw, bite)
+			return SnaposaurasMotion.step(sim, controls, dt, draw, bite), nil
+		end,
+		grow = function(controls, t)
+			return SnaposaurasMotion.grow(SeedlingMotion, Snaposauras.grow, controls, t)
+		end,
 	},
 }
 
@@ -478,6 +538,8 @@ local function newState(character: Model): State
 		airUntil = 0,
 		wakeSeen = 0,
 		still = 0,
+		slept = nil,
+		woke = nil,
 		legs = 0,
 		smack = nil,
 		shown = "",
@@ -784,7 +846,21 @@ local function animate(state: State, dt: number, isMine: boolean)
 		or state.bite ~= nil
 		or root.Anchored
 	local bored = boredom(state, root, dt, busy, isMine)
-	if bored then
+	if look.sleep then
+		if bored then
+			state.slept, state.woke = bored, nil
+		elseif state.slept then
+			state.woke = (state.woke or 0) + dt
+		end
+		if state.slept then
+			local lying = look.sleep(state.motion, controls, dt, state.slept, state.woke)
+			if lying then
+				controls = lying
+			else
+				state.slept, state.woke = nil, nil
+			end
+		end
+	elseif bored and look.bored then
 		controls = look.bored(controls, bored)
 	end
 	if evolve then
@@ -894,7 +970,11 @@ local function animate(state: State, dt: number, isMine: boolean)
 		local place = (feet:PointToObjectSpace(biting.point) / units) :: any
 		bite = look.bite(
 			config.bite,
-			vector.create(0, config.stand + (look.model.size.soilY or 0), 0),
+			vector.create(
+				0,
+				config.stand + (if look.model.size then look.model.size.soilY or 0 else 0),
+				0
+			),
 			place,
 			biting.radius / units,
 			os.clock() - biting.start

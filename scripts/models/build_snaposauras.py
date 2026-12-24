@@ -149,16 +149,16 @@ def lighten():
     def tube(points, radius, sections=9, count=None, smooth=True):
         if smooth and count is None:
             count = int(np.clip(np.linalg.norm(np.diff(np.array(points, float), axis=0), axis=1).sum() / .07, 12, 150)) * 1.3
-        few = max(6, round((count or 0) * .27))
-        return fine_tube(points, radius, sections=max(4, round(sections * .55)), count=few, smooth=smooth)
+        few = max(6, round((count or 0) * .22))
+        return fine_tube(points, radius, sections=max(4, round(sections * .46)), count=few, smooth=smooth)
 
     U.tube = tube
-    U.along = lambda *a, **k: fine_along(*a, **{**k, "sections": 6, "count": 8})
-    H.skirt = lambda way, long, *a, **k: fine_skirt(way, long, *a, **{**k, "n": 13 if long > 2 else 9, "k": 7})
+    U.along = lambda *a, **k: fine_along(*a, **{**k, "sections": 5, "count": 7})
+    H.skirt = lambda way, long, *a, **k: fine_skirt(way, long, *a, **{**k, "n": 11 if long > 2 else 8, "k": 6})
     trimesh.creation.uv_sphere = lambda radius=1, count=None, **k: fine_ball(radius=radius, count=[max(6, round(count[0] * .5)), max(8, round(count[1] * .5))], **k)
-    L4.HAND_DETAIL = {"lobe": (9, 6), "tooth": (4, 4), "bulb": [8, 10], "throat": [10, 14]}
+    L4.HAND_DETAIL = {"lobe": (8, 5), "tooth": (3, 3), "bulb": [8, 10], "throat": [10, 14]}
     k = U.WoodSkull(U.OPTIONS[NUMBER]["skull3"])
-    U.SKULLS[NUMBER] = k, k.part(True, 4200), k.part(False, 2300)
+    U.SKULLS[NUMBER] = k, k.part(True, 3000), k.part(False, 1500)
 
 
 if __name__ == "__main__":

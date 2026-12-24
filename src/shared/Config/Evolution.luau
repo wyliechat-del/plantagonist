@@ -178,10 +178,10 @@ Evolution.byLevel = table.freeze({
 	-- (Config/Snaposauras.grow).
 	[6] = table.freeze({
 		swapAt = 1.25,
-		free = 5.2,
-		safe = 5.7,
+		free = 5.35,
+		safe = 5.85,
 		growSeconds = 2.25,
-		camera = table.freeze({ leave = 4.55, back = 5.2, distance = 2.9 }),
+		camera = table.freeze({ leave = 4.7, back = 5.35, distance = 2.9 }),
 		-- Kept low, round the legs and the ribs.
 		leaves = table.freeze({
 			count = 165,

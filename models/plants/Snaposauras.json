@@ -1,12 +1,12 @@
 {
  "meshes": {
   "Body": {
-   "triangles": 15068,
-   "points": 11814
+   "triangles": 11300,
+   "points": 11632
   },
   "BodyLine": {
-   "triangles": 14636,
-   "points": 7512
+   "triangles": 11036,
+   "points": 5712
   },
   "Glow": {
    "triangles": 1552,
@@ -17,39 +17,39 @@
    "points": 618
   },
   "Skull": {
-   "triangles": 11764,
-   "points": 11799
+   "triangles": 10262,
+   "points": 10714
   },
   "SkullLine": {
-   "triangles": 11476,
-   "points": 5880
+   "triangles": 9974,
+   "points": 5129
   },
   "Plant": {
-   "triangles": 6064,
-   "points": 4313
+   "triangles": 4318,
+   "points": 4046
   },
   "PlantLine": {
-   "triangles": 6064,
-   "points": 3130
+   "triangles": 4318,
+   "points": 2257
   },
   "Petals": {
-   "triangles": 7968,
-   "points": 6684
+   "triangles": 5808,
+   "points": 5209
   },
   "PetalsLine": {
-   "triangles": 7968,
-   "points": 4032
+   "triangles": 5808,
+   "points": 2952
   },
   "Hands": {
-   "triangles": 4896,
-   "points": 5060
+   "triangles": 3496,
+   "points": 3732
   },
   "HandsLine": {
-   "triangles": 3744,
-   "points": 2128
+   "triangles": 2536,
+   "points": 1508
   }
  },
- "triangles": 92432,
+ "triangles": 71640,
  "bones": [
   "Spine1",
   "Spine2",

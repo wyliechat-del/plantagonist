@@ -69,8 +69,9 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   its tentacles against its mane; run it after changing either.
 - Snaposauras Rex (level 6) is `build_snaposauras.py` (it puts the pieces that
   `snaposauras_options.py` draws on bones), `snaposauras_config.py` and
-  `Rules/SnaposaurasMotion`. Not in the game yet. It bites with the vines in
-  its mouth; left alone it sleeps (`sleep`). `scripts/models/petal_clearance.py
+  `Rules/SnaposaurasMotion`. It bites with the vines in
+  its mouth; left alone it sleeps (`sleep`). Its `topBone` is the
+  tail's tip, which isn't over the hips: `Rig.solve` takes how far back it is. `scripts/models/petal_clearance.py
   walk|bite|fly|sleep` measures its
   vines against its petals; run it after changing either.
 - What can be aimed at on a plant is `Plants.bodies` (balls per level over its

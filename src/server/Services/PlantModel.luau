@@ -3,12 +3,12 @@
 
 	Level 1 wears the imported Seedling model (build 28), level 2 the
 	Budteryx one (build 30), level 3 the Saplodocus one (build 32), level 4
-	the Shrubosaurus one (build 33) and level 5 the Bushiraptor one (build
-	34): one bendy skin moved by bones, which each
-	player's game animates (client Controllers/Seedlings). `RIGS` lists them;
-	each has a Config module with the same settings. The other levels keep the
-	placeholder look until their models are made: the character's legs show as
-	brown roots (so the run animation still works) and a pot, stem and
+	the Shrubosaurus one (build 33), level 5 the Bushiraptor one (build 34)
+	and level 6 the Snaposauras one (build 36): one bendy skin moved by bones,
+	which each player's game animates (client Controllers/Seedlings). `RIGS`
+	lists them; each has a Config module with the same settings. A level whose
+	model isn't in ServerStorage keeps the placeholder look: the character's
+	legs show as brown roots (so the run animation still works) and a pot, stem and
 	snapping head are welded on.
 
 	Every look has named attachments (Head, Jaw, Back, Tail, Hands, Feet)
@@ -34,6 +34,8 @@ local Shrubosaurus = require(ReplicatedStorage.Shared.Config.Shrubosaurus)
 local ShrubosaurusModel = require(ReplicatedStorage.Shared.Config.ShrubosaurusModel)
 local Bushiraptor = require(ReplicatedStorage.Shared.Config.Bushiraptor)
 local BushiraptorModel = require(ReplicatedStorage.Shared.Config.BushiraptorModel)
+local Snaposauras = require(ReplicatedStorage.Shared.Config.Snaposauras)
+local SnaposaurasModel = require(ReplicatedStorage.Shared.Config.SnaposaurasModel)
 local Rig = require(ReplicatedStorage.Shared.Rules.Rig)
 
 local Util = require(script.Parent.Util)
@@ -48,6 +50,7 @@ local RIGS: { [string]: RigLook } = {
 	Saplodocus = { config = Saplodocus, rest = SaplodocusModel.rest },
 	Shrubosaurus = { config = Shrubosaurus, rest = ShrubosaurusModel.rest },
 	Bushiraptor = { config = Bushiraptor, rest = BushiraptorModel.rest },
+	Snaposauras = { config = Snaposauras, rest = SnaposaurasModel.rest },
 }
 
 local VISUAL = "PlantVisual"
@@ -198,7 +201,9 @@ local function placingOf(look: RigLook, bones: { [string]: Bone }): Rig.Placing?
 		boneWorld(top).Position :: any,
 		rest.LegR1[1],
 		rest.LegR1[2],
-		rest[look.config.topBone][2]
+		rest[look.config.topBone][2],
+		rest.LegR1[3],
+		rest[look.config.topBone][3]
 	)
 end
 
@@ -378,6 +383,20 @@ local function buildRig(look: RigLook, visual: Model, root: BasePart, humanoid: 
 		)
 	end
 
+	-- What shines (only some looks have any).
+	for name, info in config.lights or {} do
+		attachment(
+			anchors[info.anchor],
+			name,
+			Vector3.new(info.at[1], info.at[2], info.at[3]) * config.studsPerUnit
+		)
+		local light = Instance.new("PointLight")
+		light.Color = Util.colour(info.colour)
+		light.Brightness = info.brightness
+		light.Range = info.range
+		light.Parent = anchors[info.anchor]:FindFirstChild(name)
+	end
+
 	local missing = {}
 	for name in look.rest :: any do
 		if
@@ -526,7 +545,10 @@ function PlantModel.refreshVisible(character: Model)
 	local visual = character:FindFirstChild(VISUAL)
 	local isRigged = PlantModel.isRigged(character)
 	for _, part in character:GetDescendants() do
-		if part:IsA("BasePart") and part:GetAttribute("KeepHidden") ~= true then
+		if part:IsA("PointLight") and visual ~= nil and part:IsDescendantOf(visual) then
+			-- It would give an unseen plant away.
+			part.Enabled = transparency == 0
+		elseif part:IsA("BasePart") and part:GetAttribute("KeepHidden") ~= true then
 			local inVisual = visual ~= nil and part:IsDescendantOf(visual)
 			local isRoot = part.Parent == character and isRootPart(part)
 			if inVisual or isRoot then
