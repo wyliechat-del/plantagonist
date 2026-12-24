@@ -164,3 +164,6 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   collision body. In build 35 two Bushiraptors nose to nose were about 30
   studs apart by their middles with a reach of 15, and a click on a plant out
   of reach did nothing at all, so it looked as if plants couldn't be attacked.
+- `ContentProvider:PreloadAsync` given sound id strings asks for the wrong
+  kind of asset: one "Asset type does not match requested type" error per
+  sound in Output (builds 26 to 36A). Give it Sound instances instead.

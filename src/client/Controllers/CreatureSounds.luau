@@ -163,8 +163,11 @@ local function check()
 	end
 end
 
+-- Loads the sounds before they are needed. They go in as Sound instances:
+-- given the id strings, Roblox asks for the wrong kind of asset and writes
+-- an error in Output for each one (Known traps, CLAUDE.md).
 local function preload()
-	local ids = {}
+	local sounds = {}
 	local names = {}
 	for _, name in Sounds.creatureLoops do
 		names[name] = true
@@ -202,10 +205,15 @@ local function preload()
 	for name in names do
 		local id = Sounds.ids[name]
 		if id and id ~= "" then
-			table.insert(ids, id)
+			local sound = Instance.new("Sound")
+			sound.SoundId = id
+			table.insert(sounds, sound)
 		end
 	end
-	ContentProvider:PreloadAsync(ids)
+	ContentProvider:PreloadAsync(sounds)
+	for _, sound in sounds do
+		sound:Destroy()
+	end
 end
 
 function CreatureSounds.start()

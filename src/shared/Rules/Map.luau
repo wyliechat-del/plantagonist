@@ -2066,6 +2066,13 @@ function MapRules.canTouchRaised(
 	return math.abs(rootY - y) <= plantHeight * share
 end
 
+-- Whether a plant's feet are down at something lying at `y`: its root part is
+-- at `rootY`, `rootHeight` over its feet (Plants.rootHeight times its scale),
+-- and the feet may be up to `allowed` studs higher.
+function MapRules.feetDownAt(rootY: number, rootHeight: number, y: number, allowed: number): boolean
+	return rootY - rootHeight - y <= allowed
+end
+
 -- How far a rock pile runs out from its start.
 function MapRules.rockPileReach(map: any): number
 	local reach = 0

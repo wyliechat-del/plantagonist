@@ -2,6 +2,7 @@ local Environment = require("../src/shared/Config/Environment")
 local Creatures = require("../src/shared/Config/Creatures")
 local HillsShape = require("../src/shared/Config/HillsShape")
 local Map = require("../src/shared/Config/Map")
+local Pickups = require("../src/shared/Config/Pickups")
 local Plants = require("../src/shared/Config/Plants")
 local MapRules = require("../src/shared/Rules/Map")
 
@@ -703,6 +704,20 @@ return function(t)
 			not MapRules.canTouchRaised(plantHeight(3) / 2, plantHeight(3), 12.8, share),
 			"not through the planks"
 		)
+	end)
+
+	t.test("cow poo: trodden in at every level, not flown, jumped or tossed over", function()
+		local ground, allowed = 12, Pickups.pooFeetHeight
+		for _, scale in Plants.scaleByLevel do
+			local height = Plants.rootHeight * scale
+			local function treads(feet: number): boolean
+				return MapRules.feetDownAt(ground + feet + height, height, ground, allowed)
+			end
+			t.expect(treads(0), "standing in it")
+			t.expect(treads(-1), "a little downhill of it")
+			t.expect(not treads(3), "low over it")
+			t.expect(not treads(Plants.jumpHeight), "at the top of a jump")
+		end
 	end)
 
 	t.test("hollow logs: branches lean to the top end, fallen top clear of the way in", function()

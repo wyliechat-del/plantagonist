@@ -4,7 +4,8 @@
 	- Nut: rings (spilled from bites).
 	- Fruit: a power up (popped from a lost slot, or dropped by a rooted tree)
 	  plus a ring. Coloured by its power up's family.
-	- Cow poo: sets the Fertiliser flag, so the next creature gives 2 to 6 rings.
+	- Cow poo: sets the Fertiliser flag, so the next creature gives 2 to 6
+	  rings. Only when trodden in, not flown or jumped over.
 - Tree fruit: each forest big tree keeps a couple of range fruit on its
   decks. They pop out of the leaves, stay until eaten, and the next one
   falls a moment after.
@@ -462,7 +463,19 @@ local function step()
 						position.Y,
 						PickupsConfig.raisedTouchShare
 					)
-				if not outOfReach and Util.flatDistance(plant.root.Position, position) <= reach then
+				-- Cow poo has to be trodden in, not flown or jumped over.
+				local overIt = pickup.kind == "poo"
+					and not MapRules.feetDownAt(
+						plant.root.Position.Y,
+						PlantsConfig.rootHeight * Plants.scale(plant),
+						position.Y,
+						PickupsConfig.pooFeetHeight
+					)
+				if
+					not outOfReach
+					and not overIt
+					and Util.flatDistance(plant.root.Position, position) <= reach
+				then
 					eat(plant, pickup)
 					taken, eaten = true, true
 					break
