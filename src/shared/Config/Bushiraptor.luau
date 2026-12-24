@@ -426,7 +426,7 @@ Bushiraptor.grow = table.freeze({
 	tremble = 1,
 })
 
--- Growing into a Snaposauras Rex: its head gets too heavy and it starts to
+-- Growing into a Snaposaurus Rex: its head gets too heavy and it starts to
 -- sag, shaking, until the new look takes over.
 Bushiraptor.leave = table.freeze({
 	from = 0.2,

@@ -3,10 +3,10 @@
 	yours, other players' and bots'. `LOOKS` lists them: the Seedling (level
 	1), Budteryx (level 2, build 30), Saplodocus (level 3, build 32),
 	Shrubosaurus (level 4, build 33), Bushiraptor (level 5, build 34) and
-	Snaposauras (level 6, build 36). Each frame the look's own motion
+	Snaposaurus (level 6, build 36). Each frame the look's own motion
 	(Rules/SeedlingMotion, Rules/BudteryxMotion, Rules/SaplodocusMotion,
 	Rules/ShrubosaurusMotion, Rules/BushiraptorMotion,
-	Rules/SnaposaurasMotion) says where the bones go for what the plant is
+	Rules/SnaposaurusMotion) says where the bones go for what the plant is
 	doing (standing, walking, running, in the air, biting or in its starting
 	animation) and this lays the model's bones there.
 
@@ -14,7 +14,7 @@
 	attachment SeedlingFrame. Bones are moved from that and from where each
 	one rests (Config/SeedlingModel, Config/BudteryxModel,
 	Config/SaplodocusModel, Config/ShrubosaurusModel, Config/BushiraptorModel,
-	Config/SnaposaurasModel), so it
+	Config/SnaposaurusModel), so it
 	doesn't matter which mesh part the import put them in or how it turned them.
 ]]
 
@@ -39,8 +39,8 @@ local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local SeedlingModel = require(ReplicatedStorage.Shared.Config.SeedlingModel)
 local Shrubosaurus = require(ReplicatedStorage.Shared.Config.Shrubosaurus)
 local ShrubosaurusModel = require(ReplicatedStorage.Shared.Config.ShrubosaurusModel)
-local Snaposauras = require(ReplicatedStorage.Shared.Config.Snaposauras)
-local SnaposaurasModel = require(ReplicatedStorage.Shared.Config.SnaposaurasModel)
+local Snaposaurus = require(ReplicatedStorage.Shared.Config.Snaposaurus)
+local SnaposaurusModel = require(ReplicatedStorage.Shared.Config.SnaposaurusModel)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
 local BiteRules = require(ReplicatedStorage.Shared.Rules.Bite)
 local BudteryxMotion = require(ReplicatedStorage.Shared.Rules.BudteryxMotion)
@@ -51,7 +51,7 @@ local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local SaplodocusMotion = require(ReplicatedStorage.Shared.Rules.SaplodocusMotion)
 local SeedlingMotion = require(ReplicatedStorage.Shared.Rules.SeedlingMotion)
 local ShrubosaurusMotion = require(ReplicatedStorage.Shared.Rules.ShrubosaurusMotion)
-local SnaposaurasMotion = require(ReplicatedStorage.Shared.Rules.SnaposaurasMotion)
+local SnaposaurusMotion = require(ReplicatedStorage.Shared.Rules.SnaposaurusMotion)
 
 local PlantSounds = require(script.Parent.PlantSounds)
 
@@ -369,22 +369,22 @@ local LOOKS: { [string]: Look } = {
 		leave = function(controls, t, stop)
 			return BushiraptorMotion.leave(SeedlingMotion, Bushiraptor.leave, controls, t, stop)
 		end,
-		leaveFor = Snaposauras.levels[1],
+		leaveFor = Snaposaurus.levels[1],
 		closest = BushiraptorMotion.closest,
 	},
-	Snaposauras = {
-		name = "Snaposauras",
-		config = Snaposauras,
-		model = SnaposaurasModel,
-		restOf = restFrames(SnaposaurasModel),
+	Snaposaurus = {
+		name = "Snaposaurus",
+		config = Snaposaurus,
+		model = SnaposaurusModel,
+		restOf = restFrames(SnaposaurusModel),
 		new = function()
-			return SnaposaurasMotion.new(SeedlingMotion, Snaposauras, SnaposaurasModel)
+			return SnaposaurusMotion.new(SeedlingMotion, Snaposaurus, SnaposaurusModel)
 		end,
-		drag = SnaposaurasMotion.drag,
+		drag = SnaposaurusMotion.drag,
 		game = function(motion, dt, speed, ahead, inAir, rise, height, _over)
-			return SnaposaurasMotion.game(
+			return SnaposaurusMotion.game(
 				SeedlingMotion,
-				Snaposauras,
+				Snaposaurus,
 				motion,
 				dt,
 				speed,
@@ -395,9 +395,9 @@ local LOOKS: { [string]: Look } = {
 			)
 		end,
 		sleep = function(motion, controls, dt, t, woke)
-			return SnaposaurasMotion.sleep(
+			return SnaposaurusMotion.sleep(
 				SeedlingMotion,
-				Snaposauras,
+				Snaposaurus,
 				motion,
 				controls,
 				dt,
@@ -406,13 +406,13 @@ local LOOKS: { [string]: Look } = {
 			)
 		end,
 		bite = function(config, _soil, target, radius, t)
-			return SnaposaurasMotion.bite(SeedlingMotion, config, target, radius, t)
+			return SnaposaurusMotion.bite(SeedlingMotion, config, target, radius, t)
 		end,
 		step = function(sim, controls, dt, draw, bite)
-			return SnaposaurasMotion.step(sim, controls, dt, draw, bite), nil
+			return SnaposaurusMotion.step(sim, controls, dt, draw, bite), nil
 		end,
 		grow = function(controls, t)
-			return SnaposaurasMotion.grow(SeedlingMotion, Snaposauras.grow, controls, t)
+			return SnaposaurusMotion.grow(SeedlingMotion, Snaposaurus.grow, controls, t)
 		end,
 	},
 }

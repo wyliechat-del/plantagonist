@@ -1,13 +1,13 @@
 --[[
-	The Snaposauras Rex model's sizes and where each bone rests, in the
-	model's own units. Written by scripts/models/snaposauras_config.py from
-	models/plants/Snaposauras.json; run that again instead of editing this.
+	The Snaposaurus Rex model's sizes and where each bone rests, in the
+	model's own units. Written by scripts/models/snaposaurus_config.py from
+	models/plants/Snaposaurus.json; run that again instead of editing this.
 ]]
 
-local SnaposaurasModel = {}
+local SnaposaurusModel = {}
 
 -- How many bones each row has.
-SnaposaurasModel.count = table.freeze({
+SnaposaurusModel.count = table.freeze({
 	Spine = 25,
 	Tongue1_ = 10,
 	Tongue2_ = 10,
@@ -26,7 +26,7 @@ SnaposaurasModel.count = table.freeze({
 })
 
 -- How far along the body (0 the tail's tip, 1 the head) things are.
-SnaposaurasModel.shares = table.freeze({
+SnaposaurusModel.shares = table.freeze({
 	hip = 0.4422,
 	chestFrom = 0.6231,
 	chestTo = 0.7789,
@@ -34,7 +34,7 @@ SnaposaurasModel.shares = table.freeze({
 })
 
 -- The leaf spines, the same way.
-SnaposaurasModel.fins = table.freeze({
+SnaposaurusModel.fins = table.freeze({
 	0.5518,
 	0.5138,
 	0.4758,
@@ -63,21 +63,21 @@ SnaposaurasModel.fins = table.freeze({
 })
 
 -- Where each leg's joint and foot rest.
-SnaposaurasModel.legs = table.freeze({
+SnaposaurusModel.legs = table.freeze({
 	R = { joint = { 1.4744, 3.1294, 1.8679 }, foot = { 1.6105, 0, -0.4641 } },
 	L = { joint = { -1.4744, 3.1294, 2.7289 }, foot = { -1.6105, 0, 1.5859 } },
 })
 
 -- The toes bend this far ahead of the ankle.
-SnaposaurasModel.toesAt = 0.55
+SnaposaurusModel.toesAt = 0.55
 
 -- The petals grow from here, from the bone Bloom, in a ring this much
 -- longer along the back. Each one: which way it points (degrees, 0 at the
 -- head), its length, how high and how far out its foot is, its bones, and
 -- its slope from foot to tip (90 is straight out of the back).
-SnaposaurasModel.petalsAt = table.freeze({ 0, -0.22, 0 })
-SnaposaurasModel.stretch = 1.35
-SnaposaurasModel.petals = table.freeze({
+SnaposaurusModel.petalsAt = table.freeze({ 0, -0.22, 0 })
+SnaposaurusModel.stretch = 1.35
+SnaposaurusModel.petals = table.freeze({
 	{
 		way = 0,
 		long = 3.9,
@@ -777,7 +777,7 @@ SnaposaurasModel.petals = table.freeze({
 })
 
 -- Each bone at rest: its place, then its x, y and z directions.
-SnaposaurasModel.rest = table.freeze({
+SnaposaurusModel.rest = table.freeze({
 	Spine1 = { 0, 12.6, 6.4, 1, 0, 0, 0, -0.8438, -0.5367, 0, 0.5367, -0.8438 },
 	Spine2 = { 0, 11.9601, 6.0277, 1, 0, 0, 0, -0.8438, -0.5367, 0, 0.5367, -0.8438 },
 	Spine3 = { 0, 11.2735, 5.5562, 1, 0, 0, 0, -0.8051, -0.5932, 0, 0.5932, -0.8051 },
@@ -4501,4 +4501,4 @@ SnaposaurasModel.rest = table.freeze({
 	ToesL = { -1.6105, 0.06, 1.0359, 1, 0, 0, 0, 1, 0, 0, 0, 1 },
 })
 
-return table.freeze(SnaposaurasModel)
+return table.freeze(SnaposaurusModel)

@@ -22,6 +22,7 @@ local CowPooModel = require(ReplicatedStorage.Shared.Config.CowPooModel)
 local Creatures = require(ReplicatedStorage.Shared.Config.Creatures)
 local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
+local Npc = require(ReplicatedStorage.Shared.Config.Npc)
 local NutModel = require(ReplicatedStorage.Shared.Config.NutModel)
 local PickupsConfig = require(ReplicatedStorage.Shared.Config.Pickups)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
@@ -421,9 +422,28 @@ function Pickups.dropPoo(origin: Vector3)
 	add("poo", poo, spot, PickupsConfig.pooLifetime)
 end
 
+-- The Golden Apple of the test mode (Config/Pickups.goldenApple). It comes
+-- back a moment after it is eaten.
+local function dropApple()
+	local config = PickupsConfig.goldenApple
+	local spot = Vector3.new(config.x, MapBuilder.groundY(config.x, config.z), config.z)
+	local apple = Util.part({
+		Name = "GoldenApple",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.one * config.size,
+		Position = spot + Vector3.new(0, config.size / 2, 0),
+		Color = Util.colour(config.colour),
+		Material = Enum.Material.SmoothPlastic,
+	})
+	Util.label(apple, config.name, config.size / 2 + 1)
+	add("apple", apple, spot, math.huge, nil, 0, nil, function()
+		task.delay(config.refillSeconds, dropApple)
+	end)
+end
+
 local function eat(plant: Plants.Plant, pickup: Pickup)
 	local player = plant.player
-	if pickup.kind == "nut" or pickup.kind == "fruit" then
+	if pickup.kind == "nut" or pickup.kind == "fruit" or pickup.kind == "apple" then
 		-- The same chomp as a bite that lands (build 31, Wylie).
 		Effects.send(player, "sound", { name = "munch" })
 	end
@@ -432,6 +452,8 @@ local function eat(plant: Plants.Plant, pickup: Pickup)
 	elseif pickup.kind == "fruit" and pickup.powerUp then
 		Plants.givePowerUp(plant, pickup.powerUp)
 		Plants.addRings(plant, PickupsConfig.ringsPerFruit, "fruit")
+	elseif pickup.kind == "apple" then
+		Plants.addRings(plant, PickupsConfig.goldenApple.rings, "goldenApple")
 	elseif pickup.kind == "poo" then
 		plant.fertilised = true
 		Plants.sync(plant)
@@ -476,8 +498,10 @@ local function step()
 					pickup.lies,
 					PickupsConfig.feetHeight
 				)
+				local changing = pickup.kind == "apple" and now < plant.evolvingUntil
 				if
 					not outOfReach
+					and not changing
 					and feetDown
 					and Util.flatDistance(plant.root.Position, position) <= reach
 				then
@@ -517,6 +541,9 @@ function Pickups.start()
 			Pickups.dropFruit(plant.root.Position, id)
 		end
 	end)
+	if not Npc.botsOn then
+		dropApple()
+	end
 	-- Each forest big tree keeps its fruit on its decks.
 	local layout = MapRules.forestLayout(Map)
 	for index, tree in layout.trees do

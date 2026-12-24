@@ -9,7 +9,7 @@
 // Saplodocus (saplodocus-frames.luau): models/plants/Saplodocus.glb OUT_DIR show|slow|idle|evolve [name]
 // Shrubosaurus (shrubosaurus-frames.luau): models/plants/Shrubosaurus.glb OUT_DIR walk|show|idle|evolve [name]
 // Bushiraptor (bushiraptor-frames.luau): models/plants/Bushiraptor.glb OUT_DIR walk|show|idle|evolve [name]
-// Snaposauras Rex (snaposauras-frames.luau): models/plants/Snaposauras.glb OUT_DIR walk|bite|fly|sleep|evolve|rest [name]
+// Snaposaurus Rex (snaposaurus-frames.luau): models/plants/Snaposaurus.glb OUT_DIR walk|bite|fly|sleep|evolve|rest [name]
 // Env: AT="0,1.2,4.6" draws only those times (seconds) as one contact sheet,
 // SIZE="640x640", VIEW='{"azimuth":0,"distance":6}' overrides the camera.
 import { createRequire } from "node:module";
@@ -25,7 +25,7 @@ const [w, h] = (process.env.SIZE || "640x640").split("x").map(Number);
 const FPS = 25;
 const plant = basename(glbPath, ".glb").toLowerCase();
 // These are filmed growing out of the plant before them.
-const BEFORE = { shrubosaurus: "Saplodocus", bushiraptor: "Shrubosaurus", snaposauras: "Bushiraptor" }[plant];
+const BEFORE = { shrubosaurus: "Saplodocus", bushiraptor: "Shrubosaurus", snaposaurus: "Bushiraptor" }[plant];
 const dir = join(outDir, `frames-${name}`);
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
@@ -71,7 +71,7 @@ function camera({ t, at }) {
     return { azimuth: k([0, 40], [5.4, 40], [6.6, 78], [8.6, 78], [10.4, 118], [11.4, 118], [13.4, 48]), elevation: k([0, 8], [8.6, 8], [10.4, 20], [11.4, 20], [13.4, 9]),
       distance: k([0, 26], [5.4, 26], [6.6, 27], [8.6, 27], [10.2, 31], [13.4, 26]), aim: [0, 3.7 + at[1] * 0.95, at[2] - k([0, 3], [5.2, 3], [6.4, 0.8])], wide: 12 };
   }
-  if (plant === "snaposauras") {
+  if (plant === "snaposaurus") {
     const base = { wide: 15, sun: [-5, -9, 17] };
     if (clip === "bite") return { ...base, azimuth: 66, elevation: 8, distance: 45, aim: [0, 5.2, -6.6] };
     if (clip === "fly") return { ...base, azimuth: k([0, 58], [2, 58], [4.2, 118], [6.2, 118], [8, 58]), elevation: k([0, 8], [2, 8], [4.2, 22], [6.2, 22], [8, 8]),

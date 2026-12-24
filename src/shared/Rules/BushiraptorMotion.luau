@@ -442,7 +442,7 @@ function BushiraptorMotion.grow(Motion: any, G: any, c: any, t: number): any
 	return c
 end
 
--- Growing into a Snaposauras Rex: `t` seconds into sagging, until the new
+-- Growing into a Snaposaurus Rex: `t` seconds into sagging, until the new
 -- look takes over at `stop`. `L` is Config/Bushiraptor.leave.
 function BushiraptorMotion.leave(Motion: any, L: any, c: any, t: number, stop: number): any
 	local track = Motion.track

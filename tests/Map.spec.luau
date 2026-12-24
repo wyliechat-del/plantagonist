@@ -707,6 +707,18 @@ return function(t)
 	end)
 
 	t.test(
+		"Golden Apple: in the forest, outside the safe field, clear of its big things",
+		function()
+			local apple = Pickups.goldenApple
+			t.expectEqual(MapRules.territoryAt(Map, apple.x, apple.z), "Forest")
+			local out = MapRules.distanceFromCentre(apple.x, apple.z)
+			t.expect(out > Map.Field.radius + Map.Field.pushOutMargin + apple.size)
+			local layout = MapRules.forestLayout(Map)
+			t.expect(MapRules.forestTreeClear(Map, layout, apple.x, apple.z, apple.clear))
+		end
+	)
+
+	t.test(
 		"pickups: touched at ground level by every level, not flown, jumped or tossed over",
 		function()
 			local ground, allowed = 12, Pickups.feetHeight

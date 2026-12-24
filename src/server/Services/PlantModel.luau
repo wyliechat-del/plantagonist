@@ -4,7 +4,7 @@
 	Level 1 wears the imported Seedling model (build 28), level 2 the
 	Budteryx one (build 30), level 3 the Saplodocus one (build 32), level 4
 	the Shrubosaurus one (build 33), level 5 the Bushiraptor one (build 34)
-	and level 6 the Snaposauras one (build 36): one bendy skin moved by bones,
+	and level 6 the Snaposaurus one (build 36): one bendy skin moved by bones,
 	which each player's game animates (client Controllers/Seedlings). `RIGS`
 	lists them; each has a Config module with the same settings. A level whose
 	model isn't in ServerStorage keeps the placeholder look: the character's
@@ -34,8 +34,8 @@ local Shrubosaurus = require(ReplicatedStorage.Shared.Config.Shrubosaurus)
 local ShrubosaurusModel = require(ReplicatedStorage.Shared.Config.ShrubosaurusModel)
 local Bushiraptor = require(ReplicatedStorage.Shared.Config.Bushiraptor)
 local BushiraptorModel = require(ReplicatedStorage.Shared.Config.BushiraptorModel)
-local Snaposauras = require(ReplicatedStorage.Shared.Config.Snaposauras)
-local SnaposaurasModel = require(ReplicatedStorage.Shared.Config.SnaposaurasModel)
+local Snaposaurus = require(ReplicatedStorage.Shared.Config.Snaposaurus)
+local SnaposaurusModel = require(ReplicatedStorage.Shared.Config.SnaposaurusModel)
 local Rig = require(ReplicatedStorage.Shared.Rules.Rig)
 
 local Util = require(script.Parent.Util)
@@ -50,7 +50,7 @@ local RIGS: { [string]: RigLook } = {
 	Saplodocus = { config = Saplodocus, rest = SaplodocusModel.rest },
 	Shrubosaurus = { config = Shrubosaurus, rest = ShrubosaurusModel.rest },
 	Bushiraptor = { config = Bushiraptor, rest = BushiraptorModel.rest },
-	Snaposauras = { config = Snaposauras, rest = SnaposaurasModel.rest },
+	Snaposaurus = { config = Snaposaurus, rest = SnaposaurusModel.rest },
 }
 
 local VISUAL = "PlantVisual"

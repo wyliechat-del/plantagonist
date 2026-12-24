@@ -111,7 +111,7 @@ Plants.bodies = table.freeze({
 		table.freeze({ up = 4.6, ahead = -2.4, radius = 1.2 }),
 		table.freeze({ up = 5, ahead = 6, radius = 1.4 }),
 	}),
-	-- Snaposauras Rex slopes from its tail down to its head: hips, chest, neck,
+	-- Snaposaurus Rex slopes from its tail down to its head: hips, chest, neck,
 	-- the start of its tail and its head.
 	table.freeze({
 		table.freeze({ up = 4.7, ahead = -0.4, radius = 1.5 }),

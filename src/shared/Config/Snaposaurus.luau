@@ -1,32 +1,32 @@
 --[[
-	The Snaposauras Rex (level 6) in the game (build 36): its imported model
-	and how it moves. The motion is Rules/SnaposaurasMotion; bone places are in
-	Config/SnaposaurasModel.
+	The Snaposaurus Rex (level 6) in the game (build 36): its imported model
+	and how it moves. The motion is Rules/SnaposaurusMotion; bone places are in
+	Config/SnaposaurusModel.
 
 	Distances are in the model's own units, times in seconds, angles in
 	degrees. Places are { to the right, up, back }, so ahead is less than 0.
 	Settings that Config/Seedling has too are explained there.
 ]]
 
-local Snaposauras = {}
+local Snaposaurus = {}
 
--- Imported from models/plants/Snaposauras.glb into ServerStorage under this
+-- Imported from models/plants/Snaposaurus.glb into ServerStorage under this
 -- name. Without it, level 6 keeps the placeholder look.
-Snaposauras.model = "Snaposauras"
-Snaposauras.bonePrefix = "Bone"
+Snaposaurus.model = "Snaposaurus"
+Snaposaurus.bonePrefix = "Bone"
 -- The tail's tip, the highest bone in the middle.
-Snaposauras.topBone = "Spine1"
-Snaposauras.unskinned = table.freeze({})
-Snaposauras.levels = table.freeze({ 6 })
-Snaposauras.wakeOnly = table.freeze({})
-Snaposauras.lineEnding = "Line"
+Snaposaurus.topBone = "Spine1"
+Snaposaurus.unskinned = table.freeze({})
+Snaposaurus.levels = table.freeze({ 6 })
+Snaposaurus.wakeOnly = table.freeze({})
+Snaposaurus.lineEnding = "Line"
 
-Snaposauras.anchors = table.freeze({
+Snaposaurus.anchors = table.freeze({
 	PlantHead = table.freeze({ bone = "Head", size = 1.9 }),
 	PlantPot = table.freeze({ bone = "Pot", size = 1.8 }),
 	PlantChest = table.freeze({ bone = "Chest", size = 1 }),
 })
-Snaposauras.points = table.freeze({
+Snaposaurus.points = table.freeze({
 	Head = table.freeze({ anchor = "PlantHead", at = { 0, 1.2, -0.8 } }),
 	Jaw = table.freeze({ anchor = "PlantHead", at = { 0, -0.7, -2.2 } }),
 	Back = table.freeze({ anchor = "PlantPot", at = { 0, 1.2, 0.5 } }),
@@ -35,7 +35,7 @@ Snaposauras.points = table.freeze({
 	Feet = table.freeze({ anchor = "PlantPot", at = { 0, -6.2, 0 } }),
 })
 -- The burning heart in its ribs lights them. `range` is in studs.
-Snaposauras.lights = table.freeze({
+Snaposaurus.lights = table.freeze({
 	Heart = table.freeze({
 		anchor = "PlantChest",
 		at = { 0, -0.97, 0.65 },
@@ -44,17 +44,17 @@ Snaposauras.lights = table.freeze({
 		range = 10,
 	}),
 })
-Snaposauras.footSearch = 1
-Snaposauras.footRate = 18
-Snaposauras.terrainLift = 0.25
+Snaposaurus.footSearch = 1
+Snaposaurus.footRate = 18
+Snaposaurus.terrainLift = 0.25
 
 -- Level 6 is character scale 2.6, so this makes it 1.1 times as long as the
 -- Bushiraptor, nose to tail (Wylie), at 32 studs.
-Snaposauras.studsPerUnit = 0.68
+Snaposaurus.studsPerUnit = 0.68
 
 -- What Rules/SeedlingMotion.game needs. It has its own body height.
-Snaposauras.stand = 0
-Snaposauras.gait = table.freeze({
+Snaposaurus.stand = 0
+Snaposaurus.gait = table.freeze({
 	still = 0.5,
 	-- Levels 4 to 6 all move at 12 studs a second, which is 6.8 here. Long,
 	-- slow strides (Wylie), about 0.7 a second.
@@ -73,7 +73,7 @@ Snaposauras.gait = table.freeze({
 	dragMax = 6,
 })
 
-Snaposauras.flight = table.freeze({
+Snaposaurus.flight = table.freeze({
 	beats = 1.1,
 	beat = 0,
 	wingStretch = 0,
@@ -108,7 +108,7 @@ Snaposauras.flight = table.freeze({
 })
 
 -- Two long legs that bend backwards like a bird's (Wylie), slow and heavy.
-Snaposauras.legs = table.freeze({
+Snaposaurus.legs = table.freeze({
 	-- Walking: how far ahead of the hips the middle of a step is, and how
 	-- far out from the standing feet.
 	ahead = -0.25,
@@ -141,7 +141,7 @@ Snaposauras.legs = table.freeze({
 	The body. Walking, the head swings from side to side, scanning the ground,
 	and the tail wags the other way to make up for it (Wylie).
 ]]
-Snaposauras.body = table.freeze({
+Snaposaurus.body = table.freeze({
 	-- How far the neck and the tail turn, and how late the tail's tip is.
 	scan = 27,
 	wag = 24,
@@ -172,7 +172,7 @@ Snaposauras.body = table.freeze({
 })
 
 -- The petals. In a flight they stretch out to the sides as wings (Wylie).
-Snaposauras.petals = table.freeze({
+Snaposaurus.petals = table.freeze({
 	breathe = 1.6,
 	walk = 4.5,
 	run = 7,
@@ -206,7 +206,7 @@ Snaposauras.petals = table.freeze({
 
 -- The four small mouths on their vines, two above and two below. In a flight
 -- they rise and drag back (Wylie).
-Snaposauras.arms = table.freeze({
+Snaposaurus.arms = table.freeze({
 	-- How far each one weaves (to the side, up, ahead), upper then lower.
 	wave = table.freeze({ 0.5, 0.42, 0.45 }),
 	lowWave = table.freeze({ 0.26, 0.24, 0.32 }),
@@ -263,7 +263,7 @@ Snaposauras.arms = table.freeze({
 })
 
 -- The four plain vines that wave over the back.
-Snaposauras.vines = table.freeze({
+Snaposaurus.vines = table.freeze({
 	wave = 0.75,
 	walkWave = 1.0,
 	rate = 0.36,
@@ -286,14 +286,14 @@ Snaposauras.vines = table.freeze({
 	dragMost = 0.9,
 })
 
-Snaposauras.fins = table.freeze({ still = 2, walk = 6, air = 10 })
+Snaposaurus.fins = table.freeze({ still = 2, walk = 6, air = 10 })
 
 --[[
 	A bite. The head stays down: its jaws open, the four vines in its mouth
 	shoot out, strike one after another and whip back in, and the jaws shut
 	(Wylie: "the tongue vines do the work of attacking").
 ]]
-Snaposauras.bite = table.freeze({
+Snaposaurus.bite = table.freeze({
 	stop = 1.5,
 	open = 0.24,
 	wide = 42,
@@ -350,7 +350,7 @@ Snaposauras.bite = table.freeze({
 ]]
 -- It has stood still for `after` seconds (as in Config/Seedling.bored), and
 -- turns to face its player. It sleeps until it does something.
-Snaposauras.bored = table.freeze({
+Snaposaurus.bored = table.freeze({
 	after = 5,
 	turnSeconds = 0.45,
 	stop = math.huge,
@@ -361,7 +361,7 @@ Snaposauras.bored = table.freeze({
 	soundLoops = true,
 	soundFade = 0.3,
 })
-Snaposauras.sleep = table.freeze({
+Snaposaurus.sleep = table.freeze({
 	kneel = table.freeze({ 0.1, 1.6 }),
 	lay = table.freeze({ 0.6, 2.2 }),
 	tail = table.freeze({ 0.8, 2.9 }),
@@ -427,7 +427,7 @@ Snaposauras.sleep = table.freeze({
 	look takes over (Config/Evolution.byLevel) level, with a short neck and its
 	petals round it as the old mane. Times are seconds after that.
 ]]
-Snaposauras.grow = table.freeze({
+Snaposaurus.grow = table.freeze({
 	stop = 4.1,
 	-- How far up each part of the body points at first, and how long it is, as
 	-- a share of its full length.
@@ -491,4 +491,4 @@ Snaposauras.grow = table.freeze({
 	eyes = table.freeze({ 0.9, 1.3 }),
 })
 
-return table.freeze(Snaposauras)
+return table.freeze(Snaposaurus)

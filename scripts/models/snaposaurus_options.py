@@ -1,5 +1,5 @@
-"""Rough options for the Snaposauras Rex, the level 6 plant (Wylie's brief and
-sketch, 2026-12-23; models/plants/art/snaposauras-sketch-1.png). Still figures
+"""Rough options for the Snaposaurus Rex, the level 6 plant (Wylie's brief and
+sketch, 2026-12-23; models/plants/art/snaposaurus-sketch-1.png). Still figures
 to choose a design from: the moving model is built once one is chosen.
 
 Wylie: a nightmare creature. Humanoid, on long legs that bend backwards like a
@@ -13,9 +13,9 @@ ground) and four plain vines. In flight the petals stretch like wings and the
 small mouths drag behind.
 
 Usage (from the repo root), then scripts/models/preview/budteryx-options.mjs
-with PRE=snaposauras-option COLS=2 ASPECT=1.25
+with PRE=snaposaurus-option COLS=2 ASPECT=1.25
 VIEWS=shut6,side6,front6,face6,bite6,chest6,walk6,fly6:
-  python3 scripts/models/snaposauras_options.py OUT_DIR
+  python3 scripts/models/snaposaurus_options.py OUT_DIR
 Writes option<N>-shut.glb, -bite.glb, -walk.glb and -fly.glb. Front is -Z, y 0
 the ground.
 """
@@ -99,7 +99,7 @@ OPTIONS[5] = dict(
 # Drafts 3 to 5 (Wylie's edits, 2026-12-23 and 24). The head is level 5's
 # turned into a wooden skull, as if it is becoming a tree: glowing orange eyes
 # in deep sockets, glowing cracks, jagged jaws instead of teeth, leaves over
-# the crown and short branches sweeping back (art/snaposauras-ref-b). It is
+# the crown and short branches sweeping back (art/snaposaurus-ref-b). It is
 # weary, too heavy to lift: the tail is up and the body tilts down to a head
 # near the ground. The heart glows and the hip loops rise over the back. Four
 # separate mouth vines, orange and green; four separate vines wave on the
@@ -111,7 +111,7 @@ OPTIONS[6] = dict(
     core="heart", heart=1.55, hip_loop=2.9, forward=True, fins=8,
     ribs=dict(OPTIONS[1]["ribs"], n=7, wide=1.18, deep=1.22, thick=.12),
 )
-# Draft 6 (Wylie's edits, 2026-12-24): a real rib cage (art/snaposauras-ref-ribs:
+# Draft 6 (Wylie's edits, 2026-12-24): a real rib cage (art/snaposaurus-ref-ribs:
 # a sternum, and an arch at the tummy end up to its tip), a full bloom of petals
 # square to the spine, four longer back vines in two greens, lower mouths just
 # past the ribs like hands, the chin higher, and longer branches for a crown.
@@ -575,7 +575,7 @@ def put_head(add, o, place, gape, number):
 
 
 def build(number, pose, path, rig=None):
-    """rig: build_snaposauras.Rig, which lays the pieces on bones. use(...)
+    """rig: build_snaposaurus.Rig, which lays the pieces on bones. use(...)
     tells it what the next pieces belong to."""
     o = OPTIONS[number]
     use = rig.use if rig else lambda *a, **k: None

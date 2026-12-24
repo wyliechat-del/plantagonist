@@ -1,7 +1,7 @@
 --!native
 --!optimize 2
 --[[
-	How the Snaposauras Rex (level 6) moves: long legs that bend backwards
+	How the Snaposaurus Rex (level 6) moves: long legs that bend backwards
 	like a bird's, and a body that slumps to a head too heavy to lift. The head
 	swings over the ground as it walks and the tail wags the other way. In a
 	flight the petals stretch into wings. It bites with the vines in its mouth.
@@ -10,10 +10,10 @@
 	is moved from there, so with nothing going on it is as Wylie approved it.
 
 	`Motion` is Rules/SeedlingMotion (passed in, as Rules require nothing),
-	`config` is Config/Snaposauras and `model` is Config/SnaposaurasModel.
+	`config` is Config/Snaposaurus and `model` is Config/SnaposaurusModel.
 ]]
 
-local SnaposaurasMotion = {}
+local SnaposaurusMotion = {}
 
 local v3 = vector.create
 local sin, cos, pi, rad = math.sin, math.cos, math.pi, math.rad
@@ -82,7 +82,7 @@ local function along(points: { vector }, share: number): vector
 	) * 0.5
 end
 
-function SnaposaurasMotion.new(Motion: any, config: any, model: any): any
+function SnaposaurusMotion.new(Motion: any, config: any, model: any): any
 	local maths = Motion.maths
 	local rest: { [string]: any } = {}
 	for name, r in model.rest do
@@ -195,7 +195,7 @@ end
 
 -- The whole plant moved by `by` and turned by `yaw` degrees since the last
 -- step: the loose parts stay behind.
-function SnaposaurasMotion.drag(sim: any, by: vector, yaw: number)
+function SnaposaurusMotion.drag(sim: any, by: vector, yaw: number)
 	local B = sim.config.body
 	sim.tail.x = clamp((sim.tail.x or 0) - yaw * B.drag, -B.dragMost, B.dragMost)
 	for _, arm in sim.arms do
@@ -214,7 +214,7 @@ end
 	degrees. It is on the ground for the first `planted` of the stride, and its
 	toes drag as it leaves.
 ]]
-function SnaposaurasMotion.foot(
+function SnaposaurusMotion.foot(
 	Motion: any,
 	p: number,
 	planted: number
@@ -236,7 +236,7 @@ end
 
 -- The controls for standing, walking, running, jumping and flying; the
 -- arguments are SeedlingMotion.game's.
-function SnaposaurasMotion.game(
+function SnaposaurusMotion.game(
 	Motion: any,
 	config: any,
 	state: any,
@@ -307,7 +307,7 @@ function SnaposaurasMotion.game(
 	for _, side in SIDES do
 		local n, s = side[1], side[2]
 		local p = (state.phase + (if s > 0 then 0 else 0.5)) % 1
-		local back, up, heel, toes = SnaposaurasMotion.foot(Motion, p, planted)
+		local back, up, heel, toes = SnaposaurusMotion.foot(Motion, p, planted)
 		local drift = sin(t * F.trailRate + s * 0.9)
 		c.feet[n] = {
 			stepping = stepping,
@@ -360,9 +360,9 @@ end
 --[[
 	A bite, `t` seconds in, at `target` (the model's own space), which is
 	`radius` across from its middle. Returns nil once it is over. `B` is
-	Config/Snaposauras.bite.
+	Config/Snaposaurus.bite.
 ]]
-function SnaposaurasMotion.bite(Motion: any, B: any, target: vector, radius: number, t: number): any
+function SnaposaurusMotion.bite(Motion: any, B: any, target: vector, radius: number, t: number): any
 	if t >= B.stop then
 		return nil
 	end
@@ -400,10 +400,10 @@ end
 --[[
 	Asleep, on top of the standing controls `c`: `t` seconds since it started
 	to lie down and, once it is waking, `woke` seconds since then. Returns nil
-	when it is up again. `Z` is Config/Snaposauras.sleep and `state` the one
+	when it is up again. `Z` is Config/Snaposaurus.sleep and `state` the one
 	that made `c`.
 ]]
-function SnaposaurasMotion.sleep(
+function SnaposaurusMotion.sleep(
 	Motion: any,
 	config: any,
 	state: any,
@@ -463,9 +463,9 @@ end
 --[[
 	Growing out of a Bushiraptor: `t` seconds after the new look took over, on
 	top of the standing controls `c`. Returns nil once it is done. `G` is
-	Config/Snaposauras.grow.
+	Config/Snaposaurus.grow.
 ]]
-function SnaposaurasMotion.grow(Motion: any, G: any, c: any, t: number): any
+function SnaposaurusMotion.grow(Motion: any, G: any, c: any, t: number): any
 	if t >= G.stop then
 		return nil
 	end
@@ -541,9 +541,9 @@ end
 
 --[[
 	Moves everything on by `dt`. Returns the bones ({ name: Frame }), or nil
-	if `draw` is false. `bite`, if biting, is from SnaposaurasMotion.bite.
+	if `draw` is false. `bite`, if biting, is from SnaposaurusMotion.bite.
 ]]
-function SnaposaurasMotion.step(
+function SnaposaurusMotion.step(
 	sim: any,
 	c: any,
 	dt: number,
@@ -1008,4 +1008,4 @@ function SnaposaurasMotion.step(
 	return bones
 end
 
-return SnaposaurasMotion
+return SnaposaurusMotion

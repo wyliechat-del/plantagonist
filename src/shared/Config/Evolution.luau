@@ -174,8 +174,8 @@ Evolution.byLevel = table.freeze({
 			size = 1.35,
 		}),
 	}),
-	-- The Bushiraptor slumps through its mane into a Snaposauras Rex
-	-- (Config/Snaposauras.grow).
+	-- The Bushiraptor slumps through its mane into a Snaposaurus Rex
+	-- (Config/Snaposaurus.grow).
 	[6] = table.freeze({
 		swapAt = 1.25,
 		free = 5.35,

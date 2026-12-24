@@ -1,12 +1,12 @@
-"""Builds the Snaposauras Rex, the level 6 plant, as one bendy model that
+"""Builds the Snaposaurus Rex, the level 6 plant, as one bendy model that
 moves (Wylie chose draft 7 with the legs closer to the ribs, 2026-12-24).
-snaposauras_options.py draws it standing (its option 9) and this lays every
+snaposaurus_options.py draws it standing (its option 9) and this lays every
 piece on bones where it stands, with fewer triangles.
 
-Usage (from the repo root), then scripts/models/snaposauras_config.py:
-  python3 scripts/models/build_snaposauras.py models/plants/Snaposauras.glb
+Usage (from the repo root), then scripts/models/snaposaurus_config.py:
+  python3 scripts/models/build_snaposaurus.py models/plants/Snaposaurus.glb
 
-Front is -Z, feet on y 0. It rests as it stands; Rules/SnaposaurasMotion
+Front is -Z, feet on y 0. It rests as it stands; Rules/SnaposaurusMotion
 moves it. Meshes (each with a black keyline mesh "<name>Line"):
   Body    tail, trunk, ribs, hips, legs and feet
   Skull   the wooden head, its leaves and branches
@@ -29,7 +29,7 @@ from scipy.spatial import cKDTree
 
 import build_shrubosaurus as L4
 import shrubosaurus_options as H
-import snaposauras_options as U
+import snaposaurus_options as U
 from budteryx_options import curve, unit
 
 NUMBER = 9
@@ -39,7 +39,7 @@ STEPS = 20                                       # a petal's slope is kept at th
 
 
 def frames(points, across):
-    """Bones at `points`, laid as Rules/SnaposaurasMotion lays them: y runs
+    """Bones at `points`, laid as Rules/SnaposaurusMotion lays them: y runs
     along the line, and x is carried from bone to bone."""
     n, out, x = len(points), [], np.array(across, float)
     for i in range(n):
@@ -53,7 +53,7 @@ def frames(points, across):
 
 
 class Rig:
-    """Lays the pieces that snaposauras_options draws on bones."""
+    """Lays the pieces that snaposaurus_options draws on bones."""
     line = 1.0
 
     def start(self, M):
@@ -122,7 +122,7 @@ class Rig:
         L4.HAND = o["trap"] * 1.5
         L4.hand(self.M, str(k))
 
-    # ---- For snaposauras_options.add ----
+    # ---- For snaposaurus_options.add ----
     def mesh(self, name, cell):
         return "Glow" if name == "Glow" else self.group
 

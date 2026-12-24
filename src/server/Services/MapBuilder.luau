@@ -26,6 +26,7 @@ local FruitModels = require(ReplicatedStorage.Shared.Config.FruitModels)
 local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
+local PickupsConfig = require(ReplicatedStorage.Shared.Config.Pickups)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 
@@ -4487,6 +4488,7 @@ local function buildForest()
 	for _, bigTree in layout.trees do
 		leafCircle(forest, bigTree.trunk[1], bigTree.trunk[2])
 	end
+	local apple = PickupsConfig.goldenApple
 	local placed = 0
 	local tries = 0
 	while placed < config.trees and tries < config.trees * 20 do
@@ -4498,7 +4500,11 @@ local function buildForest()
 		local crown = height
 			* config.treeCrownShare
 			* (1 + Util.between(-config.treeCrownJitter, config.treeCrownJitter))
-		if MapRules.forestTreeClear(Map, layout, x, z, crown) then
+		local fromApple = math.sqrt((x - apple.x) ^ 2 + (z - apple.z) ^ 2)
+		if
+			MapRules.forestTreeClear(Map, layout, x, z, crown)
+			and fromApple > apple.clear + crown / 2
+		then
 			tree(forest, x, z, height, crown, height * config.treeTrunkShare)
 			groundStain(
 				forest,

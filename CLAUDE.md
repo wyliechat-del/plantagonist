@@ -67,9 +67,9 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   mouth bites (`closest`). Its mesh `Young` is the old green legs, shown only
   while it grows. `scripts/models/mane_clearance.py show|walk|idle` measures
   its tentacles against its mane; run it after changing either.
-- Snaposauras Rex (level 6) is `build_snaposauras.py` (it puts the pieces that
-  `snaposauras_options.py` draws on bones), `snaposauras_config.py` and
-  `Rules/SnaposaurasMotion`. It bites with the vines in
+- Snaposaurus Rex (level 6) is `build_snaposaurus.py` (it puts the pieces that
+  `snaposaurus_options.py` draws on bones), `snaposaurus_config.py` and
+  `Rules/SnaposaurusMotion`. It bites with the vines in
   its mouth; left alone it sleeps (`sleep`). Its `topBone` is the
   tail's tip, which isn't over the hips: `Rig.solve` takes how far back it is. `scripts/models/petal_clearance.py
   walk|bite|fly|sleep` measures its

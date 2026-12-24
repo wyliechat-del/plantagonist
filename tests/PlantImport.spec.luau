@@ -17,8 +17,8 @@ local Saplodocus = require("../src/shared/Config/Saplodocus")
 local SaplodocusModel = require("../src/shared/Config/SaplodocusModel")
 local Shrubosaurus = require("../src/shared/Config/Shrubosaurus")
 local ShrubosaurusModel = require("../src/shared/Config/ShrubosaurusModel")
-local Snaposauras = require("../src/shared/Config/Snaposauras")
-local SnaposaurasModel = require("../src/shared/Config/SnaposaurasModel")
+local Snaposaurus = require("../src/shared/Config/Snaposaurus")
+local SnaposaurusModel = require("../src/shared/Config/SnaposaurusModel")
 local SeedlingModel = require("../src/shared/Config/SeedlingModel")
 
 local U16 = 5123
@@ -65,7 +65,7 @@ return function(t)
 			{ config = Saplodocus, model = SaplodocusModel },
 			{ config = Shrubosaurus, model = ShrubosaurusModel },
 			{ config = Bushiraptor, model = BushiraptorModel },
-			{ config = Snaposauras, model = SnaposaurasModel },
+			{ config = Snaposaurus, model = SnaposaurusModel },
 		}
 	do
 		local config, rest = look.config, look.model.rest

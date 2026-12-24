@@ -1,8 +1,8 @@
 --[[
-	Films the Snaposauras Rex's own motion (Rules/SnaposaurasMotion) for
+	Films the Snaposaurus Rex's own motion (Rules/SnaposaurusMotion) for
 	seedling-clip.mjs: prints the frames as JSON.
 
-	Usage: lune run scripts/models/preview/snaposauras-frames.luau walk|bite|fly|sleep|evolve|rest FPS
+	Usage: lune run scripts/models/preview/snaposaurus-frames.luau walk|bite|fly|sleep|evolve|rest FPS
 	walk: a steady walk, its head scanning the ground.
 	bite: stands, then strikes twice with the vines in its mouth.
 	fly: walks, takes off, glides down and lands running.
@@ -15,21 +15,21 @@ local process = require("@lune/process")
 local serde = require("@lune/serde")
 local stdio = require("@lune/stdio")
 
-local Config = require("../../../src/shared/Config/Snaposauras")
-local Model = require("../../../src/shared/Config/SnaposaurasModel")
+local Config = require("../../../src/shared/Config/Snaposaurus")
+local Model = require("../../../src/shared/Config/SnaposaurusModel")
 local Evolution = require("../../../src/shared/Config/Evolution")
 local EvolutionRules = require("../../../src/shared/Rules/Evolution")
 local Old = require("../../../src/shared/Rules/BushiraptorMotion")
 local OldConfig = require("../../../src/shared/Config/Bushiraptor")
 local OldModel = require("../../../src/shared/Config/BushiraptorModel")
 local Motion = require("../../../src/shared/Rules/SeedlingMotion")
-local Snaposauras = require("../../../src/shared/Rules/SnaposaurasMotion")
+local Snaposaurus = require("../../../src/shared/Rules/SnaposaurusMotion")
 
 local clip = process.args[1] or "walk"
 local fps = tonumber(process.args[2]) or 25
 local DT = 1 / 200
 local track = Motion.track
-local sim = Snaposauras.new(Motion, Config, Model)
+local sim = Snaposaurus.new(Motion, Config, Model)
 local state = Motion.newState()
 
 -- Level 6 is character scale 2.6. 12 studs a second is its speed in the game.
@@ -83,22 +83,22 @@ local function step(t: number, dt: number, draw: boolean)
 	end
 	z -= speed * dt
 	local felt = math.min(speed, Config.gait.dragMax) * Config.gait.drag
-	Snaposauras.drag(sim, vector.create(0, 0, -felt * dt), 0)
-	local c = Snaposauras.game(Motion, Config, state, dt, speed, 1, inAir, rise, height)
+	Snaposaurus.drag(sim, vector.create(0, 0, -felt * dt), 0)
+	local c = Snaposaurus.game(Motion, Config, state, dt, speed, 1, inAir, rise, height)
 	if clip == "sleep" and t > SLEEP then
 		local woke = if t > WAKE then t - WAKE else nil
-		c = Snaposauras.sleep(Motion, Config, state, c, dt, t - SLEEP, woke) or c
+		c = Snaposaurus.sleep(Motion, Config, state, c, dt, t - SLEEP, woke) or c
 	elseif clip == "evolve" and t >= EVOLVE + CHANGE.swapAt then
-		c = Snaposauras.grow(Motion, Config.grow, c, t - EVOLVE - CHANGE.swapAt) or c
+		c = Snaposaurus.grow(Motion, Config.grow, c, t - EVOLVE - CHANGE.swapAt) or c
 	end
 	shine = 1 - (if c.sleep then c.sleep.eyes elseif c.grow then c.grow.eyes else 0)
 	local bite
 	for _, b in BITES do
 		if t >= b.at and bite == nil then
-			bite = Snaposauras.bite(Motion, Config.bite, b.target, b.radius, t - b.at)
+			bite = Snaposaurus.bite(Motion, Config.bite, b.target, b.radius, t - b.at)
 		end
 	end
-	return Snaposauras.step(sim, c, dt, draw, bite)
+	return Snaposaurus.step(sim, c, dt, draw, bite)
 end
 
 for _ = 1, 800 do
@@ -110,7 +110,7 @@ if clip == "evolve" then
 		stepOld(0, DT, false)
 	end
 	-- The new look's loose parts start where it takes over, not standing.
-	sim = Snaposauras.new(Motion, Config, Model)
+	sim = Snaposaurus.new(Motion, Config, Model)
 	for _ = 1, 400 do
 		step(EVOLVE + CHANGE.swapAt, DT, false)
 	end

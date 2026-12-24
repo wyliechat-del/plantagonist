@@ -45,6 +45,22 @@ Pickups.waterLookUp = 20
 -- Size across of a fruit.
 Pickups.fruitSize = 1.6
 
+-- The Golden Apple (build 36E, Wylie): a yellow ball for growing fast while
+-- testing. Only there while the bot plants are off (Config/Npc.botsOn). It
+-- stands at (x, z), just outside the safe field's forest exit, and is back
+-- `refillSeconds` after it is eaten. No tree grows within `clear` studs. A
+-- plant that is still changing can't eat it, so each change plays to its end.
+Pickups.goldenApple = table.freeze({
+	name = "Golden Apple",
+	x = -70,
+	z = 70,
+	size = 4,
+	colour = table.freeze({ 255, 205, 40 }),
+	rings = 10,
+	refillSeconds = 1,
+	clear = 20,
+})
+
 -- Seconds between touch checks on the server.
 Pickups.checkEverySeconds = 0.2
 

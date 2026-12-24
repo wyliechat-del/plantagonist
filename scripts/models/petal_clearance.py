@@ -1,10 +1,10 @@
-"""Measures how far the Snaposauras Rex's small mouths, their vines and the
+"""Measures how far the Snaposaurus Rex's small mouths, their vines and the
 four plain vines stay from its petals as it moves.
 
 Usage (from the repo root):
   python3 scripts/models/petal_clearance.py walk|bite|fly|sleep|rest [FPS]
-Skins models/plants/Snaposauras.glb with the frames of
-scripts/models/preview/snaposauras-frames.luau. For each vine and mouth it
+Skins models/plants/Snaposaurus.glb with the frames of
+scripts/models/preview/snaposaurus-frames.luau. For each vine and mouth it
 prints the smallest gap to a petal and when; less than 0 is clipping. The
 first part of each vine is left out, as it grows from the bloom's middle.
 Exits with an error if anything goes into the petals.
@@ -17,7 +17,7 @@ import sys
 import numpy as np
 from scipy.spatial import cKDTree
 
-GLB = "models/plants/Snaposauras.glb"
+GLB = "models/plants/Snaposaurus.glb"
 FROM = .22  # of a vine's length, from the bloom
 KINDS = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDE = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
@@ -85,7 +85,7 @@ for kind in ("Arm", "Vine"):
         lines[f"{kind} {k}"] = (along, thick)
 mouths = {f"Mouth {k}": points(f"Trap{k}") for k in range(1, 5)}
 
-out = subprocess.run(["lune", "run", "scripts/models/preview/snaposauras-frames.luau", sys.argv[1], (sys.argv[2:] or ["10"])[0]], stdout=subprocess.PIPE, check=True).stdout
+out = subprocess.run(["lune", "run", "scripts/models/preview/snaposaurus-frames.luau", sys.argv[1], (sys.argv[2:] or ["10"])[0]], stdout=subprocess.PIPE, check=True).stdout
 least = {}
 for frame in json.loads(out)["frames"]:
     world = np.stack([np.array(frame["bones"].get(n, np.eye(4).ravel())).reshape(4, 4).T for n in names])
