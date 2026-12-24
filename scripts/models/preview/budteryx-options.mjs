@@ -11,6 +11,7 @@
 // Its draft 2 (option 5): NAME=snaposauras-draft-2 COLS=3 ASPECT=1.25 SIZE=800 SCALE=1.15 VIEWS=shut6,side6,front6,face6,top6,back6,bite6,walk6,fly6
 // Its draft 5 (option 6): NAME=snaposauras-draft-5 and the same with VIEWS=shut8,side8,front8,face8,top8,chest8,bite8,walk8,fly8
 // Its draft 6 (option 7): NAME=snaposauras-draft-6 and the same with VIEWS=shut8,side8,front8,face8,ribs8,below8,bite8,walk8,fly8
+// Its draft 7 (option 8): NAME=snaposauras-draft-7 and the same with VIEWS=shut8,side8,front8,petals8,top8,hand8,bite8,walk8,fly8
 // Env: SIZE=900 (each picture), SCALE=2 (pixel ratio), VIEWS=shut,bite,side,front, COLS=how many side by side,
 // ASPECT=1 (width over height of each picture)
 import { createRequire } from "node:module";
@@ -80,6 +81,9 @@ const VIEWS = {
   // The rib cage from the side, and from below, where its arch shows.
   ribs8: { model: "shut", azimuth: 96, elevation: -14, distance: 11, aim: [0, 3.7, -3.2], sun: [6, -4, 9], wide: 14 },
   below8: { model: "shut", azimuth: 6, elevation: -68, distance: 13, aim: [0, 3.4, -3.0], sun: [-5, -8, 11], wide: 14 },
+  // The petals from the side, and a lower mouth.
+  petals8: { model: "shut", azimuth: 90, elevation: 8, distance: 17, aim: [0, 7.4, -1.6], sun: [6, -7, 17], wide: 14 },
+  hand8: { model: "shut", azimuth: 72, elevation: 6, distance: 8.5, aim: [1.7, 3.0, -4.4], sun: [-6, -7, 14], wide: 14 },
   bite8: { model: "bite", azimuth: 58, elevation: 7, distance: 34, aim: [0, 5.6, -6.6], sun: [-5, -9, 17], wide: 16 },
   walk8: { model: "walk", azimuth: 58, elevation: 34, distance: 44, aim: [0, 4.6, -2.2], sun: [-5, -9, 17], wide: 14 },
   fly8: { model: "fly", azimuth: 34, elevation: 26, distance: 40, aim: [0, 9.4, -1.2], sun: [-5, -9, 22], up: 2.5, wide: 14 },

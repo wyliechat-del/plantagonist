@@ -130,6 +130,20 @@ OPTIONS[7] = dict(
     + [(a, 3.2, .98, MIDDLE, (i + 1) % 2) for i, a in enumerate((20, 60, 120, 160, -160, -120, -60, -20))]
     + [(a, 1.65, .54, HEART, i % 2) for i, a in enumerate((0, 60, 120, 180, -120, -60))],
 )
+# Draft 7: the petals grow from the spine itself, arch up and droop back over
+# it at the ends; shorter lower mouths, every small mouth joined to its vine by
+# a flared cup, no teeth on the mouth vines, slightly bigger feet.
+ALONG = [(0, 84), (.25, 74), (.46, 46), (.68, 0), (.86, -42), (1, -60)]
+ACROSS = [(0, 80), (.25, 64), (.45, 26), (.68, -26), (.86, -58), (1, -68)]
+CROWN = [(0, 88), (.30, 78), (.55, 50), (.78, 6), (1, -36)]
+CORE = [(0, 88), (.4, 78), (.7, 46), (1, -4)]
+OPTIONS[8] = dict(
+    OPTIONS[7],
+    bloom=dict(turn=.06, lift=-.22, ring={id(CROWN): .74, id(CORE): .56}), cup=True, bare=True, foot=1.55, hands=((1.80, -1.20, .35), (1.65, -.95, .02)),
+    petals=[(a, 3.9 if min(abs(a), 180 - abs(a)) < 50 else 3.5, 1.10, ALONG if min(abs(a), 180 - abs(a)) < 50 else ACROSS, i % 2) for i, a in enumerate((0, 38, 74, 106, 142, 180, -142, -106, -74, -38))]
+    + [(a, 3.1, .94, CROWN, (i + 1) % 2) for i, a in enumerate((20, 60, 120, 160, -160, -120, -60, -20))]
+    + [(a, 1.75, .56, CORE, i % 2) for i, a in enumerate((0, 60, 120, 180, -120, -60))],
+)
 HINGE = H.HINGE
 
 
@@ -748,7 +762,7 @@ def build(number, pose, path):
                 path_.append((x * 1.25 + side_ * t ** 1.3, y - .34 + rise_ * t ** 1.4 + sway, -long * (.85 + (far - .85) * t)))
             path_ = [(head @ np.r_[np.array(p, float), 1])[:3] for p in path_]
             mid = vine(path_, [(0, .10 * size), (.5, .088 * size), (.8, .068 * size), (.93, .078 * size), (1, .012)], ("budlid", "petal")[i % 2], line=.016, sections=9, count=120)
-            for k in range(4):
+            for k in range(4 if "bare" not in o else 0):
                 j = 110 - k * 6
                 t = unit(mid[j + 1] - mid[j - 1])
                 out = unit(np.cross(t, (math.cos(k * 1.7 + i), math.sin(k * 1.7 + i), .2)))
@@ -799,13 +813,14 @@ def build(number, pose, path):
         for k in range(7):
             a = k * .9
             loop = [(np.array([math.sin(b + a) * math.cos(k * .45 - 1.3) , abs(math.sin(k * .45 - 1.3) + .35 * math.cos(b * 2 + a)) , math.cos(b + a) * math.cos(k * .45 - 1.3)])) for b in np.linspace(0, 5.6, 16)]
-            loop = [(turn @ np.r_[unit(v) * node["r"] * 1.0, 1])[:3] for v in loop]
+            loop = [(turn @ np.r_[unit(v) * node["r"] * (1.0 if not bloom or bloom["lift"] > 0 else .80), 1])[:3] for v in loop]
             vine(loop, .085, "petal" if k % 2 else "pot", line=.014, sections=8, count=50)
         # Everything grows from its top.
         root = root + back * node["r"] * .78
     if bloom:
-        # Higher, on a short stem of its own.
-        stalk([root - back * .9, root + back * bloom["lift"]], [(0, node["r"] * .95), (.6, node["r"] * .62), (1, node["r"] * .55)], -f)
+        # On a short stem of its own, or down on the spine.
+        if bloom["lift"] > 0:
+            stalk([root - back * .9, root + back * bloom["lift"]], [(0, node["r"] * .95), (.6, node["r"] * .62), (1, node["r"] * .55)], -f)
         turn[:3, 3] += back * bloom["lift"]
         root = root + back * bloom["lift"]
     petal_points = []
@@ -823,7 +838,7 @@ def build(number, pose, path):
             long, half, lean = long * (2.0 - .6 * k), half * 1.25, [(a, b - 9 * k + 5 * (i % 2)) for a, b in WING]
         elif biting:
             lean = [(a, b + (14 if droop else 5) * a) for a, b in lean]
-        m, uv, first = sheet(H.skirt(angle, long, half, lean, high, .20 if not node else node["r"] * (.80 if lean is not STAND else .62) * (1 if not bloom else {id(MIDDLE): 1.0, id(HEART): .86}.get(id(o["petals"][i][3]), 1)), ragged=o.get("ragged")), .036)
+        m, uv, first = sheet(H.skirt(angle, long, half, lean, high, .20 if not node else node["r"] * (.80 if lean is not STAND else .62) * (1 if not bloom else bloom.get("ring", {id(HEART): .86}).get(id(o["petals"][i][3]), 1)), ragged=o.get("ragged")), .036)
         x = np.clip(uv[:, 1] * .5 + .5, .02, .98) * .5
         out = first > .5
         nrm = np.asarray(m.vertex_normals)[(uv[:, 0] < .3) & (uv[:, 0] > .1) & (np.abs(uv[:, 1]) < .5) & out]
@@ -889,15 +904,35 @@ def build(number, pose, path):
                 if "cage" in o:
                     # Like hands: down beside the ribs, the mouths just past them.
                     chest = at(qc1)
-                    tip = chest + np.array([s * (1.75, 1.60)[i - 2], (-1.35, -1.05)[i - 2], (-.55, -.95)[i - 2] + reach])
+                    side_, up_, far_ = o.get("hands", ((1.75, -1.35, -.55), (1.60, -1.05, -.95)))[i - 2]
+                    tip = chest + np.array([s * side_, up_, far_ + reach])
                     path_ = [root, root + back * 1.0 + side * s * .22, root + back * 2.05 + side * s * .75, root + back * 2.05 + side * s * 1.9 + f * .1, root + back * 1.35 + side * s * 2.95 + f * .3,
                              root + back * .1 + side * s * 3.15 + f * .5, (root + tip) / 2 + np.array([s * 2.05, -.55, .75]), tip + (s * .95, -.12, 1.95), tip + (s * .42, -.22, .95), tip]
         lines.append((path_, i))
         t = (.140 if lifted or flying else .112) * scale ** .8
         keys = [(0, t * 1.5), (.2, t * 1.1), (.6, t * .85), (1, t)]
-        stalk([*path_, tip + look * .05], keys, UP if not lifted else (0, .2, -1), sections=12, count=70)
+        stalk([*path_, tip + look * .05] if "cup" not in o else [*path_[:-1], tip - look * .50, tip - look * .25], keys, UP if not lifted else (0, .2, -1), sections=12, count=70)
         if "skull3" not in o:
             vine(ringed(path_, keys, keys, (1, .2, .1), .05, .85, 5, .038), .038, "pot", line=.014, sections=7, thorns=(lambda p, c=curve(path_, 60)[0]: c[np.argmin(np.linalg.norm(c - p, axis=1))]) if o.get("thorns") else None)
+        if "cup" in o:
+            # The vine flares into a cup that holds the mouth's hinge.
+            k = o["trap"] * 1.5
+            place = P.facing(look, at=tip + look * .14, size=1, roll=-14 * s)
+            rows, sides = 12, 20
+            v = np.linspace(0, 1, rows)[:, None]
+            b = np.linspace(0, 2 * math.pi, sides, endpoint=False)[None]
+            w, h = t * 1.04 + (k * .50 - t) * v ** 2.4, t * 1.04 + (k * .25 - t) * v ** 1.8
+            P_ = np.stack([w * np.cos(b), h * np.sin(b), .62 * k - (.62 * k + .02 * k) * v + 0 * b], -1).reshape(-1, 3)
+            faces = [[r_ * sides + c_, r_ * sides + (c_ + 1) % sides, (r_ + 1) * sides + (c_ + 1) % sides, (r_ + 1) * sides + c_] for r_ in range(rows - 1) for c_ in range(sides)]
+            faces = [f_ for a_, b_, c_, d_ in faces for f_ in ((a_, b_, c_), (a_, c_, d_))]
+            last, n_ = (rows - 1) * sides, len(P_)
+            P_ = np.vstack([P_, P_[last:].mean(0) - (0, 0, .03 * k)])
+            faces += [(last + c_, last + (c_ + 1) % sides, n_) for c_ in range(sides)]
+            m = trimesh.Trimesh(P_, faces, process=False)
+            if (m.face_normals * (m.triangles_center * (1, 1, 0))).sum(1).mean() < 0:
+                m.invert()
+            share_ = np.r_[np.repeat(np.linspace(0, 1, rows), sides), 1]
+            add("Plant", m, "neck", np.c_[share_, np.clip(.5 + .5 * m.vertex_normals[:, 1], 0, 1)], line=.016, angle=80, move=place)
         P.hand(add, dict(hand="trap", hand_size=o["trap"], held="back"), tip + look * .14, look, (30, 16, 10, 24)[i] if not flying else 8, s)
     for i in range(4):
         s = 1 if i % 2 else -1
