@@ -706,19 +706,22 @@ return function(t)
 		)
 	end)
 
-	t.test("cow poo: trodden in at every level, not flown, jumped or tossed over", function()
-		local ground, allowed = 12, Pickups.pooFeetHeight
-		for _, scale in Plants.scaleByLevel do
-			local height = Plants.rootHeight * scale
-			local function treads(feet: number): boolean
-				return MapRules.feetDownAt(ground + feet + height, height, ground, allowed)
+	t.test(
+		"pickups: touched at ground level by every level, not flown, jumped or tossed over",
+		function()
+			local ground, allowed = 12, Pickups.feetHeight
+			for _, scale in Plants.scaleByLevel do
+				local height = Plants.rootHeight * scale
+				local function treads(feet: number): boolean
+					return MapRules.feetDownAt(ground + feet + height, height, ground, allowed)
+				end
+				t.expect(treads(0), "standing in it")
+				t.expect(treads(-1), "a little downhill of it")
+				t.expect(not treads(3), "low over it")
+				t.expect(not treads(Plants.jumpHeight), "at the top of a jump")
 			end
-			t.expect(treads(0), "standing in it")
-			t.expect(treads(-1), "a little downhill of it")
-			t.expect(not treads(3), "low over it")
-			t.expect(not treads(Plants.jumpHeight), "at the top of a jump")
 		end
-	end)
+	)
 
 	t.test("hollow logs: branches lean to the top end, fallen top clear of the way in", function()
 		local forest = Map.Forest

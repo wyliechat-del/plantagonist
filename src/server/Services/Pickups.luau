@@ -1,11 +1,12 @@
 --[[
-	Nuts, fruit and cow poo on the ground. A plant eats one by touching it.
+	Nuts, fruit and cow poo on the ground. A plant eats one by touching it
+	with its feet down at the same level, not flying or jumping over it.
 
 	- Nut: rings (spilled from bites).
 	- Fruit: a power up (popped from a lost slot, or dropped by a rooted tree)
 	  plus a ring. Coloured by its power up's family.
 	- Cow poo: sets the Fertiliser flag, so the next creature gives 2 to 6
-	  rings. Only when trodden in, not flown or jumped over.
+	  rings.
 - Tree fruit: each forest big tree keeps a couple of range fruit on its
   decks. They pop out of the leaves, stay until eaten, and the next one
   falls a moment after.
@@ -43,6 +44,9 @@ type Pickup = {
 	powerUp: string?,
 	readyAt: number,
 	expires: number,
+	-- Height of what it lies on (the water's surface over a riverbed): a
+	-- plant's feet must be down at it.
+	lies: number,
 	-- Up on a deck: only plants at about its height can touch it.
 	raised: boolean?,
 	-- Called once it is gone (eaten, or expired).
@@ -85,6 +89,7 @@ end
 local function add(
 	kind: string,
 	part: BasePart,
+	ground: Vector3,
 	lifetime: number,
 	powerUp: string?,
 	readyIn: number?,
@@ -104,6 +109,7 @@ local function add(
 		powerUp = powerUp,
 		readyAt = now + (readyIn or PickupsConfig.readyDelay),
 		expires = now + lifetime,
+		lies = MapBuilder.waterOver(ground, PickupsConfig.waterLookUp) or ground.Y,
 		raised = raised,
 		onGone = onGone,
 	})
@@ -180,7 +186,7 @@ function Pickups.dropNuts(origin: Vector3, count: number)
 			Material = Enum.Material.Wood,
 		})
 		dressNut(nut)
-		add("nut", nut, PickupsConfig.nutLifetime)
+		add("nut", nut, spot, PickupsConfig.nutLifetime)
 	end
 end
 
@@ -237,7 +243,7 @@ function Pickups.dropFruit(origin: Vector3, powerUp: string)
 	if fruit == nil then
 		return
 	end
-	add("fruit", fruit, PickupsConfig.fruitLifetime, powerUp)
+	add("fruit", fruit, spot, PickupsConfig.fruitLifetime, powerUp)
 	if fruit:FindFirstChildOfClass("Model") then
 		fruit:SetAttribute("Landed", true)
 		fruit:SetAttribute("BounceOffset", Util.random() * FruitModels.bounce.seconds)
@@ -265,7 +271,7 @@ function Pickups.dropTreeFruit(
 		return
 	end
 	local forest = Map.Forest
-	add("fruit", fruit, math.huge, powerUp, forest.fruitFallSeconds, true, onGone)
+	add("fruit", fruit, landing, math.huge, powerUp, forest.fruitFallSeconds, true, onGone)
 	local model = fruit:FindFirstChildOfClass("Model")
 	if model then
 		-- Each fruit starts its bounce at its own point, so they don't
@@ -412,7 +418,7 @@ function Pickups.dropPoo(origin: Vector3)
 		Material = Enum.Material.Mud,
 	})
 	dressPoo(poo, spot)
-	add("poo", poo, PickupsConfig.pooLifetime)
+	add("poo", poo, spot, PickupsConfig.pooLifetime)
 end
 
 local function eat(plant: Plants.Plant, pickup: Pickup)
@@ -463,17 +469,16 @@ local function step()
 						position.Y,
 						PickupsConfig.raisedTouchShare
 					)
-				-- Cow poo has to be trodden in, not flown or jumped over.
-				local overIt = pickup.kind == "poo"
-					and not MapRules.feetDownAt(
-						plant.root.Position.Y,
-						PlantsConfig.rootHeight * Plants.scale(plant),
-						position.Y,
-						PickupsConfig.pooFeetHeight
-					)
+				-- Not while flying or jumping over it (build 36C, Wylie).
+				local feetDown = MapRules.feetDownAt(
+					plant.root.Position.Y,
+					PlantsConfig.rootHeight * Plants.scale(plant),
+					pickup.lies,
+					PickupsConfig.feetHeight
+				)
 				if
 					not outOfReach
-					and not overIt
+					and feetDown
 					and Util.flatDistance(plant.root.Position, position) <= reach
 				then
 					eat(plant, pickup)

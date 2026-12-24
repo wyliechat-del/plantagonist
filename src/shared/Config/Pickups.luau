@@ -33,10 +33,14 @@ Pickups.touchDistance = 3
 -- fruit, so a plant under the deck can't eat it through the planks.
 Pickups.raisedTouchShare = 0.75
 
--- Cow poo only counts when a plant treads in it (build 36B, Wylie): its feet
--- must be no more than this many studs over the poo's middle, so flying,
--- jumping or being tossed over one does nothing. It leaves room for a slope.
-Pickups.pooFeetHeight = 1.5
+-- Everything here is only touched at ground level (cow poo in build 36B, nuts
+-- and fruit in 36C, Wylie): a plant's feet must be no more than this many
+-- studs over what the pickup lies on, so flying, jumping or being tossed over
+-- one does nothing. It leaves room for a slope.
+Pickups.feetHeight = 1.5
+-- A pickup on a riverbed counts as lying at the water's surface, so swimming
+-- plants can still eat it. Water is looked for this many studs over it.
+Pickups.waterLookUp = 20
 
 -- Size across of a fruit.
 Pickups.fruitSize = 1.6

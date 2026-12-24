@@ -2,6 +2,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Build = require(ReplicatedStorage.Shared.Config.Build)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 Remotes.setup()
@@ -30,4 +31,5 @@ for _, name in order do
 	end
 end
 
-print("[Plantagonist] server started")
+-- The build is named so that Output shows when Studio has old code.
+print(`[Plantagonist] server started, build {Build.number}`)

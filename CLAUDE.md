@@ -167,3 +167,7 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
 - `ContentProvider:PreloadAsync` given sound id strings asks for the wrong
   kind of asset: one "Asset type does not match requested type" error per
   sound in Output (builds 26 to 36A). Give it Sound instances instead.
+- Pulling with git doesn't change Studio while the Rojo plugin isn't
+  connected. After the pull of build 36A, level 6 showed the placeholder and
+  Output had no `[PlantModel]` line about it, because Studio still ran older
+  code. Check the build in "[Plantagonist] server started, build ..." first.

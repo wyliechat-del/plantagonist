@@ -5759,6 +5759,22 @@ function MapBuilder.groundOrWaterY(x: number, z: number): number
 	return if result then result.Position.Y else GROUND
 end
 
+-- The height of the water's surface over `spot`, looking up to `reach` studs
+-- over it, or nil if it is dry there.
+local onlyTerrain: RaycastParams? = nil
+function MapBuilder.waterOver(spot: Vector3, reach: number): number?
+	if onlyTerrain == nil then
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { workspace.Terrain }
+		params.IgnoreWater = false
+		onlyTerrain = params
+	end
+	local up = Vector3.new(0, reach, 0)
+	local result = workspace:Raycast(spot + up, -up, onlyTerrain)
+	return if result and result.Material == Enum.Material.Water then result.Position.Y else nil
+end
+
 -- Like `groundY` (or `groundOrWaterY` with `water`), but looks through the
 -- river's bridges to the ground or water under them, so the rain's
 -- rings and puddles lie on the real ground, not on a bridge deck.

@@ -429,9 +429,16 @@ function PlantModel.shareLooks()
 	local folder = Instance.new("Folder")
 	folder.Name = "PlantLooks"
 	for _, look in RIGS do
-		local source = ServerStorage:FindFirstChild(look.config.model)
+		local name, level = look.config.model, look.config.levels[1]
+		local source = ServerStorage:FindFirstChild(name)
 		if source then
 			source:Clone().Parent = folder
+		else
+			-- Said at the start, not only once a plant gets to that level.
+			local where = if workspace:FindFirstChild(name)
+				then `{name} is in Workspace; move it to ServerStorage`
+				else `ServerStorage has no model named {name}`
+			tellOnce(`{where}. Until then level {level} keeps the placeholder.`, true)
 		end
 	end
 	folder.Parent = ReplicatedStorage
