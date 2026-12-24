@@ -144,6 +144,12 @@ OPTIONS[8] = dict(
     + [(a, 3.1, .94, CROWN, (i + 1) % 2) for i, a in enumerate((20, 60, 120, 160, -160, -120, -60, -20))]
     + [(a, 1.75, .56, CORE, i % 2) for i, a in enumerate((0, 60, 120, 180, -120, -60))],
 )
+# Draft 8: the legs a tiny bit closer to the ribs, everything else in place.
+OPTIONS[9] = dict(
+    OPTIONS[8],
+    spine=[*OPTIONS[8]["spine"][:3], (6.95, .60, .66), *OPTIONS[8]["spine"][4:]],
+    node=dict(OPTIONS[8]["node"], at=.355),
+)
 HINGE = H.HINGE
 
 
@@ -434,7 +440,10 @@ def put_skull(add, vine, o, place, gape, number, glow):
     h, size = o["skull3"], np.linalg.norm(place[:3, 0])
     jaw = place @ rotation_matrix(rad(-gape), (1, 0, 0), HINGE)
     add("Plant", top[0], "lid", top[1], angle=48, move=place)
+    use = getattr(add, "use", lambda *a: None)
+    use("rigid", "Jaw")
     add("Plant", low[0], "lid", low[1], angle=48, move=jaw)
+    use("rigid", "Head")
 
     def ball(radii, at, v, line):
         m = trimesh.creation.uv_sphere(radius=1, count=[14, 22])
@@ -444,11 +453,11 @@ def put_skull(add, vine, o, place, gape, number, glow):
 
     ball((h["wide"] * .88, h["tall"] * .66, .30), (0, -.07, .10), .13, S.LINE)
     out = lambda p: (place @ np.r_[np.array(p, float), 1])[:3]
-    if gape > 10:
+    if gape > 10 or use.__name__ == "use":
         ball((h["wide"] * .72, h["tall"] * .66, .16), (0, -.08, -.10), .80, 0)
         # Strings of vine at the corners of the jaw.
         for s in (1, -1):
-            for far in (.36, .60, .82):
+            for far in (.36, .60, .82) if gape > 10 else ():
                 a = np.array([s * h["wide"] * .84, .02, HINGE[2] - far, 1])
                 ends = (place @ a)[:3], (jaw @ a)[:3]
                 mid = (ends[0] + ends[1]) / 2
@@ -562,8 +571,11 @@ def put_head(add, o, place, gape, number):
     return size
 
 
-def build(number, pose, path):
+def build(number, pose, path, rig=None):
+    """rig: build_snaposauras.Rig, which lays the pieces on bones. use(...)
+    tells it what the next pieces belong to."""
     o = OPTIONS[number]
+    use = rig.use if rig else lambda *a, **k: None
     biting, flying, walking = pose == "bite", pose == "fly", pose == "walk"
     atlas = Atlas()
     paint(atlas, o)
@@ -574,7 +586,10 @@ def build(number, pose, path):
         n = atlas.img.shape[0] // 4
         atlas.img[y * n:y * n + n, x * n:x * n + n] = spare.img[y * n:y * n + n, x * n:x * n + n]
     M = Model(atlas)
-    M.bone("Pot", np.eye(4))
+    if rig:
+        rig.start(M)
+    else:
+        M.bone("Pot", np.eye(4))
     glow = []              # [x, y, z, size] of what shines
     rng = np.random.default_rng(number + 20)
 
@@ -583,7 +598,9 @@ def build(number, pose, path):
         if move is not None:
             m.apply_transform(move)
             m.fix_normals()
-        M.add(name, m, cell, uv, M.rigid("Pot", len(m.vertices)), line, angle=angle, face=face)
+        M.add(name if not rig else rig.mesh(name, cell), m, cell, uv, rig.skin(m, uv) if rig else M.rigid("Pot", len(m.vertices)), line if not rig else line * rig.line, angle=angle, face=face)
+
+    add.use = use
 
     def vine(points, r, cell, line=.02, thorns=None, **more):
         keys = r if isinstance(r, list) else [(0, r * .35), (.08, r), (.9, r), (1, r * .3)]
@@ -659,6 +676,7 @@ def build(number, pose, path):
     thorn = centre if o.get("thorns") else None
     qh, qc0, qc1, qn = q_at[hip_i], q_at[c0], q_at[c1], q_at[neck_i]
 
+    use("chain", "Spine", line, 25)
     # ---- Tail, hips, waist and backbone: a rope of trunks and vines ----
     end = (qn + 1) / 2
     qs = np.linspace(0, end, 70)
@@ -695,6 +713,7 @@ def build(number, pose, path):
             vine(hoop, keys, r["cell"], sections=9, count=36, thorns=(lambda p, c=at(q) - up * d: c) if o.get("thorns") and i % 2 else None)
             bottoms[s].append(hoop[-1])
     f, side, up = axes((qc0 + qc1) / 2)
+    use("rigid", "Chest", at((qc0 + qc1) / 2), (side, up, -f))
     mid = at((qc0 + qc1) / 2) - up * r["deep"] * .82 - f * r["slant"] * .35
     long = np.linalg.norm(at(qc1) - at(qc0)) * .56
     if "cage" in o:
@@ -735,6 +754,7 @@ def build(number, pose, path):
             vine([mid + up * .30 * big + go * .10, mid + up * .62 * big + go * .32, at(qc0 + (qc1 - qc0) * (.15 + .16 * a))], .035, "petal", line=.012, sections=6)
 
     # ---- The neck and the head ----
+    use("chain", "Spine")
     q1 = np.linspace(qn - .03, 1, 24)
     stalk([at(q) for q in q1], [(t, width(q) * (1.0 if t > .1 else .9)) for t, q in zip(np.linspace(0, 1, 24), q1)], (0, .6, -.8) if tilt > 45 else UP)
     for start, turns in ((0, 1.6), (2.1, 1.6), (4.2, -1.3)):
@@ -745,13 +765,17 @@ def build(number, pose, path):
     head[:3, 3] = at(1.0) + look * .42
     stalk([at(.97), at(1.0), at(1.0) + look * .30, (head @ (0, -.04, -.10, 1))[:3]], [(0, width(1) * .98), (.6, width(1) * 1.08), (1, width(1) * 1.15)], (0, .6, -.8) if tilt > 45 else UP, count=20)
     gape = (58 if "cage" not in o else 44) if biting else o.get("gape", 6)
+    use("rigid", "Head", head[:3, 3], head[:3, :3].T / size)
+    if rig:
+        use("rigid", "Jaw", (head @ np.r_[HINGE, 1])[:3], head[:3, :3].T / size)
+        use("rigid", "Head")
     if "skull3" in o:
         twigs = put_skull(add, vine, o, head, gape, number, glow)
     else:
         put_head(add, o, head, gape, number)
 
     # ---- Four vine tongues ----
-    if "skull3" in o and biting:
+    if "skull3" in o and (biting or rig):
         # Four separate vines, two orange and two green, each with its own
         # way out of the mouth.
         long = o["skull3"]["long"]
@@ -761,6 +785,7 @@ def build(number, pose, path):
                 sway = .13 * math.sin(t * 7.5)
                 path_.append((x * 1.25 + side_ * t ** 1.3, y - .34 + rise_ * t ** 1.4 + sway, -long * (.85 + (far - .85) * t)))
             path_ = [(head @ np.r_[np.array(p, float), 1])[:3] for p in path_]
+            use("chain", f"Tongue{i + 1}_", curve(path_, 200)[0], 10, share=True)
             mid = vine(path_, [(0, .10 * size), (.5, .088 * size), (.8, .068 * size), (.93, .078 * size), (1, .012)], ("budlid", "petal")[i % 2], line=.016, sections=9, count=120)
             for k in range(4 if "bare" not in o else 0):
                 j = 110 - k * 6
@@ -805,6 +830,7 @@ def build(number, pose, path):
     turn[:3, 3] = root
     if node:
         # The node: a swollen knot of vines, longer along the back.
+        use("rigid", "Bloom", root, (turn[:3, 0], turn[:3, 1], turn[:3, 2]))
         turn[:3, 2] *= node["long"]
         m = trimesh.creation.uv_sphere(radius=1, count=[18, 28])
         m.merge_vertices()
@@ -838,6 +864,8 @@ def build(number, pose, path):
             long, half, lean = long * (2.0 - .6 * k), half * 1.25, [(a, b - 9 * k + 5 * (i % 2)) for a, b in WING]
         elif biting:
             lean = [(a, b + (14 if droop else 5) * a) for a, b in lean]
+        if rig:
+            rig.petal(i, turn, angle, long, lean, high, node["r"] * .80 * bloom["ring"].get(id(o["petals"][i][3]), 1), node["long"])
         m, uv, first = sheet(H.skirt(angle, long, half, lean, high, .20 if not node else node["r"] * (.80 if lean is not STAND else .62) * (1 if not bloom else bloom.get("ring", {id(HEART): .86}).get(id(o["petals"][i][3]), 1)), ragged=o.get("ragged")), .036)
         x = np.clip(uv[:, 1] * .5 + .5, .02, .98) * .5
         out = first > .5
@@ -911,14 +939,17 @@ def build(number, pose, path):
         lines.append((path_, i))
         t = (.140 if lifted or flying else .112) * scale ** .8
         keys = [(0, t * 1.5), (.2, t * 1.1), (.6, t * .85), (1, t)]
-        stalk([*path_, tip + look * .05] if "cup" not in o else [*path_[:-1], tip - look * .50, tip - look * .25], keys, UP if not lifted else (0, .2, -1), sections=12, count=70)
+        ends = [*path_[:-1], tip - look * .50, tip - look * .25]
+        use("chain", f"Arm{i + 1}_", curve(ends, 200)[0], 12, share=True)
+        stalk([*path_, tip + look * .05] if "cup" not in o else ends, keys, UP if not lifted else (0, .2, -1), sections=12, count=70)
         if "skull3" not in o:
             vine(ringed(path_, keys, keys, (1, .2, .1), .05, .85, 5, .038), .038, "pot", line=.014, sections=7, thorns=(lambda p, c=curve(path_, 60)[0]: c[np.argmin(np.linalg.norm(c - p, axis=1))]) if o.get("thorns") else None)
         if "cup" in o:
             # The vine flares into a cup that holds the mouth's hinge.
             k = o["trap"] * 1.5
             place = P.facing(look, at=tip + look * .14, size=1, roll=-14 * s)
-            rows, sides = 12, 20
+            use("rigid", f"Hand{i + 1}", place[:3, 3], place[:3, :3].T)
+            rows, sides = (12, 20) if not rig else (6, 10)
             v = np.linspace(0, 1, rows)[:, None]
             b = np.linspace(0, 2 * math.pi, sides, endpoint=False)[None]
             w, h = t * 1.04 + (k * .50 - t) * v ** 2.4, t * 1.04 + (k * .25 - t) * v ** 1.8
@@ -933,6 +964,9 @@ def build(number, pose, path):
                 m.invert()
             share_ = np.r_[np.repeat(np.linspace(0, 1, rows), sides), 1]
             add("Plant", m, "neck", np.c_[share_, np.clip(.5 + .5 * m.vertex_normals[:, 1], 0, 1)], line=.016, angle=80, move=place)
+        if rig:
+            rig.hand(i + 1, o)
+            continue
         P.hand(add, dict(hand="trap", hand_size=o["trap"], held="back"), tip + look * .14, look, (30, 16, 10, 24)[i] if not flying else 8, s)
     for i in range(4):
         s = 1 if i % 2 else -1
@@ -959,6 +993,7 @@ def build(number, pose, path):
         elif node and not flying:
             path_[1:2] = [root + go * .22 + UP * .60, root + go * .60 + UP * 1.15]
         lines.append((path_, 4 + i))
+        use("chain", f"Vine{i + 1}_", curve(path_, 200)[0], 9, share=True)
         vine(path_, [(0, .15 * scale), (.3, .10 * scale), (.7, .065 * scale), (1, .012)], ("eye" if "vines" in o else "budlid") if "skull3" in o and i % 2 else "petal", sections=9, count=80, thorns=(lambda p, c=curve(path_, 60)[0]: c[np.argmin(np.linalg.norm(c - p, axis=1))]) if o.get("thorns") else None)
 
     # ---- Leaf spines along the tail, smaller towards its tip ----
@@ -980,6 +1015,7 @@ def build(number, pose, path):
 
     for i, (q, big) in enumerate(row):
         fwd, side_, rise_ = axes(q)
+        use("rigid", f"Fin{i + 1}", round_body(q, 0, .80), (side_, rise_, -fwd), share=q)
         fin(round_body(q, 0, .80), fwd, rise_, side_, big, i)
     if node and "skull3" not in o:
         # Two more on the head itself, between and behind the eyes.
@@ -1003,6 +1039,8 @@ def build(number, pose, path):
         x /= np.linalg.norm(x, axis=1, keepdims=True)
         z = np.cross(x, t)
         q = np.linspace(0, 1, 60)
+        name = "R" if s > 0 else "L"
+        use("chain", "Leg" + name, mid, 10, joint=joints[-2], foot=foot)
         # A thigh, a thin knot at the joint, a calf, and a thin ankle.
         w = np.interp(q, [0, .16, .36, .50, .56, .68, .90, 1], np.array([.33, .37, .26, .175, .195, .185, .125, .18]) * np.array([thigh_, thigh_, 1 + (thigh_ - 1) * .9, 1.06, 1.06, 1.06, paw ** .6, paw ** .8]) ** (thigh_ != 1)) * g
         apart = w * np.interp(q, [0, .1, .3, .5, .56, .7, .93, 1], [.6, 1.1, 1.15, .75, .85, 1.1, .75, .3])
@@ -1015,6 +1053,7 @@ def build(number, pose, path):
         hug = [(c, float(np.interp(c, q, w * .95 + apart * .82))) for c in np.linspace(0, 1, 20)]
         for start, turns, s0, s1, thin in ((0, 2.4, 0, .47, .085), (3.1, 2.4, 0, .47, .075), (1.2, -2.4, .02, .47, .085), (0, 1.6, .56, .90, .060), (1.5, -1.6, .56, .90, .060)):
             vine(ringed(mid, hug, hug, (1, 0, 0), s0, s1, turns, thin * fat, start=start), thin * fat, "petal", sections=8, line=.016)
+        use("foot", name, foot)
         down = rotation_matrix(rad(-hang), (1, 0, 0))[:3, :3]
         for angle, long in ((-52, .95), (-18, 1.25), (14, 1.35), (46, 1.05), (172, .90)):
             a = rad(angle * s)
@@ -1036,6 +1075,7 @@ def build(number, pose, path):
         spread = width(qh) * .72 + .42 * g * o["hips"] * thigh_ ** .5
         hip = at(qh) + np.array([s * spread, -.10, 0])
         # The hip bone: a crest of wood that flares over the joint.
+        use("rigid", "Pot", at(qh), (side, up, -f))
         loop = o.get("hip_loop", 1)
         loop_up = .16 + .10 * (loop - 1)
         crest = []
@@ -1062,6 +1102,8 @@ def build(number, pose, path):
         thigh = hip + (joint - hip) * .45 + np.array([s * .10, 0, -.42 * bend])
         shin = joint + (foot - joint) * .50 + np.array([0, 0, .16 * bend])
         leg(s, [hip, thigh, joint + (thigh - joint) * .22 + (0, 0, .10), joint - UP * .10, shin], foot, 0)
+    if rig:
+        return rig.finish(path, dict(glow=glow, shares=dict(hip=qh, chestFrom=qc0, chestTo=qc1, bloom=qp)))
     # How far each tentacle's middle keeps from the petals, past its root.
     from scipy.spatial import cKDTree
     tree = cKDTree(np.vstack(petal_points))

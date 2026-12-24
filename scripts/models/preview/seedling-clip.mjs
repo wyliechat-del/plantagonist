@@ -9,6 +9,7 @@
 // Saplodocus (saplodocus-frames.luau): models/plants/Saplodocus.glb OUT_DIR show|slow|idle|evolve [name]
 // Shrubosaurus (shrubosaurus-frames.luau): models/plants/Shrubosaurus.glb OUT_DIR walk|show|idle|evolve [name]
 // Bushiraptor (bushiraptor-frames.luau): models/plants/Bushiraptor.glb OUT_DIR walk|show|idle|evolve [name]
+// Snaposauras Rex (snaposauras-frames.luau): models/plants/Snaposauras.glb OUT_DIR walk|bite|fly|rest [name]
 // Env: AT="0,1.2,4.6" draws only those times (seconds) as one contact sheet,
 // SIZE="640x640", VIEW='{"azimuth":0,"distance":6}' overrides the camera.
 import { createRequire } from "node:module";
@@ -44,6 +45,7 @@ await page.goto(`http://localhost:${server.address().port}/seedling.html`);
 await page.waitForFunction(() => window.ready);
 await page.evaluate(([i, a, b]) => window.setup("/model.glb", i, a, b), [info, w, h]);
 if (BEFORE && clip === "evolve") await page.evaluate(() => window.addOther("/other.glb"));
+if (info.glow) await page.evaluate(([g, r]) => window.glowOn(g, r), [info.glow, info.rest]);
 let { frames, bites } = JSON.parse(execFileSync("lune", ["run", join(here, `${plant}-frames.luau`), clip, String(FPS)],
   { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] }));
 if (bites) await page.evaluate((b) => window.balls(b), bites);
@@ -68,6 +70,14 @@ function camera({ t, at }) {
     if (clip === "walk") return { azimuth: k([0, 90], [2.2, 90], [4.2, 148], [5.6, 148]), elevation: k([0, 5], [2.2, 5], [4.2, 20]), distance: 27, aim: [0, 3.5, at[2] - 0.6], wide: 11 };
     return { azimuth: k([0, 40], [5.4, 40], [6.6, 78], [8.6, 78], [10.4, 118], [11.4, 118], [13.4, 48]), elevation: k([0, 8], [8.6, 8], [10.4, 20], [11.4, 20], [13.4, 9]),
       distance: k([0, 26], [5.4, 26], [6.6, 27], [8.6, 27], [10.2, 31], [13.4, 26]), aim: [0, 3.7 + at[1] * 0.95, at[2] - k([0, 3], [5.2, 3], [6.4, 0.8])], wide: 12 };
+  }
+  if (plant === "snaposauras") {
+    const base = { wide: 15, sun: [-5, -9, 17] };
+    if (clip === "bite") return { ...base, azimuth: 66, elevation: 8, distance: 45, aim: [0, 5.2, -6.6] };
+    if (clip === "fly") return { ...base, azimuth: k([0, 58], [2, 58], [4.2, 118], [6.2, 118], [8, 58]), elevation: k([0, 8], [2, 8], [4.2, 22], [6.2, 22], [8, 8]),
+      distance: k([0, 42], [2, 42], [3.6, 46], [6.2, 46], [8, 42]), aim: [0, 5.2 + at[1] * 0.9, at[2] - 1.2] };
+    if (clip === "walk") return { ...base, azimuth: k([0, 56], [2.8, 56], [5.2, 90], [8, 90]), elevation: k([0, 9], [2.8, 9], [5.2, 5]), distance: 41, aim: [0, 5.4, at[2] - 1.6] };
+    return { ...base, azimuth: 60, elevation: 8, distance: 41, aim: [0, 5.4, -1.8] };
   }
   if (plant === "shrubosaurus") {
     if (clip === "walk") return { azimuth: k([0, 16], [1.4, 16], [3.0, 84], [5.6, 84], [7.1, 50]), elevation: 8, distance: 20, aim: [0, 3.6, at[2] - 0.4] };

@@ -67,6 +67,11 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   mouth bites (`closest`). Its mesh `Young` is the old green legs, shown only
   while it grows. `scripts/models/mane_clearance.py show|walk|idle` measures
   its tentacles against its mane; run it after changing either.
+- Snaposauras Rex (level 6) is `build_snaposauras.py` (it puts the pieces that
+  `snaposauras_options.py` draws on bones), `snaposauras_config.py` and
+  `Rules/SnaposaurasMotion`. Not in the game yet. It bites with the vines in
+  its mouth. `scripts/models/petal_clearance.py walk|bite|fly` measures its
+  vines against its petals; run it after changing either.
 - What can be aimed at on a plant is `Plants.bodies` (balls per level over its
   look's body, neck and head); change it when a look changes shape. Attacks
   on plants reach from any part of the attacker's body (`Aim.reaches`, and

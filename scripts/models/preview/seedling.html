@@ -105,6 +105,18 @@ window.glow = (list, up) => {
   }
 };
 
+// The same on a model that moves: [x, y, z, size, bone], where it rests.
+const riding = [];
+window.glowOn = (list, rest) => {
+  const from = scene.children.length;
+  window.glow(list, 0);
+  const made = scene.children.slice(from);
+  list.forEach(([x, y, z, , bone], i) => {
+    const at = new THREE.Vector3(x, y, z).applyMatrix4(new THREE.Matrix4().fromArray(rest[bone]).invert());
+    riding.push({ bone, at, things: made.slice(i * 2, i * 2 + 2) });
+  });
+};
+
 // What it bites, to show the reach: [x, y, z, radius].
 const bitten = [];
 window.balls = (list) => {
@@ -146,6 +158,7 @@ window.frame = (pose, view) => {
     if (m.material.transparent !== see < 1) { m.material.transparent = see < 1; m.material.needsUpdate = true; }
     m.material.opacity = see;
   }
+  for (const { bone, at, things } of riding) for (const o of things) o.position.copy(at).applyMatrix4(bones[bone].matrix);
   // The leaves of an evolution: place, turn, size and colour of each.
   leaves.clear();
   for (const [x, y, z, a, b, c, w, l, d, r, g, bl] of pose.leaves ?? []) {

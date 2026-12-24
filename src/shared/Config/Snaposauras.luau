@@ -1,0 +1,288 @@
+--[[
+	The Snaposauras Rex (level 6): how it moves. The motion is
+	Rules/SnaposaurasMotion; bone places are in Config/SnaposaurasModel. Not in
+	the game yet.
+
+	Distances are in the model's own units, times in seconds, angles in
+	degrees. Places are { to the right, up, back }, so ahead is less than 0.
+	Settings that Config/Seedling has too are explained there.
+]]
+
+local Snaposauras = {}
+
+-- Level 6 is character scale 2.6, so one unit is 2.6 studs in the game.
+Snaposauras.studsPerUnit = 1
+
+-- What Rules/SeedlingMotion.game needs. It has its own body height.
+Snaposauras.stand = 0
+Snaposauras.gait = table.freeze({
+	still = 0.5,
+	walkSpeed = 6,
+	runSpeed = 13,
+	walkReach = 1.75,
+	runReach = 2.1,
+	runPlanted = 0.45,
+	maxSteps = 1.6,
+	startSeconds = 0.5,
+	airSeconds = 0.25,
+	landSeconds = 0.25,
+	flapRate = 7,
+	airGap = 0.5,
+	drag = 0.3,
+	dragMax = 6,
+})
+
+Snaposauras.flight = table.freeze({
+	beats = 1.1,
+	beat = 0,
+	wingStretch = 0,
+	beatBob = 0.45,
+	glideSink = 4.7,
+	glideAfter = 0.12,
+	easeSeconds = 0.5,
+	trailBack = 0,
+	trailHeight = 0,
+	trailRate = 4,
+	runHeight = 7,
+	runEase = 0.3,
+	runSteps = 1.3,
+	flapLean = 0,
+	glideLean = 0,
+	runLean = 0,
+	leaveWithin = 1,
+	longest = 25,
+	-- The body tips up as it flaps, and down as it glides.
+	flapPitch = 7,
+	glidePitch = -5,
+	-- How far up each part of the body points in the air: its share from the
+	-- tail's tip to the head, and degrees. It levels out from its slump.
+	level = table.freeze({
+		table.freeze({ 0, 4 }),
+		table.freeze({ 0.3, -4 }),
+		table.freeze({ 0.62, -6 }),
+		table.freeze({ 0.8, 4 }),
+		table.freeze({ 1, -8 }),
+	}),
+	headTip = 8,
+})
+
+-- Two long legs that bend backwards like a bird's (Wylie), slow and heavy.
+Snaposauras.legs = table.freeze({
+	-- Walking: how far ahead of the hips the middle of a step is, and how
+	-- far out from the standing feet.
+	ahead = -0.25,
+	walkIn = 0.3,
+	-- The share of each stride a foot is on the ground in a walk.
+	planted = 0.62,
+	lift = 0.9,
+	runLift = 1.2,
+	-- The hips sink as the weight comes onto each foot, and rock over it.
+	crouch = 0.22,
+	sink = 0.17,
+	runSink = 0.24,
+	shift = 0.22,
+	rock = 5,
+	twist = 4,
+	-- In a jump the feet hang and in a flight they trail behind: from the
+	-- hips, then the turns of the foot and the toes.
+	hang = table.freeze({ 1.3, -5.6, 1.1 }),
+	hangTurns = table.freeze({ 40, -24 }),
+	trail = table.freeze({ 1.25, -2.9, 6.0 }),
+	trailTurns = table.freeze({ 148, -158 }),
+	trailWave = 0.2,
+	-- Where the foot of the leg meets the foot, over the ground.
+	ankle = 0.26,
+	-- The share of the leg either side of its joint that bends with it.
+	soft = 0.16,
+})
+
+--[[
+	The body. Walking, the head swings from side to side, scanning the ground,
+	and the tail wags the other way to make up for it (Wylie).
+]]
+Snaposauras.body = table.freeze({
+	-- How far the neck and the tail turn, and how late the tail's tip is.
+	scan = 27,
+	wag = 24,
+	tailLate = 0.9,
+	-- The head turns this much further than the neck, and leans into it.
+	headScan = 13,
+	headLean = 7,
+	-- Standing, it still sways, and the chest lifts with each breath.
+	stillScan = 7,
+	stillWag = 7,
+	stillRate = 0.17,
+	breath = 1.3,
+	breathRate = 0.3,
+	-- The heavy head dips a little after each footstep.
+	nod = 2.2,
+	tailBounce = 2.5,
+	-- In the air the tail waves up and down.
+	airTail = 6,
+	airRate = 0.7,
+	-- How far a turn leaves the tail behind.
+	drag = 0.5,
+	dragMost = 20,
+	rate = 1.1,
+	calm = 0.45,
+	jaw = 0,
+	walkJaw = 3,
+	airJaw = 10,
+})
+
+-- The petals. In a flight they stretch out to the sides as wings (Wylie).
+Snaposauras.petals = table.freeze({
+	breathe = 1.6,
+	walk = 4.5,
+	run = 7,
+	most = 14,
+	lag = 0.035,
+	rate = 2.0,
+	calm = 0.32,
+	-- As wings: the way the first and the last on each side point, how much
+	-- longer they get, and their slope.
+	wingWay = table.freeze({ 62, 146 }),
+	wingLong = table.freeze({ 2, 1.4 }),
+	wingBack = 12,
+	-- The front one grows this much over the last.
+	wingHigh = 0.7,
+	wingSlope = table.freeze({
+		table.freeze({ 0, 34 }),
+		table.freeze({ 0.3, 20 }),
+		table.freeze({ 0.6, 4 }),
+		table.freeze({ 0.85, -10 }),
+		table.freeze({ 1, -4 }),
+	}),
+	-- How they open and fold: swings a second, and how calmly.
+	openRate = 1.1,
+	-- They start to open when the small mouths are this far on their way.
+	after = 0.4,
+	openCalm = 0.8,
+	beat = 27,
+	glide = 4,
+	late = 1.0,
+})
+
+-- The four small mouths on their vines, two above and two below. In a flight
+-- they rise and drag back (Wylie).
+Snaposauras.arms = table.freeze({
+	-- How far each one weaves (to the side, up, ahead), upper then lower.
+	wave = table.freeze({ 0.5, 0.42, 0.45 }),
+	lowWave = table.freeze({ 0.26, 0.24, 0.32 }),
+	waveRate = 0.3,
+	search = 24,
+	ripple = 0.10,
+	open = 14,
+	snap = 24,
+	snapEvery = 3.3,
+	rate = 1.5,
+	calm = 0.42,
+	-- In a flight: where each vine goes, from where it grows (to the outside,
+	-- up, back). The last place is its mouth.
+	trail = table.freeze({
+		table.freeze({
+			{ 0, 0, 0 },
+			{ 0.12, 1.0, 0.1 },
+			{ 0.35, 2.0, 1.0 },
+			{ 0.6, 2.5, 3.0 },
+			{ 0.8, 2.8, 5.0 },
+		}),
+		table.freeze({
+			{ 0, 0, 0 },
+			{ 0.12, 1.0, 0.1 },
+			{ 0.4, 1.9, 1.1 },
+			{ 0.9, 2.2, 3.0 },
+			{ 1.2, 2.2, 4.8 },
+		}),
+		table.freeze({
+			{ 0, 0, 0 },
+			{ 0.2, 1.0, 0.1 },
+			{ 0.65, 2.1, 1.2 },
+			{ 1.5, 2.55, 3.6 },
+			{ 2.0, 2.4, 6.6 },
+		}),
+		table.freeze({
+			{ 0, 0, 0 },
+			{ 0.2, 1.0, 0.1 },
+			{ 0.65, 2.1, 1.3 },
+			{ 1.4, 2.35, 4.0 },
+			{ 1.8, 2.0, 7.4 },
+		}),
+	}),
+	-- They stay this much higher until the petals are flat.
+	clear = 1.6,
+	-- How soon each mouth turns to follow its vine.
+	follow = 2,
+	-- They are up when the flight pose is this far in.
+	first = 0.5,
+	-- How far (to the outside, up) the lower two swing on the way.
+	over = table.freeze({ 3, 3 }),
+	trailWave = 0.32,
+	trailRate = 0.75,
+})
+
+-- The four plain vines that wave over the back.
+Snaposauras.vines = table.freeze({
+	wave = 0.75,
+	walkWave = 1.0,
+	rate = 0.36,
+	walkRate = 0.6,
+	trail = table.freeze({
+		{ 0, 0, 0 },
+		{ 0.05, 1.0, 0.1 },
+		{ 0.2, 2.1, 1.0 },
+		{ 0.4, 2.9, 3.0 },
+		{ 0.5, 3.5, 5.6 },
+	}),
+	-- How far apart the four fan out as they trail (side, up), by vine.
+	trailFan = table.freeze({
+		{ 1.0, 0.5 },
+		{ 1.0, 0.9 },
+		{ 2.0, 0.1 },
+		{ 2.2, 0.4 },
+	}),
+	drag = 0.07,
+	dragMost = 0.9,
+})
+
+Snaposauras.fins = table.freeze({ still = 2, walk = 6, air = 10 })
+
+--[[
+	A bite. The head stays down: its jaws open, the four vines in its mouth
+	shoot out, strike one after another and whip back in, and the jaws shut
+	(Wylie: "the tongue vines do the work of attacking").
+]]
+Snaposauras.bite = table.freeze({
+	stop = 1.5,
+	open = 0.24,
+	wide = 34,
+	shut = 1.18,
+	-- Each vine: when it leaves the mouth, when it hits, how long it holds
+	-- on, and when it is back.
+	leave = 0.17,
+	hit = 0.13,
+	hold = 0.34,
+	back = 0.26,
+	-- In this order, each this much after the one before.
+	order = table.freeze({ 0, 2, 1, 3 }),
+	after = 0.06,
+	-- They bow out this much on the way (to the side, up), and land this
+	-- share of the target's size out from its middle.
+	bow = table.freeze({
+		{ -1.0, 0.95 },
+		{ 1.0, 0.75 },
+		{ -0.9, -0.1 },
+		{ 0.9, -0.2 },
+	}),
+	spread = 0.62,
+	lash = 0.2,
+	lashRate = 2.4,
+	longest = 11,
+	-- The neck strains ahead, and the head turns to the target at most this
+	-- far.
+	strain = 0.35,
+	mostTurn = 32,
+	headUp = 5,
+})
+
+return table.freeze(Snaposauras)

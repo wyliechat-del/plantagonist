@@ -1,0 +1,94 @@
+local Config = require("../src/shared/Config/Snaposauras")
+local Model = require("../src/shared/Config/SnaposaurasModel")
+local Motion = require("../src/shared/Rules/SeedlingMotion")
+local Snaposauras = require("../src/shared/Rules/SnaposaurasMotion")
+
+local DT = 1 / 120
+local WALK = 5.4
+
+-- Steps a plant for `seconds`, giving `each` its bones and the time. `how`
+-- can hold a speed, inAir or a bite's target, which it bites at 1 s.
+local function run(seconds, how, each)
+	local sim, state = Snaposauras.new(Motion, Config, Model), Motion.newState()
+	local bones
+	for i = 1, math.round(seconds / DT) do
+		local over = if how.inAir then 8 else nil
+		local c = Snaposauras.game(
+			Motion,
+			Config,
+			state,
+			DT,
+			how.speed or 0,
+			1,
+			how.inAir or false,
+			0,
+			over
+		)
+		local bite
+		if how.target and i * DT > 1 then
+			bite = Snaposauras.bite(Motion, Config.bite, how.target, 0.5, i * DT - 1)
+		end
+		bones = Snaposauras.step(sim, c, DT, true, bite)
+		if each then
+			each(bones, i * DT)
+		end
+	end
+	return bones
+end
+
+return function(t)
+	t.test("Snaposauras: every bone in the model gets a place, and no others", function()
+		local bones = run(0.1, {})
+		for name in Model.rest do
+			t.expect(bones[name] ~= nil, `{name} is not moved`)
+		end
+		for name in bones do
+			t.expect(Model.rest[name] ~= nil, `{name} is not in the model`)
+		end
+	end)
+
+	t.test("Snaposauras: nothing breaks standing, walking, flying or biting", function()
+		local target = vector.create(-1.4, 1.5, -17)
+		for _, how in { {}, { speed = WALK }, { speed = WALK, inAir = true }, { target = target } } do
+			run(3, how, function(bones)
+				for name, f in bones do
+					t.expect(vector.magnitude(f.p) < 40, `{name} is lost`)
+					t.expect(math.abs(vector.magnitude(f.x) - 1) < 1e-3, `{name} is out of shape`)
+				end
+			end)
+		end
+	end)
+
+	t.test("Snaposauras: its legs bend behind it, like a bird's", function()
+		run(3, { speed = WALK }, function(bones, at)
+			for _, side in { "R", "L" } do
+				local hip, foot = bones[`Leg{side}1`].p, bones[`Foot{side}`].p
+				local back = 0
+				for i = 2, Model.count[`Leg{side}`] do
+					local p = bones[`Leg{side}{i}`].p
+					local f = math.clamp((hip.y - p.y) / (hip.y - foot.y), 0, 1)
+					back = math.max(back, p.z - (hip.z + (foot.z - hip.z) * f))
+				end
+				t.expect(back > 0.3, `leg {side} is straight at {at}`)
+			end
+		end)
+	end)
+
+	t.test("Snaposauras: a bite reaches with the mouth vines, and the head stays down", function()
+		local target = vector.create(-1.4, 1.5, -17)
+		local still, highest, nearest = run(1, {}).Head.p.y, 0, {}
+		run(3, { target = target }, function(bones, at)
+			if at > 1 then
+				highest = math.max(highest, bones.Head.p.y)
+				for k = 1, 4 do
+					local tip = bones[`Tongue{k}_{Model.count[`Tongue{k}_`]}`].p
+					nearest[k] = math.min(nearest[k] or 99, vector.magnitude(tip - target))
+				end
+			end
+		end)
+		t.expect(highest < still + 0.6, `the head goes up to {highest} from {still}`)
+		for k, gap in nearest do
+			t.expect(gap < 1, `vine {k} stops {gap} short`)
+		end
+	end)
+end
