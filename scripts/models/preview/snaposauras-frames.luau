@@ -36,7 +36,7 @@ local state = Motion.newState()
 local WALK = 12 / (Config.studsPerUnit * 2.6)
 -- A stride is this long, so a walk of whole strides loops.
 local PLANTED = Config.legs.planted
-local LENGTH = { walk = 7.6, bite = 5.2, fly = 8.8, sleep = 13, evolve = 7, rest = 1 }
+local LENGTH = { walk = 8.48, bite = 5.2, fly = 8.8, sleep = 13, evolve = 7, rest = 1 }
 local BITES = if clip == "bite"
 	then {
 		{ at = 0.9, target = vector.create(-1.4, 1.5, -17.0), radius = 1.0 },

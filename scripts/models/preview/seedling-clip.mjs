@@ -78,7 +78,7 @@ function camera({ t, at }) {
       distance: k([0, 42], [2, 42], [3.6, 46], [6.2, 46], [8, 42]), aim: [0, 5.2 + at[1] * 0.9, at[2] - 1.2] };
     if (clip === "sleep") return { ...base, azimuth: 52, elevation: 12, distance: 41, aim: [0, 4.6, -1.2] };
     if (clip === "evolve") return { ...base, azimuth: 58, elevation: 8, distance: 41, aim: [0, 5.8, -1.8] };
-    if (clip === "walk") return { ...base, azimuth: k([0, 56], [2.8, 56], [5.2, 90], [8, 90]), elevation: k([0, 9], [2.8, 9], [5.2, 5]), distance: 41, aim: [0, 5.4, at[2] - 1.6] };
+    if (clip === "walk") return { ...base, azimuth: k([0, 56], [2, 56], [3.8, 90], [6.4, 90], [8.4, 56]), elevation: k([0, 9], [2, 9], [3.8, 5], [6.4, 5], [8.4, 9]), distance: 41, aim: [0, 5.4, at[2] - 1.6] };
     return { ...base, azimuth: 60, elevation: 8, distance: 41, aim: [0, 5.4, -1.8] };
   }
   if (plant === "shrubosaurus") {

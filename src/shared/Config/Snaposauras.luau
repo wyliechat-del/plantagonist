@@ -18,10 +18,12 @@ Snaposauras.studsPerUnit = 0.68
 Snaposauras.stand = 0
 Snaposauras.gait = table.freeze({
 	still = 0.5,
-	walkSpeed = 6,
+	-- Levels 4 to 6 all move at 12 studs a second, which is 6.8 here. Long,
+	-- slow strides (Wylie), about 0.7 a second.
+	walkSpeed = 7,
 	runSpeed = 13,
-	walkReach = 1.75,
-	runReach = 2.1,
+	walkReach = 2.4,
+	runReach = 2.7,
 	runPlanted = 0.45,
 	maxSteps = 1.6,
 	startSeconds = 0.5,
@@ -256,17 +258,33 @@ Snaposauras.fins = table.freeze({ still = 2, walk = 6, air = 10 })
 Snaposauras.bite = table.freeze({
 	stop = 1.5,
 	open = 0.24,
-	wide = 34,
+	wide = 42,
 	shut = 1.18,
 	-- Each vine: when it leaves the mouth, when it hits, how long it holds
 	-- on, and when it is back.
-	leave = 0.17,
+	leave = 0.2,
 	hit = 0.13,
 	hold = 0.34,
 	back = 0.26,
 	-- In this order, each this much after the one before.
 	order = table.freeze({ 0, 2, 1, 3 }),
 	after = 0.06,
+	-- They wait this share of the body's length down the neck. From the throat
+	-- (its share of the way to the side, up, back; from the head) each goes
+	-- straight to its own place between the teeth at the front of the mouth
+	-- (to the right, up), then keeps going that way for this share of the way
+	-- to the target, clear of the snout, before it bends.
+	waits = 0.05,
+	pulled = 0.6,
+	throat = table.freeze({ 0.35, -0.08, 0.05 }),
+	doors = table.freeze({
+		{ -0.3, -1.0 },
+		{ 0.3, -1.05 },
+		{ -0.17, -1.25 },
+		{ 0.17, -1.3 },
+	}),
+	doorAt = -3.15,
+	straight = 0.22,
 	-- They bow out this much on the way (to the side, up), and land this
 	-- share of the target's size out from its middle.
 	bow = table.freeze({
@@ -275,10 +293,11 @@ Snaposauras.bite = table.freeze({
 		{ -0.9, -0.1 },
 		{ 0.9, -0.2 },
 	}),
+	bowed = 0.16,
 	spread = 0.62,
 	lash = 0.2,
 	lashRate = 2.4,
-	longest = 11,
+	longest = 14,
 	-- The neck strains ahead, and the head turns to the target at most this
 	-- far.
 	strain = 0.35,

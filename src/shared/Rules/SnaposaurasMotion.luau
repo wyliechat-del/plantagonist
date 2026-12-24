@@ -776,42 +776,52 @@ function SnaposaurasMotion.step(
 	local hinge = within(sim.rest.Head, sim.rest.Jaw)
 	bones.Jaw = spin(child(head, hinge.p, hinge), head.x, -rad(max(gape, -9)))
 	for k, tongue in sim.tongues do
+		local K = config.bite
 		local n, line = #tongue.points, {}
-		local first = tongue.points[1]
-		local reach = if bite then bite.reach[k] else 0
-		local mouth, out, tip, bow
-		if bite then
-			local K = config.bite
-			local bows = K.bow[k]
-			mouth = put(head, first)
-			out = put(head, v3(first.x * 1.4, first.y - 0.1, -1.7))
-			local go = bite.target - out
-			local across_ = unit(cross(go, UP))
-			local spot = across_ * bows[1] + UP * bows[2]
+		local reach = if bite then max(bite.reach[k], 0) else 0
+		-- Each has a way of its own: down the inside of the neck, straight out
+		-- between the jaws, past the teeth, and only then to the target. It
+		-- slides along that, so it can't come through the face.
+		local door = K.doors[k]
+		local side = door[1] * K.throat[1]
+		local root = put(head, v3(side, K.throat[2], K.throat[3]))
+		local deep = on(body, 1 - K.waits).p + head.x * side
+		local waits = len(root - deep)
+		local out, tip, first, second, inside, free
+		if reach > 0 then
+			out = put(head, v3(door[1], door[2], K.doorAt))
+			inside = len(out - root)
+			local bows, go = K.bow[k], bite.target - out
 			go -= unit(go) * (bite.radius * 0.75)
-			tip = out + unit(go) * min(len(go), K.longest) + spot * (bite.radius * K.spread)
-			bow = spot * (0.16 * len(go))
+			go = unit(go) * min(len(go), K.longest)
+			local spot = unit(cross(go, UP)) * bows[1] + UP * bows[2]
+			free = len(go)
+			tip = out + go + spot * (bite.radius * K.spread)
+			first = out + unit(out - root) * (K.straight * free)
+			second = out + go * 0.62 + spot * (K.bowed * free)
 		end
 		for i = 1, n do
 			local f = (i - 1) / (n - 1)
-			-- Waiting, it lies back in the neck.
-			local p = put(head, v3(first.x * 0.55, first.y * 0.35, 1.0 - 0.95 * f))
-			if reach > 0 then
-				local K = config.bite
-				local r = f * max(reach, 0)
-				local free
-				if r < 0.2 then
-					free = mouth + (out - mouth) * (r / 0.2)
-				else
-					local g = (r - 0.2) / 0.8
-					free = out + (tip - out) * g + bow * (4 * g * (1 - g))
-				end
+			local from = waits * K.pulled * min(reach, 1)
+			local far = from
+				+ (waits + (if reach > 0 then (inside + free) * reach else 0) - from) * f
+			local p
+			if far <= waits then
+				p = deep + (root - deep) * (far / waits)
+			elseif far <= waits + inside then
+				p = root + (out - root) * ((far - waits) / inside)
+			else
+				local g = (far - waits - inside) / free
+				local h = 1 - g
+				p = out * (h * h * h)
+					+ first * (3 * h * h * g)
+					+ second * (3 * h * g * g)
+					+ tip * (g * g * g)
 				-- Holding on, it lashes along its length.
-				local lash = K.lash * sin(pi * min(f, 1)) * reach
-				free += (head.x * cos(k * 1.9) + UP * sin(k * 1.9)) * (lash * sin(
-					2 * pi * K.lashRate * bite.t - 6 * f + k
+				local lash = K.lash * sin(pi * min(g, 1)) * reach
+				p += (head.x * cos(k * 1.9) + UP * sin(k * 1.9)) * (lash * sin(
+					2 * pi * K.lashRate * bite.t - 6 * g + k
 				))
-				p += (free - p) * smooth(min(reach * 5, 1))
 			end
 			line[i] = p
 		end
