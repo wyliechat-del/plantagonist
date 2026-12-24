@@ -718,22 +718,21 @@ return function(t)
 		end
 	)
 
-	t.test(
-		"pickups: touched at ground level by every level, not flown, jumped or tossed over",
-		function()
-			local ground, allowed = 12, Pickups.feetHeight
-			for _, scale in Plants.scaleByLevel do
-				local height = Plants.rootHeight * scale
-				local function treads(feet: number): boolean
-					return MapRules.feetDownAt(ground + feet + height, height, ground, allowed)
-				end
-				t.expect(treads(0), "standing in it")
-				t.expect(treads(-1), "a little downhill of it")
-				t.expect(not treads(3), "low over it")
-				t.expect(not treads(Plants.jumpHeight), "at the top of a jump")
+	t.test("pickups: eaten standing by one, also on terrain grass, not from up high", function()
+		-- Terrain grass stands about this much over the ground the ray finds.
+		local grass = Map.HidingGrass.clumpLift
+		for _, scale in Plants.scaleByLevel do
+			local height = Plants.rootHeight * scale
+			local function near(feet: number): boolean
+				return MapRules.feetDownAt(feet + height, height, 0, Pickups.levelHeight)
 			end
+			t.expect(near(0), "on the flat ground")
+			t.expect(near(grass), "on terrain grass")
+			t.expect(near(-1), "a little downhill of it")
+			t.expect(not near(grass + Plants.jumpHeight), "at the top of a jump")
+			t.expect(not near(Map.Forest.deckTops[1]), "on a deck over it")
 		end
-	)
+	end)
 
 	t.test("hollow logs: branches lean to the top end, fallen top clear of the way in", function()
 		local forest = Map.Forest

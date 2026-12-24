@@ -45,8 +45,7 @@ type Pickup = {
 	powerUp: string?,
 	readyAt: number,
 	expires: number,
-	-- Height of what it lies on (the water's surface over a riverbed): a
-	-- plant's feet must be down at it.
+	-- Height of the ground it was put on: a plant's feet must be near it.
 	lies: number,
 	-- Up on a deck: only plants at about its height can touch it.
 	raised: boolean?,
@@ -110,7 +109,7 @@ local function add(
 		powerUp = powerUp,
 		readyAt = now + (readyIn or PickupsConfig.readyDelay),
 		expires = now + lifetime,
-		lies = MapBuilder.waterOver(ground, PickupsConfig.waterLookUp) or ground.Y,
+		lies = ground.Y,
 		raised = raised,
 		onGone = onGone,
 	})
@@ -422,11 +421,10 @@ function Pickups.dropPoo(origin: Vector3)
 	add("poo", poo, spot, PickupsConfig.pooLifetime)
 end
 
--- The Golden Apple of the test mode (Config/Pickups.goldenApple). It comes
--- back a moment after it is eaten.
-local function dropApple()
+-- The Golden Apple of the test mode (Config/Pickups.goldenApple), standing at
+-- `spot`. It comes back a moment after it is eaten.
+local function dropApple(spot: Vector3)
 	local config = PickupsConfig.goldenApple
-	local spot = Vector3.new(config.x, MapBuilder.groundY(config.x, config.z), config.z)
 	local apple = Util.part({
 		Name = "GoldenApple",
 		Shape = Enum.PartType.Ball,
@@ -437,8 +435,24 @@ local function dropApple()
 	})
 	Util.label(apple, config.name, config.size / 2 + 1)
 	add("apple", apple, spot, math.huge, nil, 0, nil, function()
-		task.delay(config.refillSeconds, dropApple)
+		task.delay(config.refillSeconds, dropApple, spot)
 	end)
+end
+
+-- Finds the top of the grass for the Golden Apple, then puts it there.
+local function startApple()
+	local config = PickupsConfig.goldenApple
+	local y = MapBuilder.terrainY(config.x, config.z, config.lookFrom)
+	for _ = 1, config.lookTries do
+		if y then
+			break
+		end
+		task.wait(config.lookSeconds)
+		y = MapBuilder.terrainY(config.x, config.z, config.lookFrom)
+	end
+	local height = y or Map.groundY + Map.HidingGrass.clumpLift
+	print(string.format("[Pickups] Golden Apple at height %.1f", height))
+	dropApple(Vector3.new(config.x, height, config.z))
 end
 
 local function eat(plant: Plants.Plant, pickup: Pickup)
@@ -472,6 +486,23 @@ local function eat(plant: Plants.Plant, pickup: Pickup)
 	end
 end
 
+-- Whether a plant's feet are on something, at about the height `lies`: not
+-- flying or jumping over it (build 36C, Wylie). Water counts as something.
+local footParams = RaycastParams.new()
+footParams.FilterType = Enum.RaycastFilterType.Exclude
+footParams.RespectCanCollide = true
+footParams.IgnoreWater = false
+local function isDownAt(plant: Plants.Plant, lies: number): boolean
+	local from = plant.root.Position
+	local height = PlantsConfig.rootHeight * Plants.scale(plant)
+	if not MapRules.feetDownAt(from.Y, height, lies, PickupsConfig.levelHeight) then
+		return false
+	end
+	footParams.FilterDescendantsInstances = { plant.model }
+	local down = Vector3.new(0, -height - PickupsConfig.feetHeight, 0)
+	return workspace:Raycast(from, down, footParams) ~= nil
+end
+
 local function step()
 	local now = Plants.now()
 	local plants = Plants.all()
@@ -491,19 +522,12 @@ local function step()
 						position.Y,
 						PickupsConfig.raisedTouchShare
 					)
-				-- Not while flying or jumping over it (build 36C, Wylie).
-				local feetDown = MapRules.feetDownAt(
-					plant.root.Position.Y,
-					PlantsConfig.rootHeight * Plants.scale(plant),
-					pickup.lies,
-					PickupsConfig.feetHeight
-				)
 				local changing = pickup.kind == "apple" and now < plant.evolvingUntil
 				if
 					not outOfReach
 					and not changing
-					and feetDown
 					and Util.flatDistance(plant.root.Position, position) <= reach
+					and isDownAt(plant, pickup.lies)
 				then
 					eat(plant, pickup)
 					taken, eaten = true, true
@@ -542,7 +566,7 @@ function Pickups.start()
 		end
 	end)
 	if not Npc.botsOn then
-		dropApple()
+		task.spawn(startApple)
 	end
 	-- Each forest big tree keeps its fruit on its decks.
 	local layout = MapRules.forestLayout(Map)

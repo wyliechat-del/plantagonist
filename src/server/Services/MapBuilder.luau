@@ -5765,20 +5765,14 @@ function MapBuilder.groundOrWaterY(x: number, z: number): number
 	return if result then result.Position.Y else GROUND
 end
 
--- The height of the water's surface over `spot`, looking up to `reach` studs
--- over it, or nil if it is dry there.
-local onlyTerrain: RaycastParams? = nil
-function MapBuilder.waterOver(spot: Vector3, reach: number): number?
-	if onlyTerrain == nil then
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Include
-		params.FilterDescendantsInstances = { workspace.Terrain }
-		params.IgnoreWater = false
-		onlyTerrain = params
-	end
-	local up = Vector3.new(0, reach, 0)
-	local result = workspace:Raycast(spot + up, -up, onlyTerrain)
-	return if result and result.Material == Enum.Material.Water then result.Position.Y else nil
+-- The height of the terrain at (x, z), looking down from `lookFrom` studs over
+-- the flat ground, or nil if the ray meets no terrain (it can miss it just
+-- after the map is built). It leaves nothing out, as a list with the terrain
+-- in it has missed the terrain (see surfaceParams).
+function MapBuilder.terrainY(x: number, z: number, lookFrom: number): number?
+	local hit =
+		workspace:Raycast(Vector3.new(x, GROUND + lookFrom, z), Vector3.new(0, -2 * lookFrom, 0))
+	return if hit and hit.Instance == workspace.Terrain then hit.Position.Y else nil
 end
 
 -- Like `groundY` (or `groundOrWaterY` with `water`), but looks through the

@@ -34,13 +34,14 @@ Pickups.touchDistance = 3
 Pickups.raisedTouchShare = 0.75
 
 -- Everything here is only touched at ground level (cow poo in build 36B, nuts
--- and fruit in 36C, Wylie): a plant's feet must be no more than this many
--- studs over what the pickup lies on, so flying, jumping or being tossed over
--- one does nothing. It leaves room for a slope.
+-- and fruit in 36C, Wylie), so flying, jumping or being tossed over one does
+-- nothing. A plant must have something to stand on no more than `feetHeight`
+-- studs under its feet, and its feet no more than `levelHeight` over the
+-- ground the pickup was put on. The second is roomy because the ground ray
+-- can miss terrain grass, which stands about 2 studs higher (build 36E: no
+-- plant's feet were ever low enough to eat the Golden Apple).
 Pickups.feetHeight = 1.5
--- A pickup on a riverbed counts as lying at the water's surface, so swimming
--- plants can still eat it. Water is looked for this many studs over it.
-Pickups.waterLookUp = 20
+Pickups.levelHeight = 5
 
 -- Size across of a fruit.
 Pickups.fruitSize = 1.6
@@ -59,6 +60,11 @@ Pickups.goldenApple = table.freeze({
 	rings = 10,
 	refillSeconds = 1,
 	clear = 20,
+	-- The ground is looked for from `lookFrom` studs up, every `lookSeconds`
+	-- until the terrain grass answers, `lookTries` times at most.
+	lookFrom = 10,
+	lookSeconds = 0.5,
+	lookTries = 20,
 })
 
 -- Seconds between touch checks on the server.

@@ -171,3 +171,8 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   connected. After the pull of build 36A, level 6 showed the placeholder and
   Output had no `[PlantModel]` line about it, because Studio still ran older
   code. Check the build in "[Plantagonist] server started, build ..." first.
+- `MapBuilder.groundY` can miss terrain grass, above all while the map is being
+  built, and then gives the flat ground 2 studs under it. The Golden Apple of
+  build 36E stood half sunk and couldn't be eaten, as every plant's feet
+  were "too high". Use `MapBuilder.terrainY` (retry it at the start), and to
+  ask whether a plant is on the ground, cast a ray from the plant itself.
