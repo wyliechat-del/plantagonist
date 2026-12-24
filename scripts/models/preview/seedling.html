@@ -158,7 +158,12 @@ window.frame = (pose, view) => {
     if (m.material.transparent !== see < 1) { m.material.transparent = see < 1; m.material.needsUpdate = true; }
     m.material.opacity = see;
   }
-  for (const { bone, at, things } of riding) for (const o of things) o.position.copy(at).applyMatrix4(bones[bone].matrix);
+  for (const { bone, at, things } of riding) for (const o of things) {
+    o.position.copy(at).applyMatrix4(bones[bone].matrix).multiplyScalar(pose.scale ?? 1);
+    o.visible = !pose.hidden && (pose.shine?.[bone] ?? 1) > 0.02;
+    if (o.isSprite) o.material.opacity = pose.shine?.[bone] ?? 1;
+    else o.intensity = (o.full ??= o.intensity) * (pose.shine?.[bone] ?? 1);
+  }
   // The leaves of an evolution: place, turn, size and colour of each.
   leaves.clear();
   for (const [x, y, z, a, b, c, w, l, d, r, g, bl] of pose.leaves ?? []) {

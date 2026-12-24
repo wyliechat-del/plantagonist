@@ -2,7 +2,7 @@
 four plain vines stay from its petals as it moves.
 
 Usage (from the repo root):
-  python3 scripts/models/petal_clearance.py walk|bite|fly|rest [FPS]
+  python3 scripts/models/petal_clearance.py walk|bite|fly|sleep|rest [FPS]
 Skins models/plants/Snaposauras.glb with the frames of
 scripts/models/preview/snaposauras-frames.luau. For each vine and mouth it
 prints the smallest gap to a petal and when; less than 0 is clipping. The

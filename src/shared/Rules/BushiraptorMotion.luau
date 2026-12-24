@@ -442,6 +442,24 @@ function BushiraptorMotion.grow(Motion: any, G: any, c: any, t: number): any
 	return c
 end
 
+-- Growing into a Snaposauras Rex: `t` seconds into sagging, until the new
+-- look takes over at `stop`. `L` is Config/Bushiraptor.leave.
+function BushiraptorMotion.leave(Motion: any, L: any, c: any, t: number, stop: number): any
+	local track = Motion.track
+	local on = track(t, { { L.from, 0 }, { stop, 1 } })
+	c.look = v3(c.look.x * (1 - on), c.look.y - L.head * on, c.look.z * (1 - on))
+	c.at -= v3(0, L.sink * on, 0)
+	c.pitch -= L.pitch * on
+	for _, vine in c.vines do
+		vine.at -= v3(0, L.tentacles * on, 0)
+	end
+	local lids = track(t, { { L.eyesFrom, 1 }, { L.eyesFrom + 0.4, 0 } })
+	c.openR *= lids
+	c.openL *= lids
+	c.tremble = L.tremble * t / stop
+	return c
+end
+
 -- Which small mouth is closest to `target` (the model's own space), going by
 -- where they were last drawn: 1 to 4.
 function BushiraptorMotion.closest(sim: any, target: vector): number

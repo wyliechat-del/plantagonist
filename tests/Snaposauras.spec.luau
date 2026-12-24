@@ -59,6 +59,40 @@ return function(t)
 		end
 	end)
 
+	t.test("Snaposauras: asleep it lies on the ground, and it wakes up again", function()
+		local sim, state = Snaposauras.new(Motion, Config, Model), Motion.newState()
+		local lying
+		for i = 1, 6 * 120 do
+			local c = Snaposauras.game(Motion, Config, state, DT, 0, 1, false, 0)
+			c = Snaposauras.sleep(Motion, Config, state, c, DT, i * DT)
+			lying = Snaposauras.step(sim, c, DT, true)
+		end
+		t.expect(lying.Head.p.y < 1.4, `its head is {lying.Head.p.y} up`)
+		t.expect(lying.Pot.p.y < 4.2, `its hips are {lying.Pot.p.y} up`)
+		for name, f in lying do
+			t.expect(f.p.y > -0.01, `{name} is in the ground`)
+		end
+		local c = Snaposauras.game(Motion, Config, state, DT, 0, 1, false, 0)
+		t.expect(Snaposauras.sleep(Motion, Config, state, c, DT, 7, Config.sleep.wake) == nil)
+	end)
+
+	t.test("Snaposauras: grows from its petals round its neck to its own shape", function()
+		local sim, state = Snaposauras.new(Motion, Config, Model), Motion.newState()
+		local first, last
+		for i = 0, math.ceil(Config.grow.stop / DT) do
+			local c = Snaposauras.game(Motion, Config, state, DT, 0, 1, false, 0)
+			c = Snaposauras.grow(Motion, Config.grow, c, i * DT) or c
+			last = Snaposauras.step(sim, c, DT, true)
+			first = first or last
+			for name, f in last do
+				t.expect(vector.magnitude(f.p) < 40, `{name} is lost`)
+				t.expect(math.abs(vector.magnitude(f.x) - 1) < 1e-3, `{name} is out of shape`)
+			end
+		end
+		t.expect(vector.magnitude(first.Bloom.p - first.Head.p) < 2, "the petals start at the head")
+		t.expect(vector.magnitude(last.Bloom.p - last.Head.p) > 6, "they end up on its back")
+	end)
+
 	t.test("Snaposauras: its legs bend behind it, like a bird's", function()
 		run(3, { speed = WALK }, function(bones, at)
 			for _, side in { "R", "L" } do

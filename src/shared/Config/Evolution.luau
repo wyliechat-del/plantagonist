@@ -174,6 +174,49 @@ Evolution.byLevel = table.freeze({
 			size = 1.35,
 		}),
 	}),
+	-- The Bushiraptor slumps through its mane into a Snaposauras Rex
+	-- (Config/Snaposauras.grow).
+	[6] = table.freeze({
+		swapAt = 1.25,
+		free = 5.2,
+		safe = 5.7,
+		growSeconds = 2.25,
+		camera = table.freeze({ leave = 4.55, back = 5.2, distance = 2.9 }),
+		-- Kept low, round the legs and the ribs.
+		leaves = table.freeze({
+			count = 165,
+			first = 0.35,
+			last = 2.4,
+			high = 0.6,
+			near = 0.24,
+			far = 0.6,
+			length = 0.09,
+			width = 0.045,
+			thick = 0.008,
+			colours = table.freeze({
+				table.freeze({ 98, 184, 66 }),
+				table.freeze({ 58, 142, 52 }),
+				table.freeze({ 122, 84, 50 }),
+				table.freeze({ 84, 60, 38 }),
+				table.freeze({ 236, 110, 30 }),
+			}),
+		}),
+		-- A burst round the whole body as the new look takes over.
+		flashAt = 1.09,
+		flash = table.freeze({
+			count = 190,
+			seconds = 0.6,
+			middle = 0.52,
+			start = 0.1,
+			near = 0.12,
+			far = 0.36,
+			rise = 0.2,
+			fall = 0.2,
+			size = 2.3,
+			-- From this far behind its middle to this far ahead of it.
+			along = table.freeze({ -0.55, 0.95 }),
+		}),
+	}),
 })
 
 return table.freeze(Evolution)

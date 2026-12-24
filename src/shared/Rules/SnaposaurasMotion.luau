@@ -398,6 +398,147 @@ function SnaposaurasMotion.bite(Motion: any, B: any, target: vector, radius: num
 end
 
 --[[
+	Asleep, on top of the standing controls `c`: `t` seconds since it started
+	to lie down and, once it is waking, `woke` seconds since then. Returns nil
+	when it is up again. `Z` is Config/Snaposauras.sleep and `state` the one
+	that made `c`.
+]]
+function SnaposaurasMotion.sleep(
+	Motion: any,
+	config: any,
+	state: any,
+	c: any,
+	dt: number,
+	t: number,
+	woke: number?
+): any
+	local Z, A, V = config.sleep, config.arms, config.vines
+	if woke and woke >= Z.wake then
+		return nil
+	end
+	local lerp, track = Motion.maths.lerp, Motion.track
+	local up = if woke then track(woke, { { 0, 1 }, { Z.wake, 0 } }) else 1
+	local function over(span: { number }): number
+		return track(t, { { span[1], 0 }, { span[2], 1 } }) * up
+	end
+	local kneel, lay = over(Z.kneel), over(Z.lay)
+	local breath = sin(2 * pi * Z.breathRate * t)
+	c.sleep = {
+		kneel = kneel,
+		lay = lay,
+		tail = over(Z.tail),
+		eyes = track(t, { { Z.eyes[1], 0 }, { Z.eyes[2], 1 } })
+			* (if woke then track(woke, { { 0, 1 }, { Z.wakeEyes, 0 } }) else 1),
+		-- One foot shuffles in, then the other.
+		feet = {
+			R = track(t, { { Z.kneel[1], 0 }, { lerp(Z.kneel[1], Z.kneel[2], 0.55), 1 } }) * up,
+			L = track(t, { { lerp(Z.kneel[1], Z.kneel[2], 0.4), 0 }, { Z.kneel[2], 1 } }) * up,
+		},
+	}
+	c.at =
+		v3(c.at.x, c.at.y * (1 - kneel) - Z.sink * kneel + Z.heave * lay * (0.5 + 0.5 * breath), 0)
+	c.scan *= 1 - lay
+	c.headScan *= 1 - lay
+	c.nod *= 1 - lay
+	c.stillWag *= 1 - lay
+	c.jaw *= 1 - lay
+	c.petals = lerp(c.petals, Z.petals, lay)
+	-- The tentacles go on waving, slower.
+	local slower = 2 * pi * (1 - Z.pace) * lay * dt
+	state.waveAt -= slower * A.waveRate
+	state.vineAt -= slower * V.rate
+	c.vineWave = lerp(c.vineWave, Z.vineWave, lay)
+	local low = vec(Z.low)
+	for k, arm in c.arms do
+		arm.at *= lerp(1, Z.wave, lay)
+		if k > 2 then
+			arm.at += v3(low.x * SIDE[k], low.y, low.z) * lay
+		end
+		arm.gape = lerp(arm.gape, Z.gape, lay)
+	end
+	return c
+end
+
+--[[
+	Growing out of a Bushiraptor: `t` seconds after the new look took over, on
+	top of the standing controls `c`. Returns nil once it is done. `G` is
+	Config/Snaposauras.grow.
+]]
+function SnaposaurasMotion.grow(Motion: any, G: any, c: any, t: number): any
+	if t >= G.stop then
+		return nil
+	end
+	local lerp, track = Motion.maths.lerp, Motion.track
+	local function over(span: { number }): number
+		return track(t, { { span[1], 0 }, { span[2], 1 } })
+	end
+	-- Something heavy: faster and faster, then a bounce.
+	local function drop(span: { number }): number
+		local f = clamp((t - span[1]) / (span[2] - span[1]), 0, 1)
+		local after = max(t - span[2], 0)
+		return f * f * (1 + G.bounce * sin(after * 13) * math.exp(-after * 5) / 0.6)
+	end
+	local rise = over(G.rise)
+	local calm = 1 - over(G.calm)
+	local grow: any = {
+		G = G,
+		neck = drop(G.neck),
+		chest = drop(G.chest),
+		tail = over(G.tail),
+		long = over(G.stretch),
+		legs = lerp(G.legs, 1, rise),
+		mane = 1 - over(G.mane),
+		vines = {},
+		whip = G.whip * calm * track(t, { { G.burst[1], 0 }, { G.burst[2], 1 } }),
+		whipAt = 2 * pi * G.whipRate * t,
+		eyes = 1 - over(G.eyes),
+	}
+	local early = 1 - rise
+	c.grow = grow
+	c.at -= v3(0, G.low * early, 0)
+	-- The hips take the weight of the falling head.
+	local hit = t - G.neck[2]
+	if hit > 0 then
+		c.at -= v3(0, G.thud * sin(min(hit * 9, pi)) * math.exp(-hit * 2), 0)
+	end
+	local settled = grow.long
+	c.scan *= settled
+	c.headScan *= settled
+	c.stillWag *= settled
+	c.tremble = G.tremble * (1 - over({ G.neck[1], G.neck[2] }))
+	-- The feet step out under it, one after the other.
+	grow.feet = {
+		R = track(t, { { G.rise[1], 0 }, { G.rise[1] + 0.6, 1 } }),
+		L = track(t, { { G.rise[1] + 0.45, 0 }, { G.rise[1] + 1.05, 1 } }),
+	}
+	c.flare = 0
+	for k = 1, 4 do
+		local from = G.burst[1] + G.burstLate * (k - 1)
+		local to = from + G.burst[2] - G.burst[1]
+		grow.vines[k] =
+			track(t, { { from, 0.03 }, { to, G.burstPast }, { to + 0.3, 0.96 }, { to + 0.55, 1 } })
+	end
+	-- The petals are blown open as they come.
+	c.flare = G.flare
+		* track(t, {
+			{ G.burst[1] - 0.1, 0 },
+			{ G.burst[2], 1 },
+			{ G.burst[2] + 0.5, -0.25 },
+			{ G.burst[2] + 0.9, 0 },
+		})
+	for k, arm in c.arms do
+		local a = grow.whipAt * 0.8 + k * 2.1
+		arm.at += v3(sin(a), 0.7 * cos(a * 1.2), 0.5 * sin(a * 0.7)) * (G.thrown * grow.whip / G.whip)
+		arm.gape += G.gape * track(t, {
+			{ G.burst[1] + k * 0.12, 0 },
+			{ G.burst[2] + k * 0.12, 1 },
+			{ G.burst[2] + k * 0.12 + 0.12, 0 },
+		})
+	end
+	return c
+end
+
+--[[
 	Moves everything on by `dt`. Returns the bones ({ name: Frame }), or nil
 	if `draw` is false. `bite`, if biting, is from SnaposaurasMotion.bite.
 ]]
@@ -423,6 +564,7 @@ function SnaposaurasMotion.step(
 		local late = k * 1.3
 		local to = c.petals * sin(t * 1.7 + late)
 			+ c.petalStep * sin(c.petalStepAt - 0.9 + late * 0.2)
+			+ (c.flare or 0)
 		local spring = petal.spring
 		maths.chase(spring, clamp(to, -P.most, P.most), dt)
 		lifts[k] = clamp(spring.x, -P.most, P.most)
@@ -444,6 +586,7 @@ function SnaposaurasMotion.step(
 	local level, raised = clamp(wings, 0, 1), smooth(clamp(wings / A.first, 0, 1))
 	wings = max(0, (wings - P.after) / (1 - P.after))
 
+	local sleep, grow, Z = c.sleep, c.grow, config.sleep
 	local bones: { [string]: any } = {}
 	local at, scan, headScan = c.at, c.scan, c.headScan
 	local gape, headUp = jaw, 0
@@ -463,12 +606,33 @@ function SnaposaurasMotion.step(
 	local rest, count = sim.frames, #sim.spine
 	local hip = math.round(S.hip * (count - 1)) + 1
 	local points, across = {}, {}
+	local shake = c.tremble or 0
 	local function piece(i: number): vector
 		local share = (i - 0.5) / (count - 1)
 		local d = rest[i + 1].p - rest[i].p
 		local up = math.atan2(d.y, -d.z)
 		up = lerp(up, rad(track(share, F.level)), level)
-		local yaw, pitch = c.yaw, c.pitch
+		local yaw, pitch, long = c.yaw, c.pitch, len(d)
+		if sleep then
+			local much = if share > S.chestTo
+				then sleep.lay
+				elseif share < S.hip then sleep.tail
+				else sleep.kneel
+			up = lerp(up, rad(track(share, Z.lie)), much)
+			local tip = max(S.hip - share, 0) / S.hip
+			yaw += Z.curl * tip ^ Z.curlLate * sleep.tail
+			yaw += Z.neckCurl * smooth(max(share - S.chestTo, 0) / (1 - S.chestTo)) * sleep.lay
+		end
+		if grow then
+			local much = if share > S.chestTo
+				then grow.neck
+				elseif share < S.hip then grow.tail
+				else grow.chest
+			up = lerp(rad(track(share, grow.G.level)), up, much)
+			long *= lerp(track(share, grow.G.long), 1, grow.long)
+		end
+		pitch += shake * sin(t * 71 + share * 19)
+		yaw += shake * sin(t * 83 + share * 23)
 		if share > S.chestTo then
 			local f = smooth((share - S.chestTo) / (1 - S.chestTo))
 			yaw += scan * f
@@ -484,7 +648,7 @@ function SnaposaurasMotion.step(
 		end
 		local a, e = rad(yaw), up + rad(pitch)
 		across[i] = turnAbout(v3(cos(a), 0, -sin(a)), v3(-sin(a), 0, -cos(a)), rad(c.roll))
-		return v3(-sin(a) * cos(e), sin(e), -cos(a) * cos(e)) * len(d)
+		return v3(-sin(a) * cos(e), sin(e), -cos(a) * cos(e)) * long
 	end
 	points[hip] = rest[hip].p + at
 	for i = hip, count - 1 do
@@ -518,6 +682,17 @@ function SnaposaurasMotion.step(
 		local middle = v3(leg.foot.x, 0, sim.rest.Pot.p.z)
 		local ankle = leg.foot + (middle + how.step - leg.foot) * how.stepping
 		local heel, toes = how.heel, how.toes
+		if sleep or grow then
+			-- Each foot steps to where it goes, or from where it was.
+			local G = if grow then grow.G else Z
+			local f = if grow then 1 - grow.feet[n] else sleep.feet[n]
+			local to = v3(s * G.feet[1], leg.foot.y, G.feet[2])
+			if sleep and s < 0 then
+				to -= v3(0, 0, Z.leftAhead)
+			end
+			ankle += (to - ankle) * f + v3(0, G.step * sin(pi * f), 0)
+		end
+		local size = if grow then grow.legs else 1
 		for _, pose in { { L.hang, L.hangTurns, how.loose }, { L.trail, L.trailTurns, how.flying } } do
 			local place, turns, much = vec(pose[1]), pose[2], pose[3]
 			local to = pot.p
@@ -540,7 +715,7 @@ function SnaposaurasMotion.step(
 			spin({ p = ball, x = v3(1, 0, 0), y = UP, z = v3(0, 0, 1) }, v3(1, 0, 0), rad(toes))
 		local stop = put(sole, v3(0, L.ankle, 0))
 		local restStart, restStop = leg.points[1], leg.foot + v3(0, L.ankle, 0)
-		local upper, lower = len(leg.joint - restStart), len(restStop - leg.joint)
+		local upper, lower = len(leg.joint - restStart) * size, len(restStop - leg.joint) * size
 		local gap = stop - start
 		local far = clamp(len(gap), 0.8, (upper + lower) * 0.998)
 		local down = unit(gap)
@@ -571,8 +746,11 @@ function SnaposaurasMotion.step(
 		for i, p in leg.points do
 			local f = (i - 1) / (#leg.points - 1)
 			local on_ = smooth(clamp((f - leg.jointAt) / (2 * L.soft) + 0.5, 0, 1))
-			local a = put(now[1], within(was[1], { p = p, x = ORIGIN, y = ORIGIN, z = ORIGIN }).p)
-			local b = put(now[2], within(was[2], { p = p, x = ORIGIN, y = ORIGIN, z = ORIGIN }).p)
+			local thin = v3(1, size, 1)
+			local a =
+				put(now[1], within(was[1], { p = p, x = ORIGIN, y = ORIGIN, z = ORIGIN }).p * thin)
+			local b =
+				put(now[2], within(was[2], { p = p, x = ORIGIN, y = ORIGIN, z = ORIGIN }).p * thin)
 			line[i] = a + (b - a) * on_
 		end
 		chain(bones, leg.names, line, v3(1, 0, 0))
@@ -583,7 +761,16 @@ function SnaposaurasMotion.step(
 	head = spin(head, UP, rad(headScan))
 	head = spin(head, head.x, rad(headUp + F.headTip * level * 0.5 - c.pitch * 0.5))
 	head = spin(head, head.z, rad(c.headLean))
+	if sleep then
+		head = spin(head, head.x, rad(Z.headUp * sleep.lay))
+	end
 	bones.Head = head
+	-- Eyes that are out are back inside the skull.
+	local dark = if sleep then sleep.eyes elseif grow then grow.eyes else 0
+	for _, name in { "EyeR", "EyeL" } do
+		local eye = within(sim.rest.Head, sim.rest[name])
+		bones[name] = child(head, eye.p + v3(0, 0, Z.eyesBack * dark), eye)
+	end
 	local hinge = within(sim.rest.Head, sim.rest.Jaw)
 	bones.Jaw = spin(child(head, hinge.p, hinge), head.x, -rad(max(gape, -9)))
 	for k, tongue in sim.tongues do
@@ -631,6 +818,11 @@ function SnaposaurasMotion.step(
 
 	-- Petals.
 	local bloom = seat("Bloom")
+	local mane = if grow then grow.mane else 0
+	if mane > 0 then
+		local s = sim.seats.Bloom
+		bloom = child(on(body, lerp(s.share, grow.G.maneAt, mane)), s.f.p * (1 - mane), s.f)
+	end
 	bones.Bloom = bloom
 	local ring = { p = put(bloom, vec(model.petalsAt)), x = bloom.x, y = bloom.y, z = bloom.z }
 	for k, petal in sim.petals do
@@ -642,10 +834,28 @@ function SnaposaurasMotion.step(
 		-- As wings they lie over each other like feathers, front ones on top.
 		local far, high = p.ring, lerp(p.up, P.wingHigh * (1 - petal.back), wings)
 		local line, row = {}, 1
+		-- Which way it goes out, and up from there.
+		local rise, stretch = UP, model.stretch
+		if mane > 0 then
+			-- Round the neck, the ones at the head hang down, and those at the
+			-- tail stand up.
+			local G, w = grow.G, petal.side
+			local b = rad(180 - math.abs(p.way)) * G.part * w
+			out = out * (1 - mane)
+				+ v3(sin(b), cos(b), 0) * mane
+				+ v3(w * G.round * 4 * mane * (1 - mane), 0, 0)
+			out = unit(out)
+			rise = v3(0, 1 - mane, -mane)
+			rise = unit(rise - out * dot(rise, out))
+			side = cross(out, rise)
+			stretch = lerp(stretch, 1, mane)
+			long *= lerp(1, G.maneLong, mane)
+			far, high = lerp(far, G.maneRing, mane), high * (1 - mane)
+		end
 		-- The ring of petals is longer along the back.
 		local function place(f: number, h: number): vector
-			local q = out * f
-			return put(ring, v3(q.x, h, q.z * model.stretch))
+			local q = out * f + rise * h
+			return put(ring, v3(q.x, q.y, q.z * stretch))
 		end
 		local lift = lifts[k] * (1 - level)
 		for i = 0, steps do
@@ -657,6 +867,9 @@ function SnaposaurasMotion.step(
 				local f = (i + 0.5) / steps
 				local slope =
 					lerp(p.slope[i + 1], track(f, P.wingSlope) - P.wingBack * petal.back, wings)
+				if mane > 0 then
+					slope = lerp(slope, track(f, grow.G.maneSlope), mane)
+				end
 				slope += lift * (0.3 + 0.7 * f) - lags[k] * f * f * (1 - level)
 				slope += c.beat * wings * (0.45 + 0.55 * f) * sin(
 					c.beatAt - f * P.late - petal.back * 0.5
@@ -674,7 +887,7 @@ function SnaposaurasMotion.step(
 				end
 			end
 		end
-		chain(bones, petal.names, line, dir(ring, v3(side.x, 0, side.z * model.stretch)))
+		chain(bones, petal.names, line, dir(ring, v3(side.x, side.y, side.z * stretch)))
 	end
 
 	-- The small mouths on their vines.
@@ -752,9 +965,23 @@ function SnaposaurasMotion.step(
 		for i, p in vine.points do
 			local g = (i - 1) / (n - 1)
 			local much = c.vineWave * g ^ 1.5
-			local wave = bloom.x * (much * (sin(a - g * 3) - 0.3 * sin(a * 0.5)))
-				+ bloom.z * (0.7 * much * cos(a * 0.8 - g * 3.4))
+			local function sway(turn: number): vector
+				return bloom.x * (much * (sin(turn - g * 3) - 0.3 * sin(turn * 0.5)))
+					+ bloom.z * (0.7 * much * cos(turn * 0.8 - g * 3.4))
+			end
+			local wave = sway(a)
+			if sleep then
+				wave += (sway(c.vineAt - k * Z.vineLate) - wave) * sleep.lay
+			end
+			if grow then
+				-- It bursts out of the middle, and whips about.
+				p = vine.points[1] + (p - vine.points[1]) * grow.vines[k]
+			end
 			local q = put(bloom, p) + drag * (g * g * 6)
+			if grow then
+				local b = grow.whipAt * ({ 1, 1.13, 0.9, 1.21 })[k] + k * 1.9 - g * 4.2
+				q += (bloom.x * sin(b) + bloom.z * (0.8 * cos(b * 0.9))) * (grow.whip * g ^ 1.4)
+			end
 			q += (along(trail, g) - q) * level
 			line[i] = q + wave * lerp(1, 0.55, level)
 		end

@@ -111,7 +111,7 @@ end
 
 --[[
 	Leaf `i` of the burst when a plant drops a level, `t` seconds in. Returns
-	the same as Evolution.leaf.
+	the same as Evolution.leaf. Ahead of the plant is less than 0 on z.
 ]]
 function Evolution.burstLeaf(config: any, i: number, t: number): (vector?, vector?, number?)
 	local B = config.burst
@@ -127,7 +127,12 @@ function Evolution.burstLeaf(config: any, i: number, t: number): (vector?, vecto
 	local up = math.max(0, from + B.rise * random(i, 4) * gone - B.fall * f * f)
 	local spin = 2 * math.pi * config.leaves.tumble * t
 	local size = B.size * math.min(1, (1 - f) / 0.3)
-	local at = vector.create(math.sin(angle) * away, up, -math.cos(angle) * away)
+	-- A long plant's burst is spread from its tail to its head.
+	local ahead = 0
+	if B.along then
+		ahead = B.along[1] + (B.along[2] - B.along[1]) * random(i, 7)
+	end
+	local at = vector.create(math.sin(angle) * away, up, -math.cos(angle) * away - ahead)
 	local turn = vector.create(spin + 6 * random(i, 5), -angle, spin * 0.7 + 6 * random(i, 6))
 	return at, turn, size
 end

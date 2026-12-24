@@ -2,10 +2,12 @@
 	Films the Snaposauras Rex's own motion (Rules/SnaposaurasMotion) for
 	seedling-clip.mjs: prints the frames as JSON.
 
-	Usage: lune run scripts/models/preview/snaposauras-frames.luau walk|bite|fly|rest FPS
+	Usage: lune run scripts/models/preview/snaposauras-frames.luau walk|bite|fly|sleep|evolve|rest FPS
 	walk: a steady walk, its head scanning the ground.
 	bite: stands, then strikes twice with the vines in its mouth.
 	fly: walks, takes off, glides down and lands running.
+	sleep: left alone, it lies down and sleeps, then wakes.
+	evolve: a Bushiraptor grows into it, with the leaves.
 	rest: standing.
 	scripts/models/petal_clearance.py measures its vines against its petals.
 ]]
@@ -15,6 +17,11 @@ local stdio = require("@lune/stdio")
 
 local Config = require("../../../src/shared/Config/Snaposauras")
 local Model = require("../../../src/shared/Config/SnaposaurasModel")
+local Evolution = require("../../../src/shared/Config/Evolution")
+local EvolutionRules = require("../../../src/shared/Rules/Evolution")
+local Old = require("../../../src/shared/Rules/BushiraptorMotion")
+local OldConfig = require("../../../src/shared/Config/Bushiraptor")
+local OldModel = require("../../../src/shared/Config/BushiraptorModel")
 local Motion = require("../../../src/shared/Rules/SeedlingMotion")
 local Snaposauras = require("../../../src/shared/Rules/SnaposaurasMotion")
 
@@ -29,7 +36,7 @@ local state = Motion.newState()
 local WALK = 12 / (Config.studsPerUnit * 2.6)
 -- A stride is this long, so a walk of whole strides loops.
 local PLANTED = Config.legs.planted
-local LENGTH = { walk = 7.6, bite = 5.2, fly = 8.8, rest = 1 }
+local LENGTH = { walk = 7.6, bite = 5.2, fly = 8.8, sleep = 13, evolve = 7, rest = 1 }
 local BITES = if clip == "bite"
 	then {
 		{ at = 0.9, target = vector.create(-1.4, 1.5, -17.0), radius = 1.0 },
@@ -40,10 +47,27 @@ local SPEED = {
 	walk = { { 0, WALK } },
 	bite = { { 0, 0 } },
 	rest = { { 0, 0 } },
+	sleep = { { 0, 0 } },
+	evolve = { { 0, 0 } },
 	fly = { { 0, WALK }, { 8.8, WALK } },
 }
 local FLY = { from = 1.2, sink = 4.4, top = 8, down = 5.2 }
 
+-- "sleep": when it lies down and when it wakes.
+local SLEEP, WAKE = 0.4, 11.3
+-- "evolve": when the change starts, and the Bushiraptor it grows out of.
+local EVOLVE = 0.5
+local CHANGE = EvolutionRules.forLevel(Evolution, 6)
+local old, oldState = Old.new(Motion, OldConfig, OldModel), Motion.newState()
+local function stepOld(t: number, dt: number, draw: boolean)
+	local c = Old.game(Motion, OldConfig, oldState, dt, 0, 1, false, 0)
+	if t > EVOLVE then
+		c = Old.leave(Motion, OldConfig.leave, c, t - EVOLVE, CHANGE.swapAt)
+	end
+	return Old.step(old, c, dt, draw, nil)
+end
+
+local shine = 1
 local z, y = 0, 0
 local function step(t: number, dt: number, draw: boolean)
 	local speed, inAir, rise, height = track(t, SPEED[clip]), false, 0, nil
@@ -61,6 +85,13 @@ local function step(t: number, dt: number, draw: boolean)
 	local felt = math.min(speed, Config.gait.dragMax) * Config.gait.drag
 	Snaposauras.drag(sim, vector.create(0, 0, -felt * dt), 0)
 	local c = Snaposauras.game(Motion, Config, state, dt, speed, 1, inAir, rise, height)
+	if clip == "sleep" and t > SLEEP then
+		local woke = if t > WAKE then t - WAKE else nil
+		c = Snaposauras.sleep(Motion, Config, state, c, dt, t - SLEEP, woke) or c
+	elseif clip == "evolve" and t >= EVOLVE + CHANGE.swapAt then
+		c = Snaposauras.grow(Motion, Config.grow, c, t - EVOLVE - CHANGE.swapAt) or c
+	end
+	shine = 1 - (if c.sleep then c.sleep.eyes elseif c.grow then c.grow.eyes else 0)
 	local bite
 	for _, b in BITES do
 		if t >= b.at and bite == nil then
@@ -74,6 +105,16 @@ for _ = 1, 800 do
 	step(0, DT, false)
 end
 z = 0
+if clip == "evolve" then
+	for _ = 1, 400 do
+		stepOld(0, DT, false)
+	end
+	-- The new look's loose parts start where it takes over, not standing.
+	sim = Snaposauras.new(Motion, Config, Model)
+	for _ = 1, 400 do
+		step(EVOLVE + CHANGE.swapAt, DT, false)
+	end
+end
 local function flatten(bones: any): { [string]: { number } }
 	local flat = {}
 	for name, f in bones do
@@ -99,22 +140,64 @@ local function flatten(bones: any): { [string]: { number } }
 	end
 	return flat
 end
+-- The leaves, for a plant `tall` units high.
+local function leavesAt(t: number, tall: number)
+	local list = {}
+	local L, burst = CHANGE.leaves, CHANGE.flash
+	local config = { leaves = L, burst = burst }
+	for k = 1, L.count + burst.count do
+		local at, turn, size
+		if k <= L.count then
+			at, turn, size = EvolutionRules.leaf(config, k, t)
+		else
+			at, turn, size = EvolutionRules.burstLeaf(config, k - L.count, t - CHANGE.flashAt)
+		end
+		if at then
+			local colour = L.colours[k % #L.colours + 1]
+			local big = size * tall
+			table.insert(list, {
+				at.x * tall, at.y * tall, at.z * tall, turn.x, turn.y, turn.z,
+				big * L.width, big * L.length, big * L.thick, colour[1], colour[2], colour[3],
+			})
+		end
+	end
+	return if #list > 0 then list else nil
+end
 local frames, every, spent = {}, math.round(200 / fps), 0
 for i = 0, math.round(LENGTH[clip] * 200) - 1 do
 	local draw = i % every == 0
 	local t = i * DT
 	local start = os.clock()
-	local bones = step(t, DT, draw)
+	local before = clip == "evolve" and t < EVOLVE + CHANGE.swapAt
+	local other = if before then stepOld(t, DT, draw) else nil
+	local bones = if before then {} else step(t, DT, draw)
 	spent += os.clock() - start
 	if draw then
-		table.insert(frames, {
+		local frame: any = {
 			t = t,
 			clock = t,
 			show = {},
 			at = { 0, y, z },
 			bones = flatten(bones),
 			phase = state.phase,
-		})
+			shine = { EyeR = shine, EyeL = shine },
+		}
+		if clip == "evolve" then
+			-- In a level 6 plant's units, growing from level 5's size.
+			local units = Config.studsPerUnit * 2.6
+			local scale = EvolutionRules.scaleAt(CHANGE, 2.1, 2.6, t - EVOLVE)
+			frame.scale = scale / 2.6
+			frame.hidden = before
+			frame.leaves = leavesAt(t - EVOLVE, 7.5 * scale / units)
+			if other then
+				frame.other = {
+					bones = flatten(other),
+					show = { Young = false },
+					scale = scale * OldConfig.studsPerUnit / units,
+				}
+			end
+		end
+		table.insert(frames, frame)
 	end
 end
 stdio.ewrite(

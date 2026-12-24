@@ -135,7 +135,7 @@ class Rig:
         bloom = bones[at["Bloom"]][1]
         inside = np.linalg.inv(bloom) @ self.turn
         legs = {n: {"joint": np.asarray(leg["joint"]).tolist(), "foot": np.asarray(leg["foot"]).tolist()} for n, leg in self.legs.items()}
-        glow = [[*g, "Chest" if i == 0 else "Head"] for i, g in enumerate(extras.pop("glow"))]
+        glow = [[*g, ("Chest", "EyeR", "EyeL")[i]] for i, g in enumerate(extras.pop("glow"))]
         return self.M.export(path, dict(
             extras, glow=glow, legs=legs, petals=self.petals, stretch=self.stretch, petalsAt=inside[:3, 3].tolist(), fins=self.fins, toesAt=TOES_AT,
             count={n: c[0] for n, c in self.chains.items()},

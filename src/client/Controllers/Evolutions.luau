@@ -71,6 +71,12 @@ local function feetOf(model: Model, root: BasePart): Vector3
 	return root.Position - Vector3.new(0, PlantsConfig.rootHeight * model:GetScale(), 0)
 end
 
+-- Which way the plant faces, over the ground.
+local function facingOf(root: BasePart): CFrame
+	local look = root.CFrame.LookVector
+	return CFrame.Angles(0, math.atan2(-look.X, -look.Z), 0)
+end
+
 -- Flies `count` leaves for `seconds`, each where `place` (Rules/Evolution)
 -- says, round a plant as tall as `level`, or as it grows that tall. They
 -- go along with it if `follows`.
@@ -103,7 +109,7 @@ local function flyLeaves(
 	folder.Parent = workspace
 	local leaves = makeLeaves(config, folder, tall, count, smash)
 	-- The burst stays where it happened: the plant may be tossed away.
-	local feet = feetOf(model, root)
+	local feet, facing = feetOf(model, root), facingOf(root)
 	local start = os.clock()
 	local connection
 	connection = RunService.RenderStepped:Connect(function()
@@ -114,13 +120,13 @@ local function flyLeaves(
 			return
 		end
 		if follows then
-			feet = feetOf(model, root)
+			feet, facing = feetOf(model, root), facingOf(root)
 		end
 		local grown = EvolutionRules.scaleAt(config, from, full, t) / full
 		for i, leaf in leaves do
 			local at, turn, size = place(config, i, t)
 			if at and turn and size then
-				leaf.part.CFrame = CFrame.new(feet + (at :: any) * tall * grown)
+				leaf.part.CFrame = CFrame.new(feet + facing * ((at :: any) * tall * grown))
 					* CFrame.Angles(turn.x, turn.y, turn.z)
 				leaf.mesh.Scale = leaf.size * size * grown
 				leaf.part.Transparency = 0

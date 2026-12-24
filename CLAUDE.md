@@ -70,7 +70,8 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
 - Snaposauras Rex (level 6) is `build_snaposauras.py` (it puts the pieces that
   `snaposauras_options.py` draws on bones), `snaposauras_config.py` and
   `Rules/SnaposaurasMotion`. Not in the game yet. It bites with the vines in
-  its mouth. `scripts/models/petal_clearance.py walk|bite|fly` measures its
+  its mouth; left alone it sleeps (`sleep`). `scripts/models/petal_clearance.py
+  walk|bite|fly|sleep` measures its
   vines against its petals; run it after changing either.
 - What can be aimed at on a plant is `Plants.bodies` (balls per level over its
   look's body, neck and head); change it when a look changes shape. Attacks

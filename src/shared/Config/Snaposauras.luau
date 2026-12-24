@@ -285,4 +285,131 @@ Snaposauras.bite = table.freeze({
 	headUp = 5,
 })
 
+--[[
+	Left alone, it kneels down, lays its head down and sleeps until it moves,
+	its tentacles waving all the while (Wylie). Times are seconds from the
+	start, or from when it wakes.
+]]
+Snaposauras.sleep = table.freeze({
+	kneel = table.freeze({ 0.1, 1.6 }),
+	lay = table.freeze({ 0.6, 2.2 }),
+	tail = table.freeze({ 0.8, 2.9 }),
+	eyes = table.freeze({ 2.1, 3.0 }),
+	-- Waking goes the other way.
+	wake = 1.1,
+	wakeEyes = 0.35,
+	-- The hips sink this far, onto the joints of the legs, and the feet draw
+	-- in side by side (out, back), one after the other.
+	sink = 3.35,
+	feet = table.freeze({ 1.75, -0.35 }),
+	-- The left leg is the longer one, so its foot stays further back.
+	leftAhead = -1.3,
+	step = 0.35,
+	-- How far up each part of the body points as it lies: its share from the
+	-- tail's tip to the head, and degrees.
+	lie = table.freeze({
+		table.freeze({ 0, 2 }),
+		table.freeze({ 0.14, 10 }),
+		table.freeze({ 0.28, 43 }),
+		table.freeze({ 0.4, 28 }),
+		table.freeze({ 0.5, -14 }),
+		table.freeze({ 0.64, -16 }),
+		table.freeze({ 0.78, -8 }),
+		table.freeze({ 0.9, -32.5 }),
+		table.freeze({ 1, -4 }),
+	}),
+	headUp = 24,
+	-- The tail's tip and the neck curl round this far (degrees). The tail goes
+	-- straight back past the legs first; more `curlLate`, further.
+	curl = 135,
+	curlLate = 2.4,
+	neckCurl = 16,
+	-- Slow, deep breaths: how many a second, and how far the back lifts.
+	breathRate = 0.24,
+	heave = 0.24,
+	petals = 3,
+	-- The tentacles slow down to this share of their pace. The lower mouths
+	-- lie to the sides of the ribs, out of the ground (out, up, back).
+	pace = 0.55,
+	wave = 1.35,
+	vineWave = 1.1,
+	-- The plain vines sway together, each this much after the last, so they
+	-- keep apart.
+	vineLate = 0.45,
+	low = table.freeze({ 1.3, 2.0, 0.2 }),
+	gape = 3,
+	-- The eyes sink back into the skull as they go out.
+	eyesBack = 0.8,
+})
+
+--[[
+	Growing out of a Bushiraptor (Wylie: "more of a slump. It sags through the
+	petal mane and the new tentacle vines burst out, whipping around"). The new
+	look takes over (Config/Evolution.byLevel) level, with a short neck and its
+	petals round it as the old mane. Times are seconds after that.
+]]
+Snaposauras.grow = table.freeze({
+	stop = 4.1,
+	-- How far up each part of the body points at first, and how long it is, as
+	-- a share of its full length.
+	level = table.freeze({
+		table.freeze({ 0, -16 }),
+		table.freeze({ 0.2, -4 }),
+		table.freeze({ 0.4, 4 }),
+		table.freeze({ 1, 0 }),
+	}),
+	long = table.freeze({
+		table.freeze({ 0, 0.62 }),
+		table.freeze({ 0.44, 0.62 }),
+		table.freeze({ 0.62, 0.7 }),
+		table.freeze({ 0.78, 0.55 }),
+		table.freeze({ 0.86, 0.2 }),
+		table.freeze({ 1, 0.2 }),
+	}),
+	-- The neck gives way first, then the chest, and the tail swings up. The
+	-- head drops onto its weight and bounces.
+	neck = table.freeze({ 0.35, 1.25 }),
+	chest = table.freeze({ 0.55, 1.45 }),
+	tail = table.freeze({ 0.75, 2.0 }),
+	stretch = table.freeze({ 0.3, 1.4 }),
+	bounce = 0.07,
+	thud = 0.4,
+	-- The hips rise from this much lower, on legs this share as long.
+	rise = table.freeze({ 0.3, 1.7 }),
+	low = 2.55,
+	legs = 0.6,
+	feet = table.freeze({ 0.95, 0.2 }),
+	step = 0.4,
+	-- The body slides through the mane, which ends up on its back: from this
+	-- share of the body, its petals lying the way of the neck.
+	mane = table.freeze({ 0.45, 1.75 }),
+	maneAt = 0.9,
+	-- The petals start this share as long, this far out, at these slopes.
+	maneLong = 0.72,
+	maneRing = 0.62,
+	maneSlope = table.freeze({
+		table.freeze({ 0, 10 }),
+		table.freeze({ 0.4, 4 }),
+		table.freeze({ 1, 38 }),
+	}),
+	-- Those underneath part, and swing up round the outside.
+	part = 0.9,
+	round = 1.1,
+	flare = 13,
+	-- The four vines burst out one after another, too far at first, and whip
+	-- about until they calm down.
+	burst = table.freeze({ 1.7, 1.95 }),
+	burstLate = 0.09,
+	burstPast = 1.18,
+	whip = 2.5,
+	whipRate = 1.55,
+	calm = table.freeze({ 2.6, 4.0 }),
+	-- The small mouths are thrown about too, and snap.
+	thrown = 0.8,
+	gape = 34,
+	tremble = 1.6,
+	-- The eyes light up as the head hits the end of its fall.
+	eyes = table.freeze({ 0.9, 1.3 }),
+})
+
 return table.freeze(Snaposauras)

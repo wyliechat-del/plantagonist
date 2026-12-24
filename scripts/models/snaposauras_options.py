@@ -468,8 +468,11 @@ def put_skull(add, vine, o, place, gape, number, glow):
         m = trimesh.creation.uv_sphere(radius=.120, count=[12, 18])
         m.merge_vertices()
         m.vertices = m.vertices * (1.1, .85, 1) + at
+        # Each on its own bone, so it can go out.
+        use("rigid", "EyeR" if s > 0 else "EyeL", out(at), np.eye(3))
         add("Glow", m, "dark", np.full((len(m.vertices), 2), (.1356, .5)), line=0, move=place)
         glow.append([*out(at + (.05 * s, 0, -.12)), .21 * size])
+    use("rigid", "Head")
     # Leaves lie over the crown and the back of the head, like scales.
     rng = np.random.default_rng(3)
     for row, z in enumerate((-.62, -.40, -.18, .04, .24)):
