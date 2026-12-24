@@ -111,6 +111,25 @@ OPTIONS[6] = dict(
     core="heart", heart=1.55, hip_loop=2.9, forward=True, fins=8,
     ribs=dict(OPTIONS[1]["ribs"], n=7, wide=1.18, deep=1.22, thick=.12),
 )
+# Draft 6 (Wylie's edits, 2026-12-24): a real rib cage (art/snaposauras-ref-ribs:
+# a sternum, and an arch at the tummy end up to its tip), a full bloom of petals
+# square to the spine, four longer back vines in two greens, lower mouths just
+# past the ribs like hands, the chin higher, and longer branches for a crown.
+# In the bite the head stays down and the mouth vines do the work.
+# bloom's petals: (way, length, half width, lean, yellow), ways as above.
+OUTER = [(0, 76), (.25, 63), (.55, 42), (.8, 14), (1, -14)]
+SIDE = [(0, 70), (.25, 52), (.5, 24), (.8, -10), (1, -34)]
+MIDDLE = [(0, 78), (.3, 66), (.6, 48), (.85, 22), (1, -4)]
+HEART = [(0, 86), (.4, 80), (.7, 62), (1, 30)]
+OPTIONS[7] = dict(
+    OPTIONS[6],
+    spine=[*OPTIONS[6]["spine"][:7], (3.05, -5.85, .39), (2.42, -7.05, .36), (2.42, -8.35, .35)],
+    tilt=3, cage=dict(wide=1.34, thick=.125), branch=1.55, vines=(5.2, 5.9, 6.5, 5.5),
+    bloom=dict(turn=.14, lift=.55), node=dict(at=.42, r=.62, long=1.35),
+    petals=[(a, 3.4 if abs(a) < 50 else 3.9 if abs(a) > 130 else 3.5, 1.12, OUTER if abs(a) < 50 or abs(a) > 130 else SIDE, i % 2) for i, a in enumerate((0, 42, 74, 106, 138, 180, -138, -106, -74, -42))]
+    + [(a, 3.2, .98, MIDDLE, (i + 1) % 2) for i, a in enumerate((20, 60, 120, 160, -160, -120, -60, -20))]
+    + [(a, 1.65, .54, HEART, i % 2) for i, a in enumerate((0, 60, 120, 180, -120, -60))],
+)
 HINGE = H.HINGE
 
 
@@ -146,6 +165,9 @@ def paint(atlas, o):
             c = c * (1 + .27 * grain) * np.where(grain < -.74, .62, 1)
             return np.where(v < .325, c, np.array(mix((92, 14, 18), (34, 4, 10), np.clip((v - .34) / .3, 0, 1))))
         repaint(atlas, "lid", face)
+    if "vines" in o:
+        # No painted eyes on the skull, so their square holds a darker green.
+        cell("eye")[:] = np.clip(cell("petal") * np.array((.46, .56, .52)), 0, 255)
     repaint(atlas, "dark", (lambda u, v: np.array(mix((255, 236, 130), (255, 110, 14), np.clip(.45 + .55 * np.sin(u * 26 + np.sin(v * 9) * 2), 0, 1)))) if "skull3" in o else lambda u, v: np.array(mix((255, 214, 90), (232, 40, 30), np.clip(.5 + .5 * np.sin(u * 26 + np.sin(v * 9) * 2), 0, 1))))
     if o.get("skull"):
         # The face is bare old wood, like a skull, dark at the lips.
@@ -340,6 +362,52 @@ class WoodSkull(H.Head):
         return p[out[0]] if len(out) else p[-1]
 
 
+def rib_cage(add, vine, o, at, axes, q0, q1, full):
+    """Ribs as in a skeleton. They leave the backbone, slope back towards the
+    tummy round the sides, then turn up to a flat sternum. The last ones join
+    one edge on each side, and the two edges rise in an arch to the sternum's
+    tip (the xiphoid process). Behind them is one short free rib a side.
+    Returns the middle of the chest."""
+    c, thick = o["cage"], o["cage"]["thick"]
+    f, side, up = axes((q0 + q1) / 2)
+    length = np.linalg.norm(at(q1) - at(q0))
+    # Down from the backbone at a share of the chest's length (0 the neck end).
+    head = lambda t: at(q1 + (q0 - q1) * (t * 1.16 - .10))
+    place = lambda t, out, down, s=1: head(0) + side * s * out - up * down - f * length * t
+    wide = lambda t: c["wide"] * full * float(np.interp(t, [0, .15, .35, .6, .85, 1.1], [.56, .80, .95, 1.0, .95, .84]))
+    top, tip = place(.16, 0, 1.30), place(.62, 0, 2.22 * full)
+    bone = lambda t: top + (tip - top) * t - up * .10 * math.sin(math.pi * t)
+    # The sternum: flat, broad at the neck end, with a small pointed tip.
+    points = [bone(t) for t in np.linspace(0, 1, 9)]
+    m, uv, _ = tube([bone(0) + (bone(0) - bone(.1)) * .8, *points, tip - f * .26 - up * .02], [(0, .10), (.08, .30), (.25, .21), (.80, .25), (.90, .13), (1, .03)], sections=14, count=60)
+    flat = unit(np.cross(side, tip - top))
+    m.vertices = m.vertices - ((m.vertices - top) @ flat)[:, None] * flat * .45
+    add("Plant", m, "pot", uv, angle=80)
+    for s in (1, -1):
+        # The edge of the arch, from the sternum's tip back and up to the side.
+        end = place(1.32, wide(1.05) * .96, 1.22, s)
+        edge = curve([tip + side * s * .06, tip + side * s * .30 - f * .24, place(.88, wide(.8) * .50, 2.16 * full, s), place(1.14, wide(1) * .80, 1.86 * full, s), end], 60)[0]
+        vine(edge, [(0, thick * 1.25), (.5, thick * 1.05), (1, thick * .8)], "pot", sections=9, count=50)
+        for i in range(8):
+            t = i / 7
+            w = wide(t)
+            deep = float(np.interp(t, [0, .5, 1], [1.30, 2.10, 1.75])) * full
+            slant = float(np.interp(t, [0, .5, 1], [.10, .26, .30]))
+            spine = head(t) - up * .05
+            path = [spine, spine + side * s * w * .55 - f * length * slant * .15 + up * .02, spine + side * s * w * .93 - up * deep * .22 - f * length * slant * .5, spine + side * s * w - up * deep * .48 - f * length * slant * .9]
+            if i < 5:
+                # Its own way to the sternum, turning up towards the neck.
+                join = bone((0, .22, .45, .68, .90)[i])
+                low = join + side * s * w * .62 + (path[3] - join) @ f * f * .72 + up * .10
+                path += [low, join + side * s * .16]
+            else:
+                path += [edge[(27, 42, 58)[i - 5]]]
+            vine(path, [(0, thick * 1.35), (.5, thick * 1.05), (.8, thick * .92), (1, thick * .80)], "pot", sections=9, count=44)
+        spine = head(1.17)
+        vine([spine, spine + side * s * .60 - f * .12, spine + side * s * .92 - up * .34 - f * .34, spine + side * s * .96 - up * .72 - f * .52], [(0, thick * 1.2), (.7, thick * .8), (1, .02)], "pot", sections=8)
+    return place(.62, 0, 1.12)
+
+
 SKULLS = {}
 
 
@@ -411,7 +479,7 @@ def put_skull(add, vine, o, place, gape, number, glow):
 
     for s in (1, -1):
         for i, (at, way, long, r) in enumerate((((.34, .52, -.30), (.50, .62, .80), 1.95, .115), ((.62, .40, -.20), (.95, .16, .72), 1.60, .095), ((.60, .02, .02), (.90, -.22, .75), 1.05, .065))):
-            branch(np.array(at) * (s, 1, 1), np.array(way) * (s, 1, 1), long * (1 if s > 0 else .92), r, 2 if i < 2 else 1, 40 + i * 3 + (s < 0) * 17)
+            branch(np.array(at) * (s, 1, 1), np.array(way) * (s, 1, 1), long * o.get("branch", 1) * (1 if s > 0 else .92), r * o.get("branch", 1) ** .5, 2 if i < 2 else 1, 40 + i * 3 + (s < 0) * 17)
     return np.array(twigs)
 
 
@@ -528,7 +596,12 @@ def build(number, pose, path):
     hip_i, (c0, c1), neck_i = o["hip"], o["chest"], o["neck"]
     tilt, yaw = o["tilt"], 0
     hip_y = pts[hip_i][1]
-    if biting:
+    if biting and "cage" in o:
+        # Too heavy to lift: the neck only strains ahead, close to the ground.
+        for i in range(neck_i, len(pts)):
+            pts[i] = pts[i] + np.array([0, .06, -.32]) * (i - neck_i + .4)
+        tilt = 0
+    elif biting:
         # The body lunges up and the neck shoots out ahead.
         base = pts[neck_i]
         for i in range(neck_i, len(pts)):
@@ -586,7 +659,7 @@ def build(number, pose, path):
     # ---- The ribs: hoops of vine from the backbone round the chest ----
     r = o["ribs"]
     bottoms = {1: [], -1: []}
-    for i in range(r["n"]):
+    for i in range(r["n"] if "cage" not in o else 0):
         t = i / (r["n"] - 1)
         q = qc0 + (qc1 - qc0) * (t * 1.14 - .10)
         f, side, up = axes(q)
@@ -610,7 +683,9 @@ def build(number, pose, path):
     f, side, up = axes((qc0 + qc1) / 2)
     mid = at((qc0 + qc1) / 2) - up * r["deep"] * .82 - f * r["slant"] * .35
     long = np.linalg.norm(at(qc1) - at(qc0)) * .56
-    if not r.get("open"):
+    if "cage" in o:
+        mid = rib_cage(add, vine, o, at, axes, qc0, qc1, 1.05 if biting else 1)
+    elif not r.get("open"):
         vine([(a + b) / 2 for a, b in zip(bottoms[1], bottoms[-1])], r["thick"] * 1.1, r["cell"], sections=9)
     frame = np.eye(4)
     frame[:3, 0], frame[:3, 1], frame[:3, 2], frame[:3, 3] = side, up, -f, mid
@@ -655,7 +730,7 @@ def build(number, pose, path):
     look = unit(head[:3, :3] @ FRONT)
     head[:3, 3] = at(1.0) + look * .42
     stalk([at(.97), at(1.0), at(1.0) + look * .30, (head @ (0, -.04, -.10, 1))[:3]], [(0, width(1) * .98), (.6, width(1) * 1.08), (1, width(1) * 1.15)], (0, .6, -.8) if tilt > 45 else UP, count=20)
-    gape = 58 if biting else o.get("gape", 6)
+    gape = (58 if "cage" not in o else 44) if biting else o.get("gape", 6)
     if "skull3" in o:
         twigs = put_skull(add, vine, o, head, gape, number, glow)
     else:
@@ -707,7 +782,8 @@ def build(number, pose, path):
     # On a node: part of the way from the hips to the chest's middle.
     qp = qc0 + (qc1 - qc0) * .16 if not node else qh + ((qc0 + qc1) / 2 - qh) * (node["at"] + .20)
     f, side, up = axes(qp)
-    back = unit(up - f * .10) if not flying else UP
+    bloom = o.get("bloom") if not flying else None
+    back = unit(up + f * (bloom["turn"] if bloom else -.10)) if not flying else UP
     turn = np.eye(4)
     turn[:3, 1], turn[:3, 2] = back, -unit(f - back * (f @ back))
     turn[:3, 0] = np.cross(turn[:3, 1], turn[:3, 2])
@@ -727,9 +803,14 @@ def build(number, pose, path):
             vine(loop, .085, "petal" if k % 2 else "pot", line=.014, sections=8, count=50)
         # Everything grows from its top.
         root = root + back * node["r"] * .78
+    if bloom:
+        # Higher, on a short stem of its own.
+        stalk([root - back * .9, root + back * bloom["lift"]], [(0, node["r"] * .95), (.6, node["r"] * .62), (1, node["r"] * .55)], -f)
+        turn[:3, 3] += back * bloom["lift"]
+        root = root + back * bloom["lift"]
     petal_points = []
     for i, (angle, long, half, lean, yellow) in enumerate(o["petals"]):
-        high = .05 + .06 * (i % 3)
+        high = .05 + .06 * (i % 3) if not bloom else .18 + .05 * (i % 2)
         if lean is STAND:
             long, half = long * 1.18, half * 1.12
         droop = lean in (LIMP, DROOP)
@@ -742,7 +823,7 @@ def build(number, pose, path):
             long, half, lean = long * (2.0 - .6 * k), half * 1.25, [(a, b - 9 * k + 5 * (i % 2)) for a, b in WING]
         elif biting:
             lean = [(a, b + (14 if droop else 5) * a) for a, b in lean]
-        m, uv, first = sheet(H.skirt(angle, long, half, lean, high, .20 if not node else node["r"] * (.80 if lean is not STAND else .62), ragged=o.get("ragged")), .036)
+        m, uv, first = sheet(H.skirt(angle, long, half, lean, high, .20 if not node else node["r"] * (.80 if lean is not STAND else .62) * (1 if not bloom else {id(MIDDLE): 1.0, id(HEART): .86}.get(id(o["petals"][i][3]), 1)), ragged=o.get("ragged")), .036)
         x = np.clip(uv[:, 1] * .5 + .5, .02, .98) * .5
         out = first > .5
         nrm = np.asarray(m.vertex_normals)[(uv[:, 0] < .3) & (uv[:, 0] > .1) & (np.abs(uv[:, 1]) < .5) & out]
@@ -796,7 +877,8 @@ def build(number, pose, path):
             reach = -.5 if biting else 0
             if lifted:
                 tip = root + np.array([s * (2.15, 1.85)[i], (2.25, 1.75)[i], (-3.3, -3.9)[i] + reach])
-                path_ = [root, root + np.array([s * .28, .75, .05]), root + np.array([s * 1.05, 1.75, -.55]), root + np.array([s * 1.95, 2.25 - .3 * i, -1.8]), tip + (s * .05, -.18, 1.0), tip]
+                path_ = [root, root + np.array([s * .28, .75, .05]), root + np.array([s * 1.05, 1.75, -.55])] if not bloom else [root, root + back * 1.0 + side * s * .16 + f * .12, root + back * 1.95 + side * s * .55 + f * .35]
+                path_ += [ root + np.array([s * 1.95, 2.25 - .3 * i, -1.8]), tip + (s * .05, -.18, 1.0), tip]
                 look = unit(np.array([-s * .12, -.10, -1.0]))
             else:
                 z = root[2]
@@ -804,6 +886,12 @@ def build(number, pose, path):
                 path_ = [root, root + np.array([s * .35, .62, 0]), root + np.array([s * 1.25, 1.05, -.05]), root + np.array([s * 2.25, .55, -.15]),
                          np.array([s * 2.75, top - 1.6, z - .30]), np.array([s * 2.70, tip[1] + 1.0, z - .75]), np.array([s * 2.45, tip[1] - .10, z - 1.75]), tip + (s * .10, -.10, .9), tip]
                 look = unit(np.array([-s * .10, .06, -1.0]))
+                if "cage" in o:
+                    # Like hands: down beside the ribs, the mouths just past them.
+                    chest = at(qc1)
+                    tip = chest + np.array([s * (1.75, 1.60)[i - 2], (-1.35, -1.05)[i - 2], (-.55, -.95)[i - 2] + reach])
+                    path_ = [root, root + back * 1.0 + side * s * .22, root + back * 2.05 + side * s * .75, root + back * 2.05 + side * s * 1.9 + f * .1, root + back * 1.35 + side * s * 2.95 + f * .3,
+                             root + back * .1 + side * s * 3.15 + f * .5, (root + tip) / 2 + np.array([s * 2.05, -.55, .75]), tip + (s * .95, -.12, 1.95), tip + (s * .42, -.22, .95), tip]
         lines.append((path_, i))
         t = (.140 if lifted or flying else .112) * scale ** .8
         keys = [(0, t * 1.5), (.2, t * 1.1), (.6, t * .85), (1, t)]
@@ -825,15 +913,18 @@ def build(number, pose, path):
                      root + go * long * 1.02 + UP * long * .58 + over * .1, root + go * long * 1.12 + UP * long * .74 + over * .35, root + go * long * .98 + UP * long * .84 + over * .30]
         if "skull3" in o and not flying:
             # Each on its own, fanned out over the back.
-            a = rad((72, -72, 158, -142)[i])
+            a = rad(((72, -72, 158, -142) if not bloom else (28, -78, 164, -118))[i])
             go = np.array([math.sin(a), 0, -math.cos(a)])
             over = np.array([go[2], 0, -go[0]])
-            tall = (3.3, 3.7, 4.2, 3.5)[i]
+            tall = o.get("vines", (3.3, 3.7, 4.2, 3.5))[i]
             path_ = [root + go * out + UP * tall * high + over * side_ for out, high, side_ in ((0, 0, 0), (.30, .22, 0), (.75, .46, .16), (1.35, .66, -.16), (1.95, .86, .14), (2.65, 1, -.05))]
+            if bloom:
+                # Straight up out of the bloom first, then apart.
+                path_ = [root, root + back * 1.0 + go * .22, root + back * 1.9 + go * .5] + [root + back * 1.0 + go * out + UP * tall * high + over * side_ for out, high, side_ in ((1.0, .42, .10), (1.7, .62, -.14), (2.5, .82, .14), (3.5, .95, -.05))]
         elif node and not flying:
             path_[1:2] = [root + go * .22 + UP * .60, root + go * .60 + UP * 1.15]
         lines.append((path_, 4 + i))
-        vine(path_, [(0, .15 * scale), (.3, .10 * scale), (.7, .065 * scale), (1, .012)], "budlid" if "skull3" in o and i % 2 else "petal", sections=9, count=80, thorns=(lambda p, c=curve(path_, 60)[0]: c[np.argmin(np.linalg.norm(c - p, axis=1))]) if o.get("thorns") else None)
+        vine(path_, [(0, .15 * scale), (.3, .10 * scale), (.7, .065 * scale), (1, .012)], ("eye" if "vines" in o else "budlid") if "skull3" in o and i % 2 else "petal", sections=9, count=80, thorns=(lambda p, c=curve(path_, 60)[0]: c[np.argmin(np.linalg.norm(c - p, axis=1))]) if o.get("thorns") else None)
 
     # ---- Leaf spines along the tail, smaller towards its tip ----
     if node:
