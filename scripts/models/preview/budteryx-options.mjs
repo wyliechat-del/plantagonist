@@ -86,6 +86,14 @@ const VIEWS = {
   follow9: { model: "shut", azimuth: 172, elevation: 14, distance: 30, aim: [0, 5.4, 0], sun: [5, 8, 17], wide: 14 },
   hips9: { model: "shut", azimuth: 90, elevation: 2, distance: 17, aim: [0, 4.9, -1.6], sun: [6, -4, 14], wide: 14 },
   under9: { model: "shut", azimuth: 160, elevation: -12, distance: 15, aim: [0, 4.6, -1.0], sun: [5, 6, 8], wide: 14 },
+  // The tree (tree_options.py): from the front, turned, its face and egg, and
+  // from the ground in front, as a player sees it.
+  front7: { model: "shut", azimuth: 0, elevation: 6, distance: 46, aim: [0, 9.7, 0], sun: [-6, -9, 20], wide: 13 },
+  shut7: { model: "shut", azimuth: 42, elevation: 10, distance: 46, aim: [0, 9.7, 0], sun: [-6, -9, 20], wide: 13 },
+  face7: { model: "shut", azimuth: 14, elevation: 2, distance: 19, aim: [0, 11.6, 0], sun: [-6, -9, 20], wide: 13 },
+  lean7: { model: "shut", azimuth: 30, elevation: 2, distance: 20, aim: [-0.6, 11.0, -1.4], sun: [-6, -9, 20], wide: 13 },
+  below7: { model: "shut", azimuth: -26, elevation: -9, distance: 36, aim: [0, 8.6, 0], sun: [-6, -9, 20], wide: 13 },
+  back7: { model: "shut", azimuth: 155, elevation: 10, distance: 46, aim: [0, 9.7, 0], sun: [6, 9, 20], wide: 13 },
   // The petals from the side, and a lower mouth.
   petals8: { model: "shut", azimuth: 90, elevation: 8, distance: 17, aim: [0, 7.4, -1.6], sun: [6, -7, 17], wide: 14 },
   hand8: { model: "shut", azimuth: 72, elevation: 6, distance: 8.5, aim: [1.7, 3.0, -4.4], sun: [-6, -7, 14], wide: 14 },
