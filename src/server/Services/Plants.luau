@@ -319,7 +319,11 @@ end
 local toldPlantRingsOnly: { [Plant]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 function Plants.addRings(plant: Plant, amount: number, cause: string)
-	local allowed = Growth.allowedRings(Levels, plant.rings, amount, cause)
+	-- With the bots off (test mode) there may be no plant to bite, so
+	-- everything counts.
+	local allowed = if Npc.botsOn
+		then Growth.allowedRings(Levels, plant.rings, amount, cause)
+		else amount
 	if allowed < amount and not toldPlantRingsOnly[plant] then
 		toldPlantRingsOnly[plant] = true
 		Effects.notify(plant.player, "Only rings from other plants grow you now.", "info")
