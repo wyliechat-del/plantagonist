@@ -75,7 +75,9 @@ const egg = new V(...tree.egg), HIPS = tree.hips, TALL = 19;
 const u = {
   uGrow: { value: new Array(12).fill(1) }, uTwist: { value: 1 }, uFront: { value: 99 }, uSpin: { value: 0 }, uThin: { value: 0 },
   uWhite: { value: new Array(12).fill(0) }, uEggPos: { value: egg }, uEgg: { value: new THREE.Color(1, 1, 1) }, uEggMix: { value: 0 },
-  uLit: { value: 9 }, uLitWhite: { value: 0 }, uEyes: { value: 1 }, uGone: { value: -1 }, uFly: { value: -1 }, uAntlers: { value: 1 },
+  uLit: { value: 9 }, uLitWhite: { value: 0 }, uEyes: { value: 1 }, uGone: { value: -1 }, uFly: { value: -1 },
+  // The old antlers: where each side of them is, and how far the crown has grown over them.
+  uAntler: { value: [new M4(), new M4()] }, uLoose: { value: 0 }, uShut: { value: 0 }, uOver: { value: 0 }, uLimb: { value: tree.limbs.flatMap((l) => Array.from({ length: 14 }, (_, i) => { const q = i / 13 * (l.points.length - 1), a = Math.min(Math.floor(q), l.points.length - 2); return new V(...l.points[a]).lerp(new V(...l.points[a + 1]), q - a); })) },
 };
 const SHARED = `
 uniform float uGrow[12]; uniform float uTwist, uSpin, uThin, uFly;
@@ -95,7 +97,7 @@ vec3 bodyWay(vec3 p, vec3 n) { vec4 t = turnAt(p); return vec3(n.x * t.x - n.z *
 `;
 const VERTEX = SHARED + `
 attribute vec3 pivotA, pivotB; attribute vec2 growA; attribute vec3 about;   // about: on what, kind, seed
-varying vec3 vRest, vAt; varying float vKind, vFade;
+varying vec3 vRest, vAt; varying float vKind, vFade, vStub;
 float grown(int k, float at) { float g = clamp((uGrow[k] - at * .62) / .38, 0., 1.); return k == 3 ? g * (1. + 1.1 * (1. - g) * g) * (2. - g) : g * g * (3. - 2. * g); }
 vec3 grow(vec3 p) {
   int k = int(about.y + .5);
@@ -131,16 +133,19 @@ float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
 // Bark creeps up in strips: over 0 where it has come.
-float barked(vec3 p) { return uFront - p.y + (n3(p * vec3(3.2, .55, 3.2)) - .5) * 2.6 + (n3(p * 6.) - .5) * .5; }
+// Finer on the brow, where a wide edge would leave loose bits in the air.
+float barked(vec3 p) { float wide = mix(1., .15, smoothstep(11.4, 12.6, p.y)); return uFront - p.y + ((n3(p * vec3(3.2, .55, 3.2)) - .5) * 2.6 + (n3(p * 6.) - .5) * .5) * wide; }
 `;
 const FRAGMENT = FRONT + `
-varying float vKind, vFade;
-uniform float uWhite[12]; uniform vec3 uEggPos, uEgg; uniform float uEggMix, uLit, uLitWhite, uEyes;
+varying float vKind, vFade, vStub;
+uniform float uShut; uniform float uWhite[12]; uniform vec3 uEggPos, uEgg; uniform float uEggMix, uLit, uLitWhite, uEyes;
 float edge;
 void cut() {
   int k = int(vKind + .5);
   edge = 0.;
   if ((k == 0 || k >= 6 && k <= 8) && barked(vAt) < CUT) discard;
+  // Shut branches pull the trunk inside out here, and its outline would show black.
+  if (LINED && vStub > .02 && uShut > .5) discard;
   if (uGone > -.5 && (k <= 2 || k >= 4 && k <= 8)) {
     float left = vAt.y / 20.5 - uGone + (n3(vAt * vec3(9., 5., 9.)) - .5) * .16 + (n3(vAt * 24.) - .5) * .07;
     if (left < 0.) discard;
@@ -164,10 +169,10 @@ function dress(material, line, depth) {
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\n" + VERTEX)
       .replace("#include <skinnormal_vertex>", "#include <skinnormal_vertex>\nvec3 flyWay = vec3(0., 1., 0.);")
-      .replace("#include <begin_vertex>", "vec3 transformed = grow(position); vRest = position; vKind = about.y;")
+      .replace("#include <begin_vertex>", "vec3 transformed = grow(position); vRest = position; vKind = about.y; vStub = about.y < .5 ? 1. - skinWeight.x : 0.;")
       .replace("#include <skinning_vertex>", "#include <skinning_vertex>\nvec3 wayN = vec3(0., 1., 0.); transformed = fly(transformed, wayN); vAt = transformed;");
     if (!depth && !line) s.vertexShader = s.vertexShader.replace("#include <defaultnormal_vertex>", "objectNormal = bodyWay(position, objectNormal);\n#include <defaultnormal_vertex>");
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + FRAGMENT.replace("CUT", line === "line" ? ".45" : "0."))
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + FRAGMENT.replace("CUT", line === "line" ? ".45" : "0.").replace("LINED", line === "line" ? "true" : "false"))
       .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\ncut();")
       .replace("#include <opaque_fragment>", line === "glow" ? "outgoingLight = light(outgoingLight); outgoingLight = mix(outgoingLight, vec3(1.), edge);\n#include <opaque_fragment>"
         : line ? "outgoingLight = mix(outgoingLight, vec3(.42, .66, .80), white()); outgoingLight = mix(outgoingLight, vec3(1.), edge);\n#include <opaque_fragment>"
@@ -231,10 +236,19 @@ const rest = Object.fromEntries(Object.entries(info.rest).map(([n, m]) => [n, ne
 const restInv = Object.fromEntries(Object.entries(rest).map(([n, m]) => [n, m.clone().invert()]));
 const place = (m) => new V().setFromMatrixPosition(m);
 const snap = {}, snapMeshes = {};
-// Its antlers draw back into the brow, before the tree's crown grows there.
-const ANTLERS = `vec3 transformed = position;
-{ vec3 root = vec3(sign(position.x) * .45, 3.05, -8.75); float on = smoothstep(.35, .7, length(position - root)) * step(3.0, position.y) * step(-9.6, position.z);
-  transformed = root + (position - root) * mix(1., uAntlers, on); }`;
+// Its antlers stay: the brow carries them up, and each limb of the tree's
+// crown grows along one from the root to the tip, until it is inside.
+const ANTLERS = `
+attribute vec2 antler;   // which limb takes it in (-1: not an antler), how far up it is
+uniform mat4 uAntler[2]; uniform vec3 uLimb[84]; uniform float uGrow[12]; uniform float uLoose, uOver;
+vec3 antlerAt(vec3 p, vec3 skinned) {
+  int limb = int(antler.x + .5);
+  p = mix(skinned, (uAntler[limb / 3] * vec4(p, 1.)).xyz, uLoose);
+  float q = antler.y * .92 * 13.; int i = int(min(floor(q), 12.));
+  float g = clamp(uGrow[2] / .38, 0., 1.); g = g * g * (3. - 2. * g);
+  vec3 root = uLimb[limb * 14], to = root + (mix(uLimb[limb * 14 + i], uLimb[limb * 14 + i + 1], q - float(i)) - root) * g;
+  return mix(p, to, smoothstep(0., 1., clamp((uOver * 1.6 - antler.y * .6), 0., 1.)));
+}`;
 let snapScene;
 if (job.film === "change") {
   const gltf = await new GLTFLoader().loadAsync("/plants/Snaposaurus.glb");
@@ -248,11 +262,19 @@ if (job.film === "change") {
     const map = o.material.map;
     if (map) { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; }
     o.material = o.name.startsWith("Glow") ? new THREE.MeshBasicMaterial({ map }) : line ? new THREE.MeshBasicMaterial({ color: 0x0c140a }) : new THREE.MeshStandardMaterial({ map, roughness: .62, side: THREE.DoubleSide });
+    const skull = o.name.startsWith("Skull");
+    if (skull) {
+      const a = tree.antlers[o.name], n = o.geometry.attributes.position.count;
+      if (a.limb.length !== n) throw new Error(`${o.name}: ${n} points, but ${a.limb.length} in tree.json`);
+      o.geometry.setAttribute("antler", new THREE.BufferAttribute(new Float32Array(a.limb.flatMap((l, i) => [l, a.up[i]])), 2));
+    }
     if (/^(Body|Skull|Glow)/.test(o.name)) {
       const hide = (m) => { m.customProgramCacheKey = () => `snap ${o.name}`; m.onBeforeCompile = (s) => {
-        s.uniforms.uFront = u.uFront; s.uniforms.uGone = u.uGone; s.uniforms.uAntlers = u.uAntlers;
-        s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt, vRest; uniform float uAntlers;").replace("#include <begin_vertex>", o.name.startsWith("Skull") ? ANTLERS : "#include <begin_vertex>").replace("#include <skinning_vertex>", "#include <skinning_vertex>\nvRest = position; vAt = (modelMatrix * vec4(transformed, 1.)).xyz;");
-        s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + FRONT).replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\nif (barked(vAt) > ${line ? "-.35" : ".1"}) discard;`);
+        s.uniforms.uFront = u.uFront; s.uniforms.uGone = u.uGone;
+        for (const n of ["uAntler", "uLimb", "uGrow", "uLoose", "uOver"]) s.uniforms[n] = u[n];
+        s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt, vRest; varying float vStay;" + (skull ? ANTLERS : ""))
+          .replace("#include <skinning_vertex>", `#include <skinning_vertex>\nvRest = position; vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vStay = 0.;${skull ? "if (antler.x > -.5) { vStay = 1.; transformed = (inverse(modelMatrix) * vec4(antlerAt(position, vAt), 1.)).xyz; }" : ""}`);
+        s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vStay;\n" + FRONT).replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\nif (vStay < .5 && barked(vAt) > ${line ? "-.35" : ".1"}) discard;`);
       }; return m; };
       hide(o.material);
       if (!line) o.customDepthMaterial = hide(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
@@ -310,7 +332,7 @@ const even = (points, n) => { const l = new Line(points); return Array.from({ le
 // ---- The change ----
 const T = {
   rear: [.5, 2.7], front: [1.9, 4.7], twist: [2.6, 5.8], jaw: [.6, 1.6], ribs: [3.8, 6.2], roots: [3.2, 6.0],
-  crown: [5.2, 7.0], leaves: [6.4, 8.2], drop: [7.2, 8.9], arms: [6.0, 6.9], wrap: [6.9, 9.3], lose: [8.9, 9.6], heart: [9.7, 10.3], lit: [10.1, 11.2], fall: [11.5, 12.15], end: 13.4,
+  crown: [4.7, 6.9], over: [5.0, 6.9], leaves: [6.4, 8.2], drop: [7.2, 8.9], arms: [6.0, 6.9], wrap: [6.9, 9.3], lose: [8.9, 9.6], heart: [9.7, 10.3], lit: [10.1, 11.2], fall: [11.5, 12.15], end: 13.4,
 };
 const SMALL = .53, BIG = .95;
 const spine = Array.from({ length: 25 }, (_, i) => place(rest[`Spine${i + 1}`]));
@@ -399,6 +421,15 @@ function poseSnap(t) {
   const head = turn.clone().scale(new V(headSize, headSize, headSize * sink)).setPosition(headAt);
   const onHead = (n) => mul(mul(head, restInv.Head), rest[n]);
   setSnap("Head", head);
+  // The antlers don't sink with the skull: the brow carries them up to where
+  // the crown will grow, and they stand up on it.
+  const seat = span(t, 4.1, 4.6);
+  u.uLoose.value = span(t, 3.2, 3.6);
+  [1, -1].forEach((s, i) => {
+    const root = new V(...tree.antlers.roots[s]), from = root.clone().applyMatrix4(mul(head, restInv.Head)), to = place(new M4().setPosition(...tree.limbs[i * 3].pivot)).add(new V(-.12 * s, -.35, .1));
+    const way = new M4().makeRotationX(mix(nod, .12, seat)).scale(new V(headSize, headSize, headSize));
+    u.uAntler.value[i].copy(way).multiply(new M4().makeTranslation(root.clone().negate())).premultiply(new M4().makeTranslation(from.lerp(to, seat)));
+  });
   const shutting = span(t, ...T.jaw);
   const jaw = mul(onHead("Jaw"), new M4().makeRotationX(.20 * shutting + (1 - shutting) * .03 * breath));
   setSnap("Jaw", jaw);
@@ -556,7 +587,8 @@ function change(t) {
   if (t < T.front[0]) u.uFront.value = -50;
   u.uTwist.value = span(t, ...T.twist);
   g.fill(1);
-  u.uAntlers.value = 1 - span(t, 3.8, 4.7);
+  u.uShut.value = t < 5 ? 1 : 0;
+  u.uOver.value = clamp((t - T.over[0]) / (T.over[1] - T.over[0]));
   g[KIND.trunk] = mix(.12, 1, span(t, ...T.roots));
   g[KIND.rib] = span(t, T.ribs[0] + .5, T.ribs[1]);
   g[KIND.twig] = clamp((t - T.crown[0]) / (T.crown[1] - T.crown[0]));

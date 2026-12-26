@@ -74,7 +74,7 @@ class Mover:
         self.atlas, self.bones, self.names = atlas, [], {}
         self.groups = {"skin": [], "line": [], "glow": []}
         self.meshes = {"Plant": []}          # tree_options.py reads the height off this
-        self.info = {"ribs": [], "vines": [], "skirt": [], "small": [], "fruit": []}
+        self.info = {"ribs": [], "vines": [], "skirt": [], "small": [], "fruit": [], "limbs": []}
         self.on, self.twigs, self.crown, self.leaf_on = {}, [], None, {}
         self.bone("Still", np.eye(4))
 
@@ -152,8 +152,12 @@ class Mover:
         elif k == "twig":
             pb, b = np.tile(self.crown, (n, 1)), np.ones(n)
             pa = np.tile(about["pivot"], (n, 1))
-            a = np.tile([(.55, .30, 0)[about["depth"]], about["depth"] < 2 or np.linalg.norm(about["pivot"] - self.crown) > .01], (n, 1))
+            a = np.tile([(.90, .30, 0)[about["depth"]], about["depth"] < 2 or np.linalg.norm(about["pivot"] - self.crown) > .01], (n, 1))
             self.twigs.append((v.mean(0), self.crown, v))
+            if np.linalg.norm(about["pivot"] - self.crown) < .01:
+                sections = 9 if about["depth"] else 6
+                mid = v[:-2].reshape(-1, sections, 3).mean(1)
+                self.info["limbs"].append({"points": mid.tolist(), "pivot": np.asarray(self.crown).tolist()})
         elif k in ("leaf", "leaves", "clump", "fork"):
             if k == "fork":
                 pa, a = np.tile(about["pivot"], (n, 1)), np.tile([.35, 1.0], (n, 1))
@@ -239,6 +243,66 @@ def remembered(blob, folder):
     return make
 
 
+def antlers(limbs, path="models/plants/Snaposaurus.glb"):
+    """The Snaposaurus Rex's antlers, which the tree's crown grows over: for
+    each point of its skull's meshes the limb of the crown that takes it in
+    (-1: not an antler) and how far up its antler it is, 0 to 1."""
+    scene = trimesh.load(path, process=False)
+
+    def pieces(name):
+        g = scene.geometry[name]
+        v = np.asarray(g.vertices)
+        _, same = np.unique(np.round(v, 4), axis=0, return_inverse=True)
+        same = same.reshape(-1)
+        label = trimesh.graph.connected_component_labels(same[np.asarray(g.edges)], node_count=same.max() + 1)[same]
+        return v, [np.nonzero(label == k)[0] for k in range(label.max() + 1)]
+    v, found = pieces("Skull")
+    skull = cKDTree(v[max(found, key=len)])
+    tubes = []
+    for piece in (p for p in found if len(p) == 58):      # one twig each
+        p = v[piece]
+        way = np.linalg.svd(p - p.mean(0), full_matrices=False)[2][0]
+        q = (p - p.mean(0)) @ way
+        q = (q - q.min()) / (q.max() - q.min())
+        wide = [np.linalg.norm(p[e] - p[e].mean(0), axis=1).mean() for e in (q < .15, q > .85)]
+        if wide[1] > wide[0]:
+            q = 1 - q
+        line = np.stack([p[np.argsort(abs(q - x))[:8]].mean(0) for x in np.linspace(0, 1, 9)])
+        tubes.append({"line": line, "middle": p.mean(0), "long": np.linalg.norm(np.diff(line, axis=0), axis=1).sum(), "from": None})
+    # Each twig goes on from the nearest one that already has its place.
+    for t in tubes:
+        if skull.query(t["line"][0])[0] < .3:
+            t["from"], t["root"] = 0.0, t["line"][0]
+    while any(t["from"] is None for t in tubes):
+        far, t, on, i = min(((np.linalg.norm(on["line"] - t["line"][0], axis=1).min(), a, b, int(np.linalg.norm(on["line"] - t["line"][0], axis=1).argmin()))
+                             for a, t in enumerate(tubes) if t["from"] is None for b, on in enumerate(tubes) if on["from"] is not None))
+        t, on = tubes[t], tubes[on]
+        t["from"], t["root"] = on["from"] + on["long"] * i / 8, on["root"]
+    pivots = np.array([l["pivot"] for l in limbs])
+    roots = {s: np.mean([t["root"] for t in tubes if t["from"] == 0 and t["root"][0] * s > 0], 0) for s in (1, -1)}
+    most = {}
+    for t in tubes:
+        s = 1 if t["root"][0] > 0 else -1
+        mine = np.nonzero(pivots[:, 0] * s > 0)[0]
+        # The highest antler goes into the first limb, which is the longest.
+        t["limb"] = int(min(mine, key=lambda m: np.linalg.norm((pivots[m] - pivots[mine].mean(0)) - (t["root"] - roots[s]) * .95)))
+        key = tuple(t["root"])
+        most[key] = max(most.get(key, 0), t["from"] + t["long"])
+    out = {}
+    for name in ("Skull", "SkullLine"):
+        v, found = pieces(name)
+        limb, up = np.full(len(v), -1), np.zeros(len(v))
+        for t in tubes:
+            piece = min(found, key=lambda p: np.linalg.norm((v[p].min(0) + v[p].max(0)) / 2 - (t["line"].min(0) + t["line"].max(0)) / 2) + (9 if len(p) > 100 else 0))
+            _, i = cKDTree(np.stack([np.interp(np.linspace(0, 8, 81), range(9), t["line"][:, k]) for k in range(3)], 1)).query(v[piece])
+            limb[piece], up[piece] = t["limb"], (t["from"] + t["long"] * i / 80) / most[tuple(t["root"])]
+        out[name] = {"limb": limb.tolist(), "up": np.round(up, 3).tolist()}
+        print(name, "antler points", int((limb >= 0).sum()), "of", len(v), "limbs", np.unique(limb[limb >= 0]).tolist())
+    print("antlers", len(tubes), "twigs,", len(most), "roots")
+    out["roots"] = {str(s): r.tolist() for s, r in roots.items()}
+    return out
+
+
 def clearance(M):
     """How deep the vines' middles are in the trunk, away from their ends,
     and how near they come to each other, in their own thicknesses."""
@@ -317,7 +381,7 @@ def main(out, lines=None):
     json.dump({"kinds": KINDS, "groups": groups, "bones": list(M.names), "rest": [m.T.reshape(-1).tolist() for m in M.bones], **M.info,
                "ribBones": RIB_BONES, "vineBones": VINE_BONES, "egg": t["egg"].tolist(), "hips": float(t["hips"][1]), "look": t["look"].T.reshape(-1).tolist(),
                "bark": {**BARK, "far": bark(M)}, "tail": curve(t["tail"], 60)[0].tolist(), "body": t["body"].tolist(), "strands": {str(k): v.tolist() for k, v in t["strands"].items()},
-               "glow": M.extras["glow"], "height": info["height"]}, open(f"{out}/tree.json", "w"))
+               "glow": M.extras["glow"], "antlers": antlers(M.info["limbs"]), "height": info["height"]}, open(f"{out}/tree.json", "w"))
     print("triangles", info["triangles"], "bytes", len(blob), "bones", len(M.bones))
 
 
