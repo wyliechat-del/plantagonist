@@ -195,7 +195,10 @@ Deciduodocus.look = table.freeze({
 	-- How see-through the white over a mesh ends up.
 	whiteLeft = 0.08,
 	-- How big the glitter is, in studs.
-	glitterSize = 1.7,
+	glitterSize = 1.2,
+	-- How much the sparks add up where they overlap (0 to 1). At 1 the gold
+	-- turned into one white block (build 37D).
+	glitterGlow = 0.5,
 	glitterSeconds = 3,
 	-- Leaves that blow away at the end, and their size in studs.
 	flyingLeaves = 240,
@@ -207,10 +210,10 @@ Deciduodocus.look = table.freeze({
 	-- Glitter: sparks a second while the wood goes, and how many are gold.
 	-- One emitter gives `emitterMost` at most, so there are more of them.
 	glitter = 1500,
-	goldShare = 0.6,
+	goldShare = 0.65,
 	emitterMost = 400,
 	-- At least this wide (studs), or it is one solid white column.
-	glitterWide = 11,
+	glitterWide = 17,
 	-- What share of it is round the crown while the leaves fly, how high that
 	-- is and how wide (shares of the tree's height).
 	crownGlitter = 0.3,

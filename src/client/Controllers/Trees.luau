@@ -627,7 +627,9 @@ local function makeEnd(tree: Tree)
 		local emitter = Instance.new("ParticleEmitter")
 		emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 		emitter.Color = ColorSequence.new(kind.tint)
-		emitter.LightEmission = 1
+		emitter.LightEmission = Look.glitterGlow
+		-- Round: the part's own box shape showed.
+		emitter.Shape = Enum.ParticleEmitterShape.Sphere
 		emitter.LightInfluence = 0
 		emitter.Lifetime = NumberRange.new(Look.glitterSeconds * 0.5, Look.glitterSeconds)
 		emitter.Speed = NumberRange.new(2, 9)
@@ -674,7 +676,7 @@ local function sparkle(tree: Tree, t: number, gone: number?, thin: number)
 	elseif source and gone then
 		-- As wide as the trunk was there, not as thin as it is now.
 		local wide = math.max(4 * thin * UNITS, Look.glitterWide)
-		source.Size = Vector3.new(wide, 1.5 * UNITS, wide)
+		source.Size = Vector3.new(wide, wide / 2, wide)
 		source.CFrame = tree.frame * CFrame.new(0, math.max(gone, 0) * UNITS, 0)
 	end
 	for _, emitter in tree.glitter or {} do
