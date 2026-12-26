@@ -184,21 +184,35 @@ Deciduodocus.look = table.freeze({
 	-- Without the model, a plain trunk and crown in these.
 	wood = table.freeze({ 120, 85, 50 }),
 	leaf = table.freeze({ 60, 130, 50 }),
+	-- At its end the white heart lights the white leaves and wood: how far and
+	-- bright, and how many times wider its glow gets.
+	whiteRange = 60,
+	whiteBrightness = 2,
+	whiteHalo = 2.2,
+	-- How long the flat white over a mesh takes to go once it is white.
+	whiteSeconds = 0.6,
 	-- How see-through the white over a mesh ends up.
 	whiteLeft = 0.08,
 	-- How big the glitter is, in studs.
-	glitterSize = 1.1,
-	glitterSeconds = 2.2,
+	glitterSize = 1.7,
+	glitterSeconds = 3,
 	-- Leaves that blow away at the end, and their size in studs.
-	flyingLeaves = 150,
-	leafSize = table.freeze({ 1.4, 0.12, 2.6 }),
+	flyingLeaves = 240,
+	leafSize = table.freeze({ 1.8, 0.14, 3.2 }),
 	-- How fast they rise, and how far apart they set off, in the tree's units.
 	leafRise = 2.2,
 	leafSpread = 2.4,
 	leafSeconds = 5.5,
 	-- Glitter: sparks a second while the wood goes, and how many are gold.
-	glitter = 420,
-	goldShare = 0.35,
+	-- One emitter gives `emitterMost` at most, so there are more of them.
+	glitter = 1500,
+	goldShare = 0.5,
+	emitterMost = 400,
+	-- What share of it is round the crown while the leaves fly, how high that
+	-- is and how wide (shares of the tree's height).
+	crownGlitter = 0.3,
+	crownGlitterUp = 0.62,
+	crownGlitterWide = 0.6,
 })
 
 -- The dark cloud round the tree at its end, for everyone near it.
@@ -212,13 +226,14 @@ Deciduodocus.cloud = table.freeze({
 	tint = table.freeze({ 176, 196, 226 }),
 	-- Rings of dark puffs: how far out (studs), how high, how many, how big.
 	rings = {
-		{ far = 62, up = 8, count = 14, size = 44 },
-		{ far = 56, up = 38, count = 13, size = 48 },
-		{ far = 44, up = 68, count = 11, size = 52 },
-		{ far = 18, up = 84, count = 6, size = 56 },
+		{ far = 64, up = 30, count = 14, size = 60 },
+		{ far = 58, up = 50, count = 13, size = 66 },
+		{ far = 46, up = 72, count = 11, size = 70 },
+		{ far = 20, up = 88, count = 6, size = 74 },
 	},
-	colour = table.freeze({ 38, 42, 56 }),
-	transparency = 0.25,
+	-- Soft spots of these in turn, and how solid their middles are.
+	colours = { { 14, 18, 30 }, { 30, 36, 52 }, { 20, 25, 40 } },
+	solid = 0.9,
 	degreesPerSecond = 7,
 	-- Lightning at the end: when, after the end begins (seconds).
 	bolts = table.freeze({ 10.2, 10.75, 11.1, 11.7, 12.05 }),

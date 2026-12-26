@@ -36,7 +36,15 @@ local UNITS = Config.heightStuds / ModelConfig.height
 local HIDDEN = 1
 
 type Row = { bone: Bone, name: string, before: CFrame, after: CFrame }
-type Mesh = { part: MeshPart, base: string, isLine: boolean, glow: Highlight?, white: boolean }
+type Mesh = {
+	part: MeshPart,
+	base: string,
+	isLine: boolean,
+	glow: Highlight?,
+	white: boolean,
+	-- When it turned white (os.clock).
+	whiteAt: number,
+}
 -- A model whose bones are placed from the Rules' frames.
 type Puppet = {
 	model: Model,
@@ -69,7 +77,7 @@ type Tree = {
 	heart: BasePart,
 	eyes: { BasePart },
 	leaves: { BasePart }?,
-	puffs: { { part: BasePart, ring: any, k: number } }?,
+	puffs: { { part: BasePart, gui: BillboardGui, tint: Color3, ring: any, k: number } }?,
 	glitter: { ParticleEmitter }?,
 	glitterPart: BasePart?,
 	struck: { [number]: boolean },
@@ -234,6 +242,7 @@ local function newPuppet(
 					isLine = isLine,
 					glow = nil,
 					white = false,
+					whiteAt = 0,
 				})
 			end
 		elseif
@@ -309,9 +318,15 @@ local function dress(puppet: Puppet, show: any, white: any?)
 		end
 		local much = if white then white[mesh.base] or 0 else 0
 		if much <= 0 or mesh.white then
-			if mesh.glow and mesh.white then
-				mesh.glow:Destroy()
-				mesh.glow = nil
+			-- The flat white goes softly, and the light shapes the white.
+			local old = mesh.glow
+			if old and mesh.white then
+				local gone = (os.clock() - mesh.whiteAt) / Look.whiteSeconds
+				old.FillTransparency = Look.whiteLeft + (1 - Look.whiteLeft) * math.min(gone, 1)
+				if gone >= 1 or solid <= 0.01 then
+					old:Destroy()
+					mesh.glow = nil
+				end
 			end
 			continue
 		end
@@ -324,10 +339,7 @@ local function dress(puppet: Puppet, show: any, white: any?)
 			plain(part)
 			part.Color = WHITE
 			mesh.white = true
-			if mesh.glow then
-				mesh.glow:Destroy()
-				mesh.glow = nil
-			end
+			mesh.whiteAt = os.clock()
 			continue
 		end
 		local glow = mesh.glow
@@ -376,34 +388,31 @@ local function smallPart(name: string, parent: Instance): Part
 end
 
 -- A soft round glow, `across` studs wide at size 1: circles inside each other.
-local HALO_RINGS = 10
--- How solid the glow is, from its middle (0) to its edge (1).
+local DISC_RINGS = 10
+-- How solid a halo and a puff of the cloud are, from the middle (0) to the
+-- edge (1).
 local function haloAt(far: number): number
 	return Look.haloSolid * (1 - far) ^ 2.6
 end
-local function newGlow(name: string, across: number, range: number, parent: Instance): BasePart
-	local part = smallPart(name, parent)
-	part:SetAttribute("Across", across)
-	local light = Instance.new("PointLight")
-	light.Range = range
-	light.Shadows = false
-	light.Parent = part
+local function puffAt(far: number): number
+	return Cloud.solid * (1 - far * far) ^ 1.5
+end
+
+-- A round soft spot that always faces the camera, `across` studs wide, made
+-- of circles on each other: each adds what is missing there.
+local function newDisc(part: BasePart, across: number, solidAt: (number) -> number): BillboardGui
 	local gui = Instance.new("BillboardGui")
-	gui.Name = "Halo"
 	gui.LightInfluence = 0
 	gui.MaxDistance = Look.farStuds
 	gui.Size = UDim2.fromScale(across, across)
-	-- In front of what it shines from.
-	gui.StudsOffset = Vector3.new(0, 0, 3)
-	for i = 1, HALO_RINGS do
+	for i = 1, DISC_RINGS do
 		local ring = Instance.new("Frame")
 		ring.AnchorPoint = Vector2.new(0.5, 0.5)
 		ring.Position = UDim2.fromScale(0.5, 0.5)
-		ring.Size = UDim2.fromScale(i / HALO_RINGS, i / HALO_RINGS)
+		ring.Size = UDim2.fromScale(i / DISC_RINGS, i / DISC_RINGS)
 		ring.BorderSizePixel = 0
-		-- The circles lie on each other: each adds what is missing there.
-		local here, beyond = haloAt((i - 0.5) / HALO_RINGS), haloAt((i + 0.5) / HALO_RINGS)
-		beyond = if i == HALO_RINGS then 0 else beyond
+		local here = solidAt((i - 0.5) / DISC_RINGS)
+		local beyond = if i == DISC_RINGS then 0 else solidAt((i + 0.5) / DISC_RINGS)
 		ring:SetAttribute("Solid", 1 - (1 - here) / (1 - beyond))
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0.5, 0)
@@ -411,6 +420,34 @@ local function newGlow(name: string, across: number, range: number, parent: Inst
 		ring.Parent = gui
 	end
 	gui.Parent = part
+	return gui
+end
+
+local function showDisc(gui: BillboardGui, tint: Color3, much: number)
+	gui.Enabled = much > 0.02
+	if not gui.Enabled then
+		return
+	end
+	for _, ring in gui:GetChildren() do
+		if ring:IsA("Frame") then
+			ring.BackgroundColor3 = tint
+			local solid = ring:GetAttribute("Solid") :: number
+			ring.BackgroundTransparency = 1 - math.clamp(much, 0, 1) * solid
+		end
+	end
+end
+
+local function newGlow(name: string, across: number, range: number, parent: Instance): BasePart
+	local part = smallPart(name, parent)
+	part:SetAttribute("Across", across)
+	local light = Instance.new("PointLight")
+	light.Range = range
+	light.Shadows = false
+	light.Parent = part
+	local gui = newDisc(part, across, haloAt)
+	gui.Name = "Halo"
+	-- In front of what it shines from.
+	gui.StudsOffset = Vector3.new(0, 0, 3)
 	return part
 end
 
@@ -430,20 +467,19 @@ local function shine(
 		light.Color = tint
 		light.Brightness = bright * much
 		light.Enabled = much > 0.02
-		gui.Enabled = much > 0.02
 		gui.Size = UDim2.fromScale(across * size, across * size)
-		for _, ring in gui:GetChildren() do
-			if ring:IsA("Frame") then
-				ring.BackgroundColor3 = tint
-				local solid = ring:GetAttribute("Solid") :: number
-				ring.BackgroundTransparency = 1 - math.clamp(much, 0, 1) * solid
-			end
-		end
+		showDisc(gui, tint, much)
 	end
 end
 
 -- The light of the heart and the eyes, for what the Rules say (`s`).
-local function lights(tree: Tree, s: any, turn: CFrame, tint: Color3)
+-- As it turns white (`pale`) the heart lights up all of the tree.
+local function lights(tree: Tree, s: any, turn: CFrame, tint: Color3, pale: number?)
+	local white = pale or 0
+	local heartLight = tree.heart:FindFirstChildOfClass("PointLight")
+	if heartLight then
+		heartLight.Range = Look.heartRange + (Look.whiteRange - Look.heartRange) * white
+	end
 	local frame = tree.frame * turn
 	-- Out of the wood, toward the front.
 	local front = Vector3.new(0, 0, -0.6)
@@ -452,8 +488,8 @@ local function lights(tree: Tree, s: any, turn: CFrame, tint: Color3)
 		frame * CFrame.new((vec(s.heart.at) + front) * UNITS),
 		tint,
 		s.heart.much,
-		s.heart.size,
-		Look.heartBrightness
+		s.heart.size * (1 + (Look.whiteHalo - 1) * white),
+		Look.heartBrightness + (Look.whiteBrightness - Look.heartBrightness) * white
 	)
 	for i, eye in tree.eyes do
 		shine(
@@ -532,6 +568,10 @@ local function makeEnd(tree: Tree)
 		leaf.Size = Vector3.new(size[1], size[2], size[3])
 		leaf.Material = Enum.Material.Neon
 		leaf.Color = WHITE
+		-- Oval, as a leaf is.
+		local oval = Instance.new("SpecialMesh")
+		oval.MeshType = Enum.MeshType.Sphere
+		oval.Parent = leaf
 		leaves[i] = leaf
 	end
 	tree.leaves = leaves
@@ -540,10 +580,16 @@ local function makeEnd(tree: Tree)
 	for _, ring in Cloud.rings do
 		for k = 1, ring.count do
 			local puff = smallPart("DarkPuff", tree.folder)
-			puff.Shape = Enum.PartType.Ball
-			puff.Material = Enum.Material.SmoothPlastic
-			puff.Color = colour(Cloud.colour)
-			table.insert(puffs, { part = puff, ring = ring, k = k })
+			-- Balls looked like glass (build 37B): soft spots instead.
+			local gui = newDisc(puff, ring.size, puffAt)
+			gui.Enabled = false
+			table.insert(puffs, {
+				part = puff,
+				gui = gui,
+				tint = colour(Cloud.colours[(k - 1) % #Cloud.colours + 1]),
+				ring = ring,
+				k = k,
+			})
 		end
 	end
 	tree.puffs = puffs
@@ -551,12 +597,20 @@ local function makeEnd(tree: Tree)
 	local source = smallPart("Glitter", tree.folder)
 	tree.glitterPart = source
 	tree.glitter = {}
+	-- One emitter gives 400 sparks a second at most.
+	local kinds = {}
 	for _, kind in
 		{
-			{ tint = WHITE, share = 1 - Look.goldShare },
-			{ tint = GOLD, share = Look.goldShare },
+			{ tint = WHITE, rate = Look.glitter * (1 - Look.goldShare) },
+			{ tint = GOLD, rate = Look.glitter * Look.goldShare },
 		}
 	do
+		local count = math.ceil(kind.rate / Look.emitterMost)
+		for _ = 1, count do
+			table.insert(kinds, { tint = kind.tint, rate = kind.rate / count })
+		end
+	end
+	for _, kind in kinds do
 		local emitter = Instance.new("ParticleEmitter")
 		emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 		emitter.Color = ColorSequence.new(kind.tint)
@@ -572,7 +626,8 @@ local function makeEnd(tree: Tree)
 			NumberSequenceKeypoint.new(0.5, Look.glitterSize * 0.7),
 			NumberSequenceKeypoint.new(1, 0),
 		})
-		emitter.Rate = Look.glitter * kind.share
+		emitter.Rate = kind.rate
+		emitter:SetAttribute("Rate", kind.rate)
 		emitter.Enabled = false
 		emitter.Parent = source
 		table.insert(tree.glitter :: any, emitter)
@@ -593,16 +648,26 @@ local function flyLeaves(tree: Tree, t: number)
 	end
 end
 
-local function sparkle(tree: Tree, gone: number?, thin: number)
+local function sparkle(tree: Tree, t: number, gone: number?, thin: number)
 	local source = tree.glitterPart
-	if source and gone then
+	-- A little round the crown while its leaves fly, then all of it as the
+	-- wood goes.
+	local E = Config.vanish
+	local crown = gone == nil and t >= E.fly[1] and t < E.gone[1]
+	if source and crown then
+		local wide = Look.crownGlitterWide * Config.heightStuds
+		source.Size = Vector3.new(wide, wide / 2, wide)
+		source.CFrame = tree.frame * CFrame.new(0, Look.crownGlitterUp * Config.heightStuds, 0)
+	elseif source and gone then
 		-- As wide as the trunk was there, not as thin as it is now.
 		local wide = math.max(4 * thin, 1.2) * UNITS
 		source.Size = Vector3.new(wide, 1.5 * UNITS, wide)
 		source.CFrame = tree.frame * CFrame.new(0, math.max(gone, 0) * UNITS, 0)
 	end
 	for _, emitter in tree.glitter or {} do
-		emitter.Enabled = gone ~= nil
+		emitter.Enabled = crown or gone ~= nil
+		local most = emitter:GetAttribute("Rate") :: number
+		emitter.Rate = if crown then most * Look.crownGlitter else most
 	end
 end
 
@@ -610,14 +675,14 @@ local function drawCloud(tree: Tree, t: number, dark: number, eye: Vector3)
 	local toEye = eye - tree.frame.Position
 	for _, puff in tree.puffs or {} do
 		if dark <= 0 then
-			puff.part.Transparency = 1
+			puff.gui.Enabled = false
 			continue
 		end
 		local at, size = Motion.puff(Cloud, puff.ring, puff.k, t, dark)
-		puff.part.Size = Vector3.one * size
+		puff.gui.Size = UDim2.fromScale(size, size)
 		puff.part.Position = tree.frame.Position + vec(at)
 		local seen = Motion.puffSeen(at, size, toEye :: any)
-		puff.part.Transparency = 1 - (1 - Cloud.transparency) * dark * seen
+		showDisc(puff.gui, puff.tint, dark * seen)
 	end
 end
 
@@ -794,9 +859,9 @@ local function drawVanish(tree: Tree, puppet: Puppet, t: number, eye: Vector3)
 			part.Color = ORANGE:Lerp(WHITE, s.pale)
 		end
 	end
-	lights(tree, s, CFrame.identity, shineOf)
+	lights(tree, s, CFrame.identity, shineOf, s.pale)
 	flyLeaves(tree, t)
-	sparkle(tree, s.gone, s.thin)
+	sparkle(tree, t, s.gone, s.thin)
 	drawCloud(tree, t, s.dark, eye)
 end
 
@@ -1043,8 +1108,13 @@ local function clearView(v: View, now: { [BasePart]: boolean })
 			v.cleared[part] = 0
 		end
 	end
+	local camera = workspace.CurrentCamera
+	local eye = if camera then camera.CFrame.Position else Vector3.zero
 	for part, gone in v.cleared do
-		gone = math.clamp(gone + (if now[part] then step else -step), 0, 1)
+		-- At once if the camera is about to go through it.
+		local near = part.Size.Magnitude / 2 + Config.camera.clear
+		local inside = (part.Position - eye).Magnitude < near
+		gone = math.clamp(gone + (if now[part] then (if inside then 1 else step) else -step), 0, 1)
 		part.LocalTransparencyModifier = gone
 		v.cleared[part] = if gone > 0 or now[part] then gone else nil
 	end
