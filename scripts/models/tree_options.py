@@ -12,6 +12,12 @@ few leaves mark the top. Vines wrap the upper legs and the branches. The
 petals fell like a skirt, autumn leaves on the ground round it. Fruit of all
 kinds falls from it.
 
+Options 5 and 6 (2026-12-26, tree-sketch-2.png) come from Wylie's notes on 1
+and 3: the two legs and the tail twist into a spiral of half a turn; the
+lowest ribs point slightly forward and each pair above is turned further
+round; the face looks down and has no mouth, only a ridge of brows and nose
+with hooded eyes under it; the crown's branches rise from the brows.
+
 Usage (from the repo root), then scripts/models/preview/budteryx-options.mjs
 with PRE=tree-option COLS=2 VIEWS=front7,shut7,face7,back7 (lean7 for option 2's face):
   python3 scripts/models/tree_options.py OUT_DIR
@@ -59,7 +65,51 @@ OPTIONS = {
     # of claws round the egg, bare branches and a high crown.
     4: dict(BASE, foot=2.1, leg=.62, hips=(0, 6.2, 0, 1.05), waist=(0, 7.7, .15, .58), chest=(0, 9.9, .55, .95), neck=(0, 12.4, .10, .52), head=(0, 13.9, -.60), tilt=30, size=1.50, egg=1.10, branch=1.85, cage=True, fork=False,
             ribs=[(.05, -16, 66, 16, 4.6, .24, .66), (.24, 0, 76, -6, 5.5, .25, .74), (.46, 10, 82, -10, 6.2, .26, .80), (.70, 28, 84, -24, 5.8, .24, .75), (.95, 50, 88, -30, 5.0, .21, .70)], leaves=.8),
+    # The second sketch: a slim twisted trunk, the face all bark.
+    5: dict(BASE, twist=True, foot=2.35, leg=.80, tail_r=.62, hips=(0, 6.6, .05, 1.20), waist=(0, 7.4, .05, 1.18), chest=(0, 8.9, .05, 1.42), neck=(0, 11.0, -.05, 1.12), head=(0, 12.45, -.55), tilt=20, size=1.12, egg=.92, ridge=(.11, .165), crown=4.2,
+            ribs=[(.02, 34, -4, 26, 6.2, .42, 1.15), (.30, 44, 12, 0, 6.6, .42, 1.25), (.58, 54, 26, -28, 6.3, .38, 1.20), (.86, 64, 42, -56, 5.4, .34, 1.05)], leaves=1.0),
+    # The elder, twisted: thick strands, a wide canopy, a brow of old bone.
+    6: dict(BASE, twist=True, foot=3.0, leg=1.16, tail_r=.86, hips=(0, 5.2, .05, 1.75), waist=(0, 6.1, .05, 1.70), chest=(0, 7.7, .05, 1.95), neck=(0, 10.2, -.05, 1.38), head=(0, 12.0, -.95), tilt=23, size=1.40, egg=1.12, ridge=(.15, .235), crown=4.6, hang=True,
+            ribs=[(.02, 30, -14, 30, 7.0, .56, 1.75), (.25, 38, 0, 8, 7.6, .56, 1.90), (.48, 48, 14, -16, 7.4, .52, 1.80), (.70, 58, 28, -40, 6.6, .46, 1.65), (.92, 68, 44, -64, 5.4, .40, 1.45)], leaves=1.1),
 }
+
+# The strands of the twisted trunk: degrees round it at the hips (0 the
+# front, 90 its left), and how far out each is on the way down.
+STRANDS = {1: 75, -1: -75, 0: 180}
+SPREAD = [(0, .66), (.3, .90), (.6, .94), (.82, 1.20), (1, 1.0)]
+
+
+def bark_face(o):
+    """The face with no mouth: a V of brows that runs into a long nose, eye
+    sockets under it, all swelling out of the trunk. Front -Z."""
+    brow = [(.04, -.12, -1.20), (.34, .15, -1.22), (.66, .44, -1.08), (.98, .82, -.76), (1.08, 1.30, -.38)]
+    nose = [(0, -.05, -1.20), (0, -.60, -1.36), (0, -1.10, -1.30), (0, -1.65, -1.02)]
+    cheek = [(1.02, .20, -.62), (.78, -.30, -.93), (.40, -.75, -1.02), (.10, -1.15, -1.00)]
+
+    def chain(x, y, z, points, radii):
+        d = None
+        for a, b, r0, r1 in zip(points, points[1:], radii, radii[1:]):
+            e = O.segment(x, y, z, a, b, r0, r1)
+            d = e if d is None else S.join(d, e, .10)
+        return d
+
+    def ridge(x, y, z):
+        x = np.abs(x)
+        return S.join(chain(x, y, z, brow, (.14, .17, .19, .17, .15)), chain(x, y, z, nose, (.15, .14, .13, .03)), .10)
+
+    def socket(x, y, z):
+        return S.ellipsoid(np.abs(x), y, z, (.52, -.20, -1.04), (.37, .31, .36))
+
+    def field(x, y, z):
+        d = O.segment(x, y, z, (0, -1.5, .10), (0, .55, .05), .93, .97)
+        a = np.arctan2(x, -z)
+        d = d + .05 * np.sin(a * 11 + np.sin(y * 2.1) * 1.2)
+        d = S.join(d, chain(np.abs(x), y, z, cheek, (.10, .13, .10, .03)), .16)
+        d = S.meet(d, -socket(x, y, z), .08)
+        return S.join(d, ridge(x, y, z) + .014 * np.sin(np.abs(x) * 9 - y * 13 + np.sin(y * 7) * 1.5), .07)
+
+    m = blob(field, np.array([-1.5, -2.3, -1.7]), np.array([1.5, 1.7, 1.3]), .045, 36000)
+    return m, ridge, socket
 
 
 def fruits():
@@ -110,6 +160,74 @@ def leaf_shapes(rng):
     return out
 
 
+def put_face(add, vine, o, look, glow):
+    """The bark face, its hooded eyes, the leaves on its head and the crown,
+    whose branches grow out of the ends of the brows."""
+    m, ridge, socket = bark_face(o)
+    x, y, z = m.vertices.T
+    size = np.linalg.norm(look[:3, 0])
+    zig = lambda t: np.abs((t + 1) % 2 - 1)
+    a = np.arctan2(x, -z)
+    near = np.clip(1 - ridge(x, y, z) / .10, 0, 1)
+    hollow = socket(x, y, z) < .05
+    faces = np.asarray(m.faces)
+    bone = near[faces].min(1) > .25
+    dark = hollow[faces].all(1) & ~bone
+    pale = o["ridge"][0] + (o["ridge"][1] - o["ridge"][0]) * near
+    for pick, cell, uv in ((bone, "lid", np.c_[zig(np.abs(x) * .42 - y * .10), pale]), (dark, "lid", np.c_[x * 0 + .5, x * 0 + .035]), (~bone & ~dark, "pot", np.c_[zig(y * .22), zig(a * 1.6 + .15 * np.sin(y))])):
+        used = np.unique(faces[pick])
+        part = trimesh.Trimesh(np.asarray(m.vertices)[used], np.searchsorted(used, faces[pick]), process=False)
+        add("Plant", part, cell, uv[used], line=.026, angle=50, move=look)
+    out = lambda p: (look @ np.r_[np.array(p, float), 1])[:3]
+    for s in (1, -1):
+        at = np.array([.50 * s, -.20, -.90])
+        ball = trimesh.creation.uv_sphere(radius=.25, count=[18, 26])
+        ball.merge_vertices()
+        v = np.asarray(ball.vertices)
+        eye = trimesh.Trimesh(v * (1.1, .92, 1) + at, ball.faces, process=False)
+        add("Glow", eye, "dark", np.full((len(v), 2), (.1356, .5)), line=0, move=look)
+        # A dark slit, looking down at whoever stands below.
+        slit = trimesh.Trimesh(v * (.17, .56, .30) + at + (-.03 * s, -.05, -.190), ball.faces, process=False)
+        add("Plant", slit, "lid", np.full((len(v), 2), (.5, .01)), line=0, move=look)
+        glow.append([*out(at + (0, 0, -.22)), .34 * size])
+        # The hood: half the eye is under it.
+        w = v * 1.16
+        w[:, 1] = np.maximum(w[:, 1], .075 + .24 * s * w[:, 0])
+        hood = trimesh.Trimesh(w * (1.12, .95, 1.02) + at, ball.faces, process=False)
+        add("Plant", hood, "lid", np.c_[w[:, 0] * 2 + .5, np.full(len(w), .13)], line=.014, move=look)
+    # Leaves stand up between the branches of the crown.
+    rng = np.random.default_rng(5)
+    for row, (z, long, many) in enumerate(((-.60, .50, 5), (-.25, .72, 6), (.15, .85, 5), (.5, .8, 4))):
+        for x_ in np.linspace(-1, 1, many) * (.62 + .08 * row):
+            x_ += rng.uniform(-.06, .06)
+            base = np.array([x_, 1.15 - .55 * x_ * x_, z])
+            far = long * rng.uniform(.6, 1.25)
+            way = unit(np.array([x_ * 1.1 + rng.uniform(-.25, .25), .8, z * .5 + .15]))
+            pts = [base, base + way * far * .4 + (0, 0, -.05), base + way * far * .75 + (0, 0, .02), base + way * far + (0, 0, .16)]
+            m, share, side = along([out(p) for p in pts], [(0, .09), (.35, .24), (.7, .16), (1, .01)], [(0, .045), (1, .014)], look[:3, 0] * 1.0, -.18)
+            add("Plant", m, "leaf", np.c_[share, side * .5 + .5], line=.018)
+    twigs = []
+
+    def branch(p, way, long, r, depth, seed):
+        rng = np.random.default_rng(seed)
+        pts, d = [np.array(p, float)], unit(np.array(way, float))
+        for i in range(5):
+            d = unit(d + rng.normal(0, .13, 3) + np.array([0, .10, 0]))
+            pts.append(pts[-1] + d * long / 5)
+        twigs.extend(pts)
+        vine(pts, [(0, r), (.5, r * .68), (1, r * .24)], "pot", line=.02, sections=9 if depth else 6, count=26)
+        for j, i in enumerate((2, 3, 4) if depth > 1 else (2, 4) if depth else ()):
+            f = unit(pts[i + 1] - pts[i])
+            side = unit(np.cross(f, (math.sin(seed + j * 2.2), .4, math.cos(seed + j * 2.2))))
+            branch(pts[i], f * .8 + side * .7 + np.array([0, .2, 0]), long * (.48, .42, .34)[j], r * .55, depth - 1, seed * 7 + j + 1)
+
+    far = o["crown"]
+    for s in (1, -1):
+        for i, (at, way, long, r, depth) in enumerate((((1.06, 1.15, -.42), (.30, 1, .02), 1.0, .20, 2), ((1.02, .85, -.25), (.95, .85, .10), .72, .15, 2), ((.80, 1.10, .20), (.30, 1, .45), .80, .15, 1))):
+            branch(out(np.array(at) * (s, 1, 1)), np.array(way) * (s, 1, 1), far * long * (1 if s > 0 else .93), r * size, depth, 60 + i * 3 + (s < 0) * 17)
+    return np.array(twigs)
+
+
 def build(number, path):
     o = OPTIONS[number]
     kinds = fruits()
@@ -153,16 +271,48 @@ def build(number, path):
     g = o["leg"]
     size = o["size"]
     body = limb([hips - UP * .3, waist, chest, (chest + neck) / 2 + (0, .35, 0), neck, head_at - UP * size * .30 + (0, 0, .55)],
-                [(0, wide["hips"] * .72), (.22, wide["waist"] * .86), (.45, wide["chest"] * .90), (.66, wide["chest"] * .78), (.86, wide["neck"]), (1, wide["neck"] * 1.02)], 26)
+                [(0, wide["hips"] * (.40 if o.get("twist") else .72)), (.22, wide["waist"] * .86), (.45, wide["chest"] * .90), (.66, wide["chest"] * .78), (.86, wide["neck"]), (1, wide["neck"] * (.62 if o.get("twist") else 1.02))], 26)
     legs, feet = {}, {}
-    for s in (1, -1):
+    twist = o.get("twist")
+    wound = lambda y: -math.pi * np.clip(1 - y / hips[1], 0, 1)
+    strands = {}
+    if twist:
+        for s, at in STRANDS.items():
+            q = np.linspace(0, 1, 15)
+            a, far = np.radians(at) + math.pi * q, np.interp(q, *zip(*SPREAD)) * g / .8
+            far = far + (o["foot"] - far) * np.clip((q - .62) / .38, 0, 1) ** 1.6 * (1 if s else .75)
+            y = hips[1] * (1 - q) + .30
+            strands[s] = np.c_[np.sin(a) * far, y, -np.cos(a) * far]
+        size_at = {s: [(0, g * 1.05), (.45, g), (.8, g * .86), (1, g * .80)] if s else [(0, o["tail_r"] * 1.2), (.5, o["tail_r"]), (1, o["tail_r"] * .62)] for s in strands}
+        fused = len(parts)
+        for s in strands:
+            limb(strands[s], size_at[s], 26)
+        creased = range(fused, len(parts))
+    for s in (1, -1) if not twist else ():
         foot = np.array([s * o["foot"], 0, -.25 - .35 * s])
         knee = np.array([s * (o["foot"] * .56), hips[1] * .50, .30 + .30 * s])
         legs[s] = limb([hips + (s * wide["hips"] * .46, .25, 0), knee, foot + UP * .35 - (s * .25, 0, 0)], [(0, g * 1.12), (.35, g * .98), (.62, g * .72), (1, g * .80)])
         feet[s] = foot
     # Roots: forked, creeping out over the ground.
     roots = []
-    for s in (1, -1):
+    if twist:
+        # Each foot ends in claws of root that spread away from the trunk.
+        for s in (1, -1):
+            foot = strands[s][-1] * (1, 0, 1)
+            feet[s] = foot
+            away = math.atan2(foot[0], -foot[2])
+            for j, (a, long) in enumerate(((-88, 1.9), (-50, 2.6), (-14, 3.2), (22, 3.0), (58, 2.5), (96, 1.8))):
+                a = away + rad(a + rng.uniform(-6, 6))
+                go = np.array([math.sin(a), 0, -math.cos(a)])
+                over = np.array([go[2], 0, -go[0]]) * (.22 if j % 2 else -.22)
+                long = long * g ** .45 * rng.uniform(.92, 1.1)
+                line = limb([foot * .92 + UP * 1.0, foot + go * .7 * g + UP * .62 * g, foot + go * long * .55 + over + UP * .28, foot + go * long * .82 - over * .5 + UP * .12, foot + go * long - UP * .08], [(0, .52 * g), (.35, .42 * g), (.7, .22 * g), (1, .03)], 10)
+                mid = curve(line, 30)[0]
+                for k, sign, far in ((15, 1, .42), (21, -1, .30)):
+                    split = unit(go + over * 3.9 * sign)
+                    p = mid[k]
+                    limb([p, p + split * far * long * .5 + UP * .02, (p + split * far * long) * (1, 0, 1) - UP * .05], [(0, .19 * g), (1, .02)], 6)
+    for s in (1, -1) if not twist else ():
         for j, (a, long) in enumerate(((-62, 2.0), (-28, 2.9), (8, 3.3), (44, 2.7), (92, 2.6), (140, 2.5))):
             a = rad(a * s + rng.uniform(-7, 7))
             go = np.array([math.sin(a), 0, -math.cos(a)])
@@ -178,14 +328,20 @@ def build(number, path):
                 limb([p, p + split * far * long * .5 + UP * .02, (p + split * far * long) * (1, 0, 1) - UP * .05], [(0, .19 * g), (1, .02)], 6)
             roots.append(mid)
     # The tail comes down behind and swings in against the legs.
-    if o.get("coil"):
+    if twist:
+        # It is the third strand, and its tip curls away over the ground.
+        end = strands[0][-1]
+        tail = [*strands[0], end + (-.75, -.12, -.75), end + (-1.9, -.14, -1.0), end + (-3.0, -.05, -.5), end + (-3.7, .22, .1)]
+        keys = [(0, o["tail_r"] * 1.2), (.4, o["tail_r"]), (.72, o["tail_r"] * .62), (1, .03)]
+        limb(tail[14:], [(0, o["tail_r"] * .62), (1, .04)], 14)
+    elif o.get("coil"):
         turns = np.linspace(0, 1, 15)
         tail = [hips + (0, .5, .9)] + [np.array([0, 0, .15]) + (math.sin(1.0 + t * 7.4) * (2.05 + .5 * t), hips[1] * (1 - t) * .86 + .32, math.cos(1.0 + t * 7.4) * (1.85 + .5 * t)) for t in turns]
         keys = [(0, .62), (.5, .42), (1, .05)]
     else:
         tail = [hips + (0, .6, .70), np.array([.30, hips[1] * .70, 1.05]), np.array([-1.9, 2.0, 1.1]), np.array([-2.5, 1.55, -.7]), np.array([-1.2, 1.25, -2.0]), np.array([.7, 1.0, -2.35]), np.array([2.3, .95, -2.3]), np.array([3.1, 1.45, -2.0])]
         keys = [(0, .70), (.35, .56), (.7, .30), (1, .03)]
-    if not o.get("coil"):
+    if not o.get("coil") and not twist:
         limb(tail[:3], [(0, .74), (.6, .60), (1, .46)], 14)
     # Stubs where the branches leave.
     ribs = []
@@ -202,20 +358,32 @@ def build(number, path):
                 q = (k + .5) / steps
                 a = rad(a0_ + (a1_ - a0_) * q ** 1.1)
                 # Like a rib it bows forward first, then opens out.
-                f = turn + (rad(26) * (1 - q * 2.2) if not o.get("cage") else rad(50) * (1 - q * 2.4))
+                f = turn + (rad(20) * (1 - q * 1.6) if twist else rad(26) * (1 - q * 2.2) if not o.get("cage") else rad(50) * (1 - q * 2.4))
                 line.append(line[-1] + np.array([s * math.cos(a) * math.cos(f), math.sin(a), -math.cos(a) * math.sin(f)]) * long_ / steps + (0, .05 * math.sin(k * 2 + i), 0))
             ribs.append((s, np.array(line), thick, clump, long_))
             limb(line[:4], [(0, thick * 1.55), (1, thick * 1.02)], 7)
 
     def field(x, y, z, near=None):
         d = None
-        for a, b, r0, r1 in parts:
+        ropes = None
+        for i, (a, b, r0, r1) in enumerate(parts):
             e = O.segment(x, y, z, a, b, r0, r1)
+            if twist and i in creased:
+                # One strand's pieces run together; the strands keep the
+                # creases between them.
+                s = (i - fused) // 25
+                ropes = ropes or {}
+                ropes[s] = e if s not in ropes else S.join(ropes[s], e, .12)
+                continue
             d = e if d is None else S.join(d, e, .30)
-        a = np.arctan2(x, -z)
+        for i, e in enumerate((ropes or {}).values()):
+            both = e if i == 0 else S.join(both, e, .025)
+        if ropes:
+            d = S.join(d, both, .22)
+        a = np.arctan2(x, -z) + (wound(y) if twist else 0)
         # Long grooves up the trunk, that wander.
         groove = np.sin(a * 9 + np.sin(y * .9) * 1.3 + np.sin(y * 2.3 + a * 2) * .5) * .5 + np.sin(a * 17 + y * .7 + np.sin(y * 1.7) * 1.2) * .3
-        d = d + .085 * groove * np.clip(y / 1.5, .25, 1)
+        d = d + (.055 if twist else .085) * groove * np.clip(y / 1.5, .25, 1)
         # The hollow the egg sits in.
         c = egg
         hollow = S.ellipsoid(x, y, z, tuple(c + (0, .02, -.10)), (o["egg"] * .86, o["egg"] * 1.16, o["egg"] * 1.0))
@@ -230,7 +398,7 @@ def build(number, path):
     x, y, z = trunk.vertices.T
     # The keyline and shading come from the grooves; keep only what is
     # above the ground.
-    a = np.arctan2(x, -z)
+    a = np.arctan2(x, -z) + (wound(y) if twist else 0)
     zig = lambda t: np.abs((t + 1) % 2 - 1)
     inside = S.ellipsoid(x, y, z, tuple(egg + (0, .02, -.10)), (o["egg"] * .86, o["egg"] * 1.16, o["egg"] * 1.0)) < .07
     faces = np.asarray(trunk.faces)
@@ -246,12 +414,17 @@ def build(number, path):
         start, way = np.array(q, float), unit(np.array(way, float))
         t = np.linspace(0, 4.5, 260)[:, None]
         p = start + way * t
-        out = np.nonzero(field(*p.T) > 0)[0]
+        d = field(*p.T)
+        if twist and start[1] < hips[1] + .4:
+            # The strands can leave a gap in the middle: go past it.
+            wood = np.nonzero((d < 0) & (t[:, 0] < g * 2.6))[0]
+            return p[wood[-1] + 1] + way * over if len(wood) else p[0]
+        out = np.nonzero(d > 0)[0]
         return p[out[0]] + way * over if len(out) else p[-1]
 
     # ---- The tail's leaf spines ----
-    mid = vine(tail, keys, "pot", sections=12, count=110)
-    for i in range(16, 104, 7 if o.get("coil") else 6):
+    mid = curve(tail, 110)[0] if twist else vine(tail, keys, "pot", sections=12, count=110)
+    for i in range(16, 104, 8 if twist else 7 if o.get("coil") else 6):
         t = unit(mid[i + 1] - mid[i - 1])
         away = unit((mid[i] - (hips[0], mid[i][1], .1)) + UP * .7)
         away = unit(away - t * (away @ t))
@@ -283,10 +456,13 @@ def build(number, path):
     # ---- The head, grown into the neck ----
     look = rotation_matrix(rad(-o["tilt"]), (1, 0, 0)) @ np.diag([size, size, size, 1.0])
     look[:3, 3] = head_at
-    twigs = O.put_skull(add, vine, o, look, o["gape"], number, glow)
+    if twist:
+        twigs = put_face(add, vine, o, look, glow)
+    else:
+        twigs = O.put_skull(add, vine, o, look, o["gape"], number, glow)
     # Heavy lids, so it looks old and wise and not just angry.
-    k = O.SKULLS[number][0]
-    for s in (1, -1):
+    k = None if twist else O.SKULLS[number][0]
+    for s in (1, -1) if not twist else ():
         m = trimesh.creation.uv_sphere(radius=.150, count=[16, 24])
         m.merge_vertices()
         v = m.vertices.copy()
@@ -296,16 +472,23 @@ def build(number, path):
     glow[-1][3] *= 1.15
     glow[-2][3] *= 1.15
     to = lambda p: (look @ np.r_[np.array(p, float), 1])[:3]
+
+    def face_skin(x_, y_):
+        """A place on the bark face, from its front."""
+        near = np.hypot(front[:, 0] - x_, front[:, 1] - y_) < .06
+        return to((x_, y_, front[near, 2].min() - .02))
+
+    front = np.asarray(bark_face(o)[0].vertices) if twist else None
     long, half = o["skull3"]["long"], o["skull3"]["wide"]
     # Bark that climbed over the jaw and the cheeks, and holds it shut.
-    for s in (1, -1):
+    for s in (1, -1) if not twist else ():
         for x_, z0, z1, r in ((.62, -.10, -.55, .20), (.80, -.35, -1.05, .17), (.62, -.85, -1.55, .15), (.36, -1.35, -1.95, .13)):
             top = to((s * x_ * half * 1.42, .10 - .1 * x_, z1 * .92))
             low = to((s * x_ * half * 1.36, -.42, z0))
             start = skin(np.array([neck[0], min(low[1] - .75, neck[1] + .4), neck[2]]), (s * (.45 + x_), 0, -1.05 - z0 * -.35), -.06)
             vine([start, (start + low) / 2 + (s * .12, 0, -.10), low, top], [(0, r * size * .85), (.6, r * size * .62), (1, .015)], "pot", sections=9, line=.024)
     # Its throat: strands of the neck run up under the jaw.
-    for k in range(7):
+    for k in range(7) if not twist else ():
         b = (k - 3) / 3
         start = skin(neck - UP * .7, (b * 1.1, 0, -1), -.10)
         vine([start, skin(neck + UP * .3, (b * .95, 0, -1), .04), to((b * half * .80, -.44, -.55 - .55 * (1 - abs(b)))), to((b * half * .70, -.30, -.95 - .75 * (1 - abs(b))))], [(0, .10), (.4, .19), (1, .05)], "pot", sections=8, line=.022)
@@ -319,24 +502,28 @@ def build(number, path):
         add(name, m, "dark", np.full((len(m.vertices), 2), (.1356, .5)), line=0)
         return line
 
-    top_egg, jaw_low = egg[1] + e * .95, to((0, -.4, -1.2))[1]
+    top_egg, jaw_low = egg[1] + e * .95, to((0, -1.2 if twist else -.4, -1.2))[1]
     for s in (1, -1):
         for lane, r in ((.16, .055), (.46, .042)):
-            hs = np.linspace(top_egg, max(jaw_low, top_egg + .7), 13)
+            hs = np.linspace(top_egg, max(jaw_low, top_egg + .7), 7 if twist else 13)
             path_ = []
             for i, h in enumerate(hs):
-                w = lane * (.8 + 1.1 * i / 12) + .10 * (1 if i % 2 else -1) * rng.uniform(.5, 1.2)
+                w = lane * (.8 + 1.1 * i / (len(hs) - 1)) + .10 * (1 if i % 2 else -1) * rng.uniform(.5, 1.2)
                 path_.append(chest_front(h, s * w, .035))
             path_[0] = egg + (s * lane * .7, e * .80, -.42 * e)
             # Over the cheek to the eye.
-            k = O.SKULLS[number][0]
-            for z_, x_, y_ in ((-2.10, .9, -.35), (-1.95, .8, .30), (-1.70, 1.0, .55), (-1.45, .75, .60), (-1.22, .95, .50)):
+            k = None if twist else O.SKULLS[number][0]
+            if twist:
+                # Up beside the nose, into the socket.
+                for x_, y_ in ((.30 + lane * .3, -1.05), (.24 + lane * .7, -.80), (.40 + lane * .5, -.58), (.36 + lane * .5, -.38)):
+                    path_.append(face_skin(s * x_, y_))
+            for z_, x_, y_ in () if twist else ((-2.10, .9, -.35), (-1.95, .8, .30), (-1.70, 1.0, .55), (-1.45, .75, .60), (-1.22, .95, .50)):
                 go = np.array([s * x_ * (1 if lane < .3 else 1.9), y_, 0])
                 path_.append(to(k.surface((0, .02, z_), go) + unit(go) * .012))
             path_.append(eyes[0 if s > 0 else 1] + (0, 0, .12))
             line = vein(path_, r)
             # Forks that die out in the bark.
-            for i in (3, 6, 9):
+            for i in (2, 4) if twist else (3, 6, 9):
                 p = line[i]
                 h, w = hs[i], s * lane * 2.1
                 fork = [p] + [chest_front(h + .22 * j, w + s * (.16 * j + .05 * (-1) ** j), .03) for j in (1, 2, 3)]
@@ -344,6 +531,17 @@ def build(number, path):
         # Down into the trunk as well, fainter.
         hs = np.linspace(egg[1] - e * .95, hips[1] - .2, 9)
         vein([chest_front(h, s * (.22 + .10 * i % .3) + s * .07 * (-1) ** i, .03) for i, h in enumerate(hs)], .040)
+
+    if twist:
+        # The light runs in the creases between the strands too.
+        for at, q0, q1 in ((0, -.02, .42), (-127.5, .38, .92), (127.5, .0, .20)):
+            q = np.linspace(q0, q1, 22)
+            line = []
+            for i, q_ in enumerate(q):
+                a, y = rad(at) + math.pi * max(q_, 0), hips[1] * (1 - q_) + .30
+                a += .05 * (-1) ** i
+                line.append(skin((0, y, 0), (math.sin(a), 0, -math.cos(a)), .02))
+            vein(line, .055)
 
     # ---- Branches, their forks, vines and clumps of leaves ----
     shapes = leaf_shapes(rng)
@@ -418,25 +616,32 @@ def build(number, path):
     # ---- Vines round the upper legs and the trunk ----
     def trunk_vine(start, turns, y0, y1, r, cell="petal"):
         path_ = []
-        for q in np.linspace(0, 1, int(abs(turns) * 22)):
+        for q in np.linspace(0, 1, int(max(abs(turns), 1.5) * 22)):
             y = y0 + (y1 - y0) * q
             a = start + turns * 2 * math.pi * q
             mid = np.array([np.interp(y, body[:, 1], body[:, i]) for i in (0, 2)])
             path_.append(skin((mid[0], y, mid[1]), (math.sin(a), 0, -math.cos(a)), r * .55))
         # Smoothed, so it spans the grooves like a rope.
         p = np.array(path_)
-        for _ in range(2):
+        if twist:
+            # A rope pulled tight: it lies on the strands and spans the
+            # creases between them.
+            far = np.hypot(p[:, 0], p[:, 2])
+            tight = np.array([far[max(i - 3, 0):i + 4].max() for i in range(len(far))])
+            p[:, [0, 2]] *= (tight / far)[:, None]
+        for _ in range(3 if twist else 2):
             p[1:-1] = (p[:-2] + p[1:-1] * 2 + p[2:]) / 4
         vine(p, r, cell, sections=8, line=.024, count=160)
 
-    for s in (1, -1):
+    for s in (1, -1) if not twist else ():
         # The legs' own, where they stand apart.
         keys = [(0, g * 1.15), (.35, g * 1.06), (.62, g * .80), (1, g * .9)]
         for start, turns, r in ((0, 1.5, .10), (2.6, -1.3, .085)):
             wrap(legs[s], keys, .22, .74, turns * s, r, start)
     top = egg[1] - e * 1.25
     low = hips[1] * .42
-    for start, turns, y0, y1, r in ((.4, 1.9, low, top, .150), (2.6, 1.7, low * 1.15, top - .5, .125), (4.4, -1.6, low * 1.05, top - .2, .110), (1.6, -1.2, low * 1.5, top, .085)):
+    # On the twisted trunk they climb against its turn, so both show.
+    for start, turns, y0, y1, r in ((.5, -.95, low * .75, top, .135), (2.5, -1.1, low * .8, top - .2, .110), (4.4, -.9, low * .9, top + .1, .125), (5.6, .55, low * 1.4, top, .080)) if twist else ((.4, 1.9, low, top, .150), (2.6, 1.7, low * 1.15, top - .5, .125), (4.4, -1.6, low * 1.05, top - .2, .110), (1.6, -1.2, low * 1.5, top, .085)):
         trunk_vine(start, turns, y0, y1, r)
     # A beard of roots and vines under the jaw and off the lowest branches.
     for i in range(o["beard"]):
@@ -448,7 +653,7 @@ def build(number, path):
         far = 3.4 * (1.2 - .45 * abs(b)) * rng.uniform(.85, 1.1)
         out = np.sign(b) * 1.1 + b * .5
         vine([p + UP * .15, p + (out * .25, -far * .35, -.22), p + (out * .55, -far * .72, -.05), p + (out * .50, -far, -.20)], [(0, .17), (.5, .12), (1, .01)], "petal" if i % 3 == 1 else "pot", sections=8, line=.022)
-    if o["beard"]:
+    if o["beard"] or o.get("hang"):
         # Vines hang from the lowest branches too.
         for s_, line, thick, big, long_ in ribs[:4]:
             mid = curve(line, 40)[0]
@@ -521,6 +726,6 @@ def build(number, path):
 if __name__ == "__main__":
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
-    for number in [int(n) for n in os.environ.get("ONLY", "1234")]:
+    for number in [int(n) for n in os.environ.get("ONLY", "123456")]:
         info = build(number, f"{out}/option{number}-shut.glb")
         print(number, info["triangles"], "height", round(info["height"], 2), flush=True)
