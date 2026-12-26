@@ -43,6 +43,13 @@ from saplodocus_options import repaint, ringed, spike, tube
 from skin_kit import Atlas, Model, blob, mix
 
 UP = np.array([0, 1.0, 0])
+
+
+def mark(kind, **about):
+    """Says what the next pieces are. tree_change.py listens to it, to move
+    them; a still figure doesn't need it."""
+
+
 FRUIT_CONFIG = "src/shared/Config/FruitModels.luau"
 
 # feet, hips, waist, chest, neck: places up the middle of the tree (x, y, z,
@@ -205,6 +212,7 @@ def put_face(add, vine, o, look, glow, cracks, outer):
         m, deep, lit = carve(m, cracks)
         m.apply_transform(np.linalg.inv(look))
         x, y, z = m.vertices.T
+    mark("face")
     size = np.linalg.norm(look[:3, 0])
     zig = lambda t: np.abs((t + 1) % 2 - 1)
     a = np.arctan2(x, -z)
@@ -223,6 +231,7 @@ def put_face(add, vine, o, look, glow, cracks, outer):
         add("Plant", part, cell, uv[used], line=0 if cell == "soil" else .026, angle=50, move=look)
     out = lambda p: (look @ np.r_[np.array(p, float), 1])[:3]
     for s in (1, -1):
+        mark("eye")
         level6 = cracks is not None
         at = np.array([.50 * s, -.20, -.90])
         ball = trimesh.creation.uv_sphere(radius=.205 if level6 else .25, count=[18, 26])
@@ -236,6 +245,7 @@ def put_face(add, vine, o, look, glow, cracks, outer):
             add("Plant", slit, "lid", np.full((len(v), 2), (.5, .01)), line=0, move=look)
         glow.append([*out(at + (0, 0, -.22)), .34 * size])
         # The hood: the top of the eye is under it.
+        mark("face")
         w = v * 1.16
         w[:, 1] = np.maximum(w[:, 1], .065 + .20 * s * w[:, 0]) if level6 else np.maximum(w[:, 1], .075 + .24 * s * w[:, 0])
         hood = trimesh.Trimesh(w * ((1.45, 1.1, 1.05) if level6 else (1.12, .95, 1.02)) + at, ball.faces, process=False)
@@ -250,6 +260,7 @@ def put_face(add, vine, o, look, glow, cracks, outer):
             way = unit(np.array([x_ * 1.1 + rng.uniform(-.25, .25), .8, z * .5 + .15]))
             pts = [base, base + way * far * .4 + (0, 0, -.05), base + way * far * .75 + (0, 0, .02), base + way * far + (0, 0, .16)]
             m, share, side = along([out(p) for p in pts], [(0, .09), (.35, .24), (.7, .16), (1, .01)], [(0, .045), (1, .014)], look[:3, 0] * 1.0, -.18)
+            mark("leaf", pivot=pts[0])
             add("Plant", m, "leaf", np.c_[share, side * .5 + .5], line=.018)
     if cracks is not None:
         # More hang down the back of its head, like hair.
@@ -263,6 +274,7 @@ def put_face(add, vine, o, look, glow, cracks, outer):
                     middle = out((0, y_, .15)) - UP * far * share
                     pts.append(outer(middle, way) + way * lift)
                 m, share, side = along(pts, [(0, .11), (.35, .29), (.7, .20), (1, .01)], [(0, .045), (1, .014)], np.cross(UP, way), .18)
+                mark("leaf", pivot=pts[0])
                 add("Plant", m, "skin" if rng.random() < .30 else "leaf", np.c_[share, side * .5 + .5], line=.018)
     twigs = []
 
@@ -273,6 +285,7 @@ def put_face(add, vine, o, look, glow, cracks, outer):
             d = unit(d + rng.normal(0, .13, 3) + np.array([0, .10, 0]))
             pts.append(pts[-1] + d * long / 5)
         twigs.extend(pts)
+        mark("twig", pivot=pts[0], depth=depth)
         vine(pts, [(0, r), (.5, r * .68), (1, r * .24)], "pot", line=.02, sections=9 if depth else 6, count=26)
         for j, i in enumerate((2, 3, 4) if depth > 1 else (2, 4) if depth else ()):
             f = unit(pts[i + 1] - pts[i])
@@ -282,6 +295,7 @@ def put_face(add, vine, o, look, glow, cracks, outer):
     far = o["crown"]
     for s in (1, -1):
         for i, (at, way, long, r, depth) in enumerate((((1.06, 1.15, -.42), (.30, 1, .02), 1.0, .20, 2), ((1.02, .85, -.25), (.95, .85, .10), .72, .15, 2), ((.80, 1.10, .20), (.30, 1, .45), .80, .15, 1))):
+            mark("crown", pivot=out(np.array(at) * (s, 1, 1)))
             branch(out(np.array(at) * (s, 1, 1)), np.array(way) * (s, 1, 1), far * long * (1 if s > 0 else .93), r * size, depth, 60 + i * 3 + (s < 0) * 17)
     return np.array(twigs)
 
@@ -554,6 +568,7 @@ def build(number, path):
 
     if o.get("cracked"):
         cracks, lights = find_cracks(o, egg, hips, look, skin, both_fields)
+    mark("trunk", field=field, ribs=ribs, strands=strands, tail=tail, body=body, egg=egg, hips=hips, look=look)
     trunk = blob(field, lo, hi, .085, 60000)
     deep, lit = np.zeros(len(trunk.vertices)), 0
     if cracks is not None:
@@ -588,6 +603,7 @@ def build(number, path):
         add("Plant", m, "leaf", np.c_[share, side * .5 + .5], line=.02)
 
     # ---- The egg, still in its chest ----
+    mark("egg")
     m = trimesh.creation.uv_sphere(radius=1, count=[34, 48])
     m.merge_vertices()
     x, y, z = m.vertices.T
@@ -597,6 +613,7 @@ def build(number, path):
     add("Glow", m, "dark", np.c_[np.arctan2(x, z) / 6.28 + .5, y * .5 + .5], line=.03)
     glow.append([*(egg + (0, 0, -.5)), 2.6 * e])
     # Bark grips its edge, like the setting of a stone.
+    mark("claw")
     for i in range(9):
         b = 2 * math.pi * (i + .5) / 9
         rim = np.array([math.sin(b) * e * .86, math.cos(b) * e * 1.14, 0])
@@ -654,6 +671,7 @@ def build(number, path):
         return line
 
     top_egg, jaw_low = egg[1] + e * .95, to((0, -1.2 if twist else -.4, -1.2))[1]
+    mark("light")
     for line, w in lights:
         # Light at the bottom of each crack, brightest in the middle.
         for r_, u, lift in ((.50, .1356, 0), (.30, .045, .26)):
@@ -713,6 +731,7 @@ def build(number, path):
         m = trimesh.creation.icosphere(subdivisions=2, radius=r * .74)
         v = np.asarray(m.vertices)
         m.vertices = v * (1.12, .80, 1.12) * (1 + .14 * np.sin(v @ (3.1, 2.3, 4.2) / r * 1.6 + at[0]))[:, None] + at
+        mark("clump", pivot=at)
         add("Plant", m, "skin", np.c_[v[:, 0] * 0 + .8, v[:, 1] * 0 + .35], line=0)
         n = int(62 * much * r ** .9)
         light, deep = [], []
@@ -734,6 +753,7 @@ def build(number, path):
             (deep if h < -.05 or rng.random() < .30 else light).append((place, m, uv))
         for cell, group in (("leaf", light), ("skin", deep)):
             if group:
+                mark("leaves", pivots=np.repeat([p[:3, 3] for p, *_ in group], [len(m.vertices) for _, m, _ in group], 0), middle=at)
                 all_ = trimesh.util.concatenate([m.copy().apply_transform(p) for p, m, _ in group])
                 add("Plant", all_, cell, np.vstack([uv for *_, uv in group]), line=.022, angle=70)
 
@@ -751,10 +771,13 @@ def build(number, path):
     tips = []
     for n_, (s, line, thick, big, long_) in enumerate(ribs):
         keys = [(0, thick * 1.25), (.30, thick), (.65, thick * .66), (1, thick * .24)]
+        mark("rib", line=line, n=n_)
         mid = vine(line, keys, "pot", sections=12, count=70)
+        mark("ribvine", line=line, n=n_)
         wrap(line, keys, .24, .80, (2.4 + n_ % 3 * .4) * (1 if n_ % 2 else -1), .075, n_ * 1.3)
         if n_ % 2 == 0:
             wrap(line, keys, .30, .66, 1.7, .055, n_ * 1.3 + 2.5)
+        mark("on", n=n_, share=1, pivot=mid[-1])
         clump(mid[-1], big, o["leaves"])
         tips.append((mid[-1], big))
         for j, (where, turn, far) in enumerate(((.52, 1, .40), (.72, -1, .30))):
@@ -764,6 +787,7 @@ def build(number, path):
             p = mid[i]
             end = p + unit(t * .75 + side * .85) * long_ * far
             r = float(np.interp(where, *zip(*keys)))
+            mark("fork", n=n_, share=where, pivot=p)
             vine([p, p + (end - p) * .5 + t * .16 + UP * -.04, end], [(0, r * .78), (.6, r * .45), (1, r * .22)], "pot", sections=9)
             if o.get("fork", True):
                 clump(end, big * (.80, .68)[j], o["leaves"])
@@ -775,12 +799,15 @@ def build(number, path):
                 clump(end, .30, .8)
             tips.append((end, big * .7))
     # Its old crown marks the top, with a few leaves.
+    mark("on")
     ends = twigs.reshape(-1, 6, 3)[:, -1]
     for i, p in enumerate(ends[np.argsort(-ends[:, 1])][:16]):
         if i % 2 == 0:
             clump(p, .34 + .10 * (i % 3), .9)
 
     # ---- Vines round the upper legs and the trunk ----
+    laid = []
+
     def trunk_vine(start, turns, y0, y1, r, cell="petal"):
         path_ = []
         for q in np.linspace(0, 1, int(max(abs(turns), 1.5) * 22)):
@@ -799,9 +826,42 @@ def build(number, path):
         for _ in range(3 if twist else 2):
             p[1:-1] = (p[:-2] + p[1:-1] * 2 + p[2:]) / 4
         if cracks is not None:
-            for i, much in ((0, .75), (1, .50), (2, .18), (-1, .75), (-2, .50), (-3, .18)):
-                p[i, [0, 2]] *= 1 - much
-        vine(p, r if cracks is None else [(0, r)], cell, sections=8, line=.024, count=160)
+            p = lay(curve(p, 160)[0], r)
+        mark("vine", n=len(laid), line=p, r=r)
+        vine(p, r if cracks is None else [(0, r * .12), (.10, r), (.90, r), (1, r * .12)], cell, sections=8, line=.024, count=160, smooth=cracks is None)
+        laid.append((p, r))
+
+    def lay(p, r):
+        """Puts a vine on the bark: nowhere inside it, over the vines that
+        are there already, and only its two ends go into the wood."""
+        n = len(p)
+        way = p * (1, 0, 1)
+        way /= np.linalg.norm(way, axis=1, keepdims=True)
+        t = np.linspace(0, 4.2, 211)
+        far = np.zeros(n)
+        for i in range(n):
+            wood = field(*(np.array([0, p[i, 1], 0]) + way[i] * t[:, None]).T) < r * .55
+            far[i] = t[np.nonzero(wood)[0][-1]] if wood.any() else r
+        bark = far.copy()
+        far = np.array([far[max(i - 5, 0):i + 6].max() for i in range(n)])
+        for q, r1 in laid:
+            for i in range(n):
+                near = np.linalg.norm(q - (np.array([0, p[i, 1], 0]) + way[i] * far[i]), axis=1)
+                j = near.argmin()
+                room = r + r1 + .05
+                if near[j] < room * 2.2:
+                    over = np.hypot(q[j, 0], q[j, 2]) + room * np.clip(2.2 - near[j] / room, 0, 1)
+                    far[i] = max(far[i], over)
+        # Pulled smooth, but never further in.
+        least = far.copy()
+        for _ in range(60):
+            far[1:-1] = np.maximum((far[:-2] + far[1:-1] * 2 + far[2:]) / 4, least[1:-1])
+        for _ in range(12):
+            far[1:-1] = (far[:-2] + far[1:-1] * 2 + far[2:]) / 4
+        s = np.linspace(0, 1, n)
+        dive = np.clip(1 - np.minimum(s, 1 - s) / .11, 0, 1) ** 1.5
+        far = far + (bark - r * 2.2 - far) * np.clip(dive * 1.3, 0, 1)
+        return p * (0, 1, 0) + way * far[:, None]
 
     for s in (1, -1) if not twist else ():
         # The legs' own, where they stand apart.
@@ -850,6 +910,7 @@ def build(number, path):
         P_[..., 1] += (.10 + .05 * (i % 4)) - P_[4:, :, 1].min()
         m, uv, first = sheet(P_, .03)
         x_ = np.clip(uv[:, 1] * .5 + .5, .02, .98) * .5
+        mark("skirt", pivot=P_[0].mean(0), tip=P_[-1].mean(0), n=i)
         up_ = np.asarray(m.vertex_normals)[:, 1] > 0
         add("Plant", m, "leg" if i % 2 else "bud", np.c_[np.where(up_, x_, .5 + x_), uv[:, 0] * .94], line=.022, angle=55)
     for i in range(70):
@@ -863,6 +924,7 @@ def build(number, path):
         k = rng.uniform(.45, .75)
         tip = rotation_matrix(rng.uniform(0, 6.28), UP) @ rotation_matrix(-math.pi / 2 + (rng.uniform(-.9, .9) if falling else rng.uniform(-.10, .10)), (1, 0, 0)) @ np.diag([k * 1.5, k, k, 1])
         tip[:3, 3] = at
+        mark("small", pivot=at, falling=falling)
         add("Plant", m, ("bud", "leg")[i % 2], np.c_[uv[:, 1] * .5, uv[:, 0] * .8], line=.018, move=tip)
 
     # ---- Fruit of every kind falls all round ----
@@ -884,6 +946,7 @@ def build(number, path):
         k = 1.05 / 2.4
         turn = rotation_matrix(rng.uniform(-.7, .7) + math.atan2(-p[0], 14) * .5, UP) @ (rotation_matrix(rng.uniform(-.6, .6), (0, 0, 1)) if not lying else np.eye(4)) @ np.diag([k, k, k, 1])
         turn[:3, 3] = p + (UP * .12 if lying else 0)
+        mark("fruit", n=i, pivot=turn[:3, 3], name=name)
         for m, colour in kinds[name]:
             u = (colours.index(colour) + .5) / len(colours)
             # The black parts are keylines already, seen from inside.

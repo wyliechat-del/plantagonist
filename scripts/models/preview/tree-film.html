@@ -1,0 +1,699 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>html, body { margin: 0; background: #fff; }</style>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js",
+               "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<script type="module">
+// Films the level 7 tree growing out of the Snaposaurus Rex ("change") and
+// turning into light and glitter ("vanish"). tree-film.py serves this page,
+// says what to draw and keeps the pictures.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+const { Vector3: V, Matrix4: M4 } = THREE;
+const job = await (await fetch("/job")).json();
+
+// ---- Time ----
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const mix = (a, b, f) => a + (b - a) * f;
+const ease = (f) => f * f * (3 - 2 * f);
+const span = (t, a, b) => ease(clamp((t - a) / (b - a)));
+const track = (t, keys) => {
+  const i = keys.findIndex((k) => t <= k[0]);
+  if (i <= 0) return i ? keys.at(-1)[1] : keys[0][1];
+  return mix(keys[i - 1][1], keys[i][1], ease((t - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0])));
+};
+
+// ---- The stage, as in seedling.html ----
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setSize(job.width, job.height);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const DAY = new THREE.Color(0xdcefe2), DUSK = new THREE.Color(0x16323c);
+scene.background = DAY.clone();
+scene.fog = new THREE.Fog(0xdcefe2, 16, 34);
+const sky = new THREE.HemisphereLight(0xffffff, 0xd4dcc0, 2.5);
+const sun = new THREE.DirectionalLight(0xfff4dc, 1.9);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 15, bottom: -12, near: 1, far: 60 });
+sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05; sun.shadow.radius = 5;
+sun.position.set(-6, 20, -9); sun.target.position.set(0, 1, 0);
+scene.add(sky, sun, sun.target);
+const camera = new THREE.PerspectiveCamera(28, job.width / job.height, 0.5, 150);
+const tile = document.createElement("canvas");
+tile.width = tile.height = 256;
+const c2 = tile.getContext("2d");
+for (const [x, y, k] of [[0, 0, "#cfe3c4"], [1, 0, "#c2d9b6"], [0, 1, "#c2d9b6"], [1, 1, "#cfe3c4"]]) { c2.fillStyle = k; c2.fillRect(x * 128, y * 128, 128, 128); }
+const tiles = new THREE.CanvasTexture(tile);
+tiles.colorSpace = THREE.SRGBColorSpace;
+tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
+tiles.repeat.set(75, 75); tiles.anisotropy = 8;
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshLambertMaterial({ map: tiles }));
+floor.rotation.order = "YXZ";
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// ---- The tree, from tree_change.py ----
+const tree = await (await fetch("/film/tree.json")).json();
+const bin = await (await fetch("/film/tree.bin")).arrayBuffer();
+const KIND = Object.fromEntries(tree.kinds.map((k, i) => [k, i]));
+const egg = new V(...tree.egg), HIPS = tree.hips, TALL = 19;
+const u = {
+  uGrow: { value: new Array(12).fill(1) }, uTwist: { value: 1 }, uFront: { value: 99 }, uSpin: { value: 0 }, uThin: { value: 0 },
+  uWhite: { value: new Array(12).fill(0) }, uEggPos: { value: egg }, uEgg: { value: new THREE.Color(1, 1, 1) }, uEggMix: { value: 0 },
+  uLit: { value: 9 }, uLitWhite: { value: 0 }, uEyes: { value: 1 }, uGone: { value: -1 }, uFly: { value: -1 }, uAntlers: { value: 1 },
+};
+const SHARED = `
+uniform float uGrow[12]; uniform float uTwist, uSpin, uThin, uFly;
+// The two legs and the tail wind half a turn round each other below the hips.
+vec4 turnAt(vec3 p) {
+  float a = -3.14159265 * (1. - uTwist) * clamp(1. - p.y / ${HIPS.toFixed(3)}, 0., 1.);
+  float up = clamp(p.y / ${TALL}., 0., 1.2);
+  a += uSpin * up;
+  float thin = mix(1., .085 + .05 * (1. - up), uThin * smoothstep(-.1, .9, uThin * 1.5 - up * .5));
+  return vec4(cos(a), sin(a), thin, a);
+}
+vec3 body(vec3 p) {
+  vec4 t = turnAt(p);
+  return vec3((p.x * t.x - p.z * t.y) * t.z, p.y * (1. + .10 * uThin), (p.z * t.x + p.x * t.y) * t.z);
+}
+vec3 bodyWay(vec3 p, vec3 n) { vec4 t = turnAt(p); return vec3(n.x * t.x - n.z * t.y, n.y, n.z * t.x + n.x * t.y); }
+`;
+const VERTEX = SHARED + `
+attribute vec3 pivotA, pivotB; attribute vec2 growA; attribute vec3 about;   // about: on what, kind, seed
+varying vec3 vRest, vAt; varying float vKind, vFade;
+float grown(int k, float at) { float g = clamp((uGrow[k] - at * .62) / .38, 0., 1.); return k == 3 ? g * (1. + 1.1 * (1. - g) * g) * (2. - g) : g * g * (3. - 2. * g); }
+vec3 grow(vec3 p) {
+  int k = int(about.y + .5);
+  p = pivotA + (p - pivotA) * mix(1., grown(k, k == 3 && growA.x == 0. ? .35 : growA.x * .9), growA.y);
+  if (about.x > 1.5) p = pivotB + (p - pivotB) * grown(1, .35);
+  else if (about.x > .5) p = pivotB + (p - pivotB) * grown(2, 0.);
+  return p;
+}
+mat3 tumble(vec3 a, float r) { a = normalize(a); float s = sin(r), c = cos(r), o = 1. - c;
+  return mat3(o*a.x*a.x+c, o*a.x*a.y+a.z*s, o*a.x*a.z-a.y*s, o*a.x*a.y-a.z*s, o*a.y*a.y+c, o*a.y*a.z+a.x*s, o*a.x*a.z+a.y*s, o*a.y*a.z-a.x*s, o*a.z*a.z+c); }
+// Where a loose leaf or petal is, once its time to fly has come.
+vec3 fly(vec3 p, inout vec3 n) {
+  vFade = 1.;
+  int k = int(about.y + .5);
+  if (uFly < 0. || !(k == 3 || k == 9 || k == 10)) return body(p);
+  vec3 home = body(pivotA), here = body(p);
+  float t = uFly - about.z * 3.1 - (k == 9 ? .4 : 0.);
+  if (growA.y > .5 && growA.x == 0.) return mix(body(pivotA), here, 1. - smoothstep(.6, 2.6, uFly));   // the dark middle of a clump
+  if (t <= 0.) return here;
+  mat3 m = tumble(vec3(sin(about.z * 91.), .6, cos(about.z * 57.)), t * (1.6 + 2.2 * fract(about.z * 37.)));
+  n = m * n;
+  float r = length(home.xz), a = atan(home.z, home.x) + (.5 * t + .55 * t * t) * (1. - .35 * fract(about.z * 13.));
+  r = mix(r, 1.6 + 2.2 * fract(about.z * 71.), smoothstep(0., 2.6, t)) ;
+  float size = (k == 9 ? .62 : 1.1) * (1. - .75 * smoothstep(1.6, 3.4, t));
+  return vec3(cos(a) * r, home.y + 1.1 * t + 1.75 * t * t, sin(a) * r) + m * (here - home) * mix(1., size, smoothstep(0., .5, t));
+}
+`;
+const FRONT = `
+varying vec3 vRest, vAt;
+uniform float uFront, uGone;
+float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float n3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }
+// Bark creeps up in strips: over 0 where it has come.
+float barked(vec3 p) { return uFront - p.y + (n3(p * vec3(3.2, .55, 3.2)) - .5) * 2.6 + (n3(p * 6.) - .5) * .5; }
+`;
+const FRAGMENT = FRONT + `
+varying float vKind, vFade;
+uniform float uWhite[12]; uniform vec3 uEggPos, uEgg; uniform float uEggMix, uLit, uLitWhite, uEyes;
+float edge;
+void cut() {
+  int k = int(vKind + .5);
+  edge = 0.;
+  if ((k == 0 || k >= 6 && k <= 8) && barked(vAt) < CUT) discard;
+  if (uGone > -.5 && (k <= 2 || k >= 4 && k <= 8)) {
+    float left = vAt.y / 20.5 - uGone + (n3(vAt * vec3(9., 5., 9.)) - .5) * .16 + (n3(vAt * 24.) - .5) * .07;
+    if (left < 0.) discard;
+    edge = 1. - smoothstep(0., .07, left);
+  }
+}
+float white() { int k = int(vKind + .5); float d = length(vRest - uEggPos) / 11.; return clamp((uWhite[k] * 1.35 - d) / .35, 0., 1.); }
+vec3 light(vec3 c) {
+  int k = int(vKind + .5);
+  if (k == 6) return mix(c, uEgg * (.72 + .5 * c.g), uEggMix);
+  if (k == 7) return mix(vec3(.16, .05, .02), mix(c, uEgg, uEggMix), uEyes);
+  if (k == 8) { float d = length(vRest - uEggPos) / 4.4; float on = clamp((uLit * 1.2 - d) / .2, 0., 1.);
+    float head = on * (1. - smoothstep(0., .55, uLit * 1.2 - d));
+    vec3 lit = mix(c, vec3(1.), max(uLitWhite, head * .8)); return mix(vec3(.11, .035, .018), lit, on); }
+  return c;
+}
+`;
+function dress(material, line, depth) {
+  material.customProgramCacheKey = () => `tree ${line} ${depth}`;
+  material.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\n" + VERTEX)
+      .replace("#include <skinnormal_vertex>", "#include <skinnormal_vertex>\nvec3 flyWay = vec3(0., 1., 0.);")
+      .replace("#include <begin_vertex>", "vec3 transformed = grow(position); vRest = position; vKind = about.y;")
+      .replace("#include <skinning_vertex>", "#include <skinning_vertex>\nvec3 wayN = vec3(0., 1., 0.); transformed = fly(transformed, wayN); vAt = transformed;");
+    if (!depth && !line) s.vertexShader = s.vertexShader.replace("#include <defaultnormal_vertex>", "objectNormal = bodyWay(position, objectNormal);\n#include <defaultnormal_vertex>");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + FRAGMENT.replace("CUT", line === "line" ? ".45" : "0."))
+      .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\ncut();")
+      .replace("#include <opaque_fragment>", line === "glow" ? "outgoingLight = light(outgoingLight); outgoingLight = mix(outgoingLight, vec3(1.), edge);\n#include <opaque_fragment>"
+        : line ? "outgoingLight = mix(outgoingLight, vec3(.42, .66, .80), white()); outgoingLight = mix(outgoingLight, vec3(1.), edge);\n#include <opaque_fragment>"
+        : "{ float w = white(); float l = dot(outgoingLight, vec3(.3, .5, .2)); outgoingLight = mix(outgoingLight, vec3(.86, .96, 1.) * (.58 + .30 * max(dot(normalize(vNormal), normalize(vec3(-.2, .8, .6))), 0.) + .5 * l), w); outgoingLight = mix(outgoingLight, vec3(1., .97, .85), edge); }\n#include <opaque_fragment>");
+  };
+  return material;
+}
+const atlas = await new THREE.TextureLoader().loadAsync("/film/tree-atlas.png");
+atlas.flipY = false; atlas.colorSpace = THREE.SRGBColorSpace; atlas.generateMipmaps = false; atlas.minFilter = THREE.LinearFilter;
+const treeBones = tree.bones.map(() => new THREE.Bone());
+const treeRest = tree.rest.map((m) => new M4().fromArray(m));
+const skeleton = new THREE.Skeleton(treeBones, treeRest.map((m) => m.clone().invert()));
+const boneAt = Object.fromEntries(tree.bones.map((n, i) => [n, i]));
+const put = (name, m) => treeBones[boneAt[name]].matrixWorld.copy(m);
+treeBones.forEach((b, i) => b.matrixWorld.copy(treeRest[i]));
+const treeMeshes = {};
+for (const [name, g] of Object.entries(tree.groups)) {
+  const geo = new THREE.BufferGeometry();
+  const v = new THREE.InterleavedBuffer(new Float32Array(bin, ...g.v), g.stride);
+  for (const [key, size, at] of [["position", 3, 0], ["normal", 3, 3], ["uv", 2, 6], ["pivotA", 3, 8], ["growA", 2, 11], ["pivotB", 3, 13], ["about", 3, 16], ["skinWeight", 4, 19]])
+    geo.setAttribute(key, new THREE.InterleavedBufferAttribute(v, size, at));
+  geo.setAttribute("skinIndex", new THREE.BufferAttribute(new Uint16Array(bin, ...g.j), 4));
+  geo.setIndex(new THREE.BufferAttribute(new Uint32Array(bin, ...g.f), 1));
+  const material = name === "skin" ? new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.62, side: THREE.DoubleSide }) : new THREE.MeshBasicMaterial(name === "glow" ? { map: atlas } : { color: 0x0c140a });
+  const mesh = new THREE.SkinnedMesh(geo, dress(material, name === "skin" ? false : name));
+  mesh.bindMode = "detached";
+  mesh.bind(skeleton, new M4());
+  mesh.frustumCulled = false;
+  mesh.castShadow = name === "skin"; mesh.receiveShadow = name === "skin";
+  if (mesh.castShadow) mesh.customDepthMaterial = dress(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false, true);
+  treeMeshes[name] = mesh;
+  scene.add(mesh);
+}
+
+// ---- What shines ----
+const spot = document.createElement("canvas");
+spot.width = spot.height = 128;
+{ const g = spot.getContext("2d"), fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [at, a] of [[0, 0.75], [0.2, 0.5], [0.4, 0.22], [0.6, 0.08], [0.8, 0.02], [1, 0]]) fade.addColorStop(at, `rgba(255,255,255,${a})`);
+  g.fillStyle = fade; g.fillRect(0, 0, 128, 128); }
+const spotMap = new THREE.CanvasTexture(spot);
+const ORANGE = new THREE.Color(1, .30, .02), RED = new THREE.Color(1, .02, .01), WHITE = new THREE.Color(1, 1, 1);
+const halos = tree.glow.map(([x, y, z, r], i) => {
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: spotMap, depthWrite: false, fog: false, color: ORANGE.clone() }));
+  const lamp = new THREE.PointLight(0xff8a20, 0, r * 3.2, 1.6);
+  scene.add(halo, lamp);
+  return { halo, lamp, r, at: new V(x, y, z), full: i ? .35 : 16 };
+});
+function shine(i, much, at, size, colour) {
+  const h = halos[i];
+  h.halo.visible = h.lamp.visible = much > .01;
+  h.halo.position.copy(at); h.lamp.position.copy(at);
+  h.halo.scale.setScalar(h.r * 2 * size);
+  h.halo.material.opacity = Math.min(1, much); h.lamp.intensity = h.full * much;
+  h.halo.material.color.copy(colour); h.lamp.color.copy(colour).lerp(WHITE, .25);
+}
+
+// ---- The Snaposaurus Rex ----
+const info = await (await fetch("/plants/Snaposaurus.json")).json();
+const rest = Object.fromEntries(Object.entries(info.rest).map(([n, m]) => [n, new M4().fromArray(m)]));
+const restInv = Object.fromEntries(Object.entries(rest).map(([n, m]) => [n, m.clone().invert()]));
+const place = (m) => new V().setFromMatrixPosition(m);
+const snap = {}, snapMeshes = {};
+// Its antlers draw back into the brow, before the tree's crown grows there.
+const ANTLERS = `vec3 transformed = position;
+{ vec3 root = vec3(sign(position.x) * .45, 3.05, -8.75); float on = smoothstep(.35, .7, length(position - root)) * step(3.0, position.y) * step(-9.6, position.z);
+  transformed = root + (position - root) * mix(1., uAntlers, on); }`;
+let snapScene;
+if (job.film === "change") {
+  const gltf = await new GLTFLoader().loadAsync("/plants/Snaposaurus.glb");
+  snapScene = gltf.scene;
+  scene.add(snapScene);
+  snapScene.traverse((o) => {
+    if (o.isBone) { snap[o.name.replace(/^Bone/, "")] = o; o.matrixAutoUpdate = false; }
+    if (!o.isSkinnedMesh) return;
+    const line = o.name.endsWith("Line");
+    o.frustumCulled = false; o.castShadow = !line; o.receiveShadow = !line;
+    const map = o.material.map;
+    if (map) { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; }
+    o.material = o.name.startsWith("Glow") ? new THREE.MeshBasicMaterial({ map }) : line ? new THREE.MeshBasicMaterial({ color: 0x0c140a }) : new THREE.MeshStandardMaterial({ map, roughness: .62, side: THREE.DoubleSide });
+    if (/^(Body|Skull|Glow)/.test(o.name)) {
+      const hide = (m) => { m.customProgramCacheKey = () => `snap ${o.name}`; m.onBeforeCompile = (s) => {
+        s.uniforms.uFront = u.uFront; s.uniforms.uGone = u.uGone; s.uniforms.uAntlers = u.uAntlers;
+        s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vAt, vRest; uniform float uAntlers;").replace("#include <begin_vertex>", o.name.startsWith("Skull") ? ANTLERS : "#include <begin_vertex>").replace("#include <skinning_vertex>", "#include <skinning_vertex>\nvRest = position; vAt = (modelMatrix * vec4(transformed, 1.)).xyz;");
+        s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\n" + FRONT).replace("#include <clipping_planes_fragment>", `#include <clipping_planes_fragment>\nif (barked(vAt) > ${line ? "-.35" : ".1"}) discard;`);
+      }; return m; };
+      hide(o.material);
+      if (!line) o.customDepthMaterial = hide(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+    }
+    snapMeshes[o.name] = o;
+  });
+}
+
+// ---- Lines and frames ----
+const frameAt = (p, y, x, s = 1, sy = s) => {
+  x = x.clone().addScaledVector(y, -x.dot(y)).normalize();
+  const z = new V().crossVectors(x, y);
+  return new M4().makeBasis(x.clone().multiplyScalar(s), y.clone().multiplyScalar(sy), z.multiplyScalar(s)).setPosition(p);
+};
+// As tree_change.frames: y along the line, x carried from point to point.
+function frames(points, s = () => 1) {
+  let x = new V(1, 0, 0);
+  const n = points.length;
+  return points.map((p, i) => {
+    const y = points[Math.min(i + 1, n - 1)].clone().sub(points[Math.max(i - 1, 0)]).normalize();
+    if (Math.abs(x.dot(y)) > .98) x = new V(0, 0, 1);
+    x = x.clone().addScaledVector(y, -x.dot(y)).normalize();
+    return frameAt(p, y, x, s(i), 1);
+  });
+}
+class Line {
+  constructor(points) {
+    this.p = points; this.s = [0];
+    for (let i = 1; i < points.length; i++) this.s.push(this.s[i - 1] + points[i].distanceTo(points[i - 1]));
+    this.long = this.s.at(-1);
+  }
+  at(d) {
+    d = clamp(d, 0, this.long);
+    let i = 1;
+    while (i < this.s.length - 1 && this.s[i] < d) i++;
+    return this.p[i - 1].clone().lerp(this.p[i], (d - this.s[i - 1]) / Math.max(this.s[i] - this.s[i - 1], 1e-6));
+  }
+  way(d) { return this.at(Math.min(d + .12, this.long)).sub(this.at(Math.max(d - .12, 0))).normalize(); }
+}
+const vec = (list) => list.map((p) => new V(...p));
+const around = (p, a) => new V(p.x * Math.cos(a) - p.z * Math.sin(a), p.y, p.z * Math.cos(a) + p.x * Math.sin(a));
+const unwound = (p) => around(p, -Math.PI * clamp(1 - p.y / HIPS));
+// Goes from one line's shape to another's: way and length of each piece.
+function bend(from, to, start, f) {
+  const out = [start.clone()];
+  for (let i = 1; i < from.length; i++) {
+    const a = from[i].clone().sub(from[i - 1]), b = to[i].clone().sub(to[i - 1]), k = f((i - 1) / (from.length - 2));
+    const long = mix(a.length(), b.length(), k);
+    out.push(out[i - 1].clone().addScaledVector(a.normalize().lerp(b.normalize(), k).normalize(), long));
+  }
+  return out;
+}
+const even = (points, n) => { const l = new Line(points); return Array.from({ length: n }, (_, i) => l.at(l.long * i / (n - 1))); };
+
+// ---- The change ----
+const T = {
+  rear: [.5, 2.7], front: [1.9, 4.7], twist: [2.6, 5.8], jaw: [.6, 1.6], ribs: [3.8, 6.2], roots: [3.2, 6.0],
+  crown: [5.2, 7.0], leaves: [6.4, 8.2], drop: [7.2, 8.9], arms: [6.0, 6.9], wrap: [6.9, 9.3], lose: [8.9, 9.6], heart: [9.7, 10.3], lit: [10.1, 11.2], fall: [11.5, 12.15], end: 13.4,
+};
+const SMALL = .53, BIG = .95;
+const spine = Array.from({ length: 25 }, (_, i) => place(rest[`Spine${i + 1}`]));
+const HIP = 12;
+const tailTo = even([new V(0, HIPS, 0), ...vec(tree.tail).slice(3).map(unwound)], HIP + 1);
+const bodyTo = even([new V(0, HIPS, 0), new V(0, 7.4, .05), new V(0, 8.9, .1), new V(0, 10.4, .1), new V(0, 11.5, .05)], 25 - HIP);
+const legTo = { R: even(vec(tree.strands[1]).map(unwound), 10), L: even(vec(tree.strands[-1]).map(unwound), 10) };
+const eyeTo = halos[1].at.clone().add(new V(0, 0, .25));
+const vines = tree.vines.map((v) => new Line(vec(v.points)));
+const ribs = tree.ribs.map((r) => ({ ...r, points: vec(r.points) }));
+// Rib by rib, how it lies shut round the chest.
+for (const [n, r] of ribs.entries()) {
+  const row = n >> 1, step = 4.6 / (tree.ribBones - 1);
+  r.shut = [r.points[0].clone()];
+  for (let i = 1; i < tree.ribBones; i++) {
+    const a = mix(.25, 3.0, (i - 1) / (tree.ribBones - 2));
+    r.shut.push(r.shut[i - 1].clone().add(new V(r.side * Math.cos(a) * 1.05, -.10 - .05 * row, -Math.sin(a) * 1.05).multiplyScalar(step)));
+  }
+}
+// A vine winding on, like a rope round a post: what is on the trunk lies on
+// its own place there, and the rest runs straight off it, outwards, so that it
+// never goes through the wood.
+function barkAt(p) {
+  const { round, rows, top, far } = tree.bark, a = ((Math.atan2(p.x, -p.z) / (2 * Math.PI) + 1) % 1) * round, y = p.y / top * (rows - 1);
+  if (y < 0 || y > rows - 1) return 0;
+  let most = 0;
+  for (const i of [-1, 0, 1, 2]) for (const j of [0, 1]) most = Math.max(most, far[Math.min(Math.floor(y) + j, rows - 1)][(Math.floor(a) + i + round) % round]);
+  return most;
+}
+function winding(line, f, t, k) {
+  const on = mix(.11, 1, f) * line.long, long = Math.max(mix(5.2, line.long, f), on), n = tree.vineBones, thick = tree.vines[k].r;
+  const from = line.at(on), way = line.way(on), out = new V(from.x, 0, from.z).normalize();
+  const points = Array.from({ length: n }, (_, i) => {
+    const s = long * i / (n - 1);
+    if (s <= on) return line.at(s);
+    const d = s - on, loose = d * d / (d + 1.2);
+    return from.clone().addScaledVector(way, d).addScaledVector(out, loose * (.30 + .16 * Math.sin(t * 5 + k * 2 - d * .9))).add(new V(0, loose * (.16 + .20 * Math.sin(t * 3.7 + k * 1.7 - d * 1.1)), 0));
+  });
+  // Where the loose part would touch the wood it is held off it.
+  const free = points.map((_, i) => long * i / (n - 1) > on), need = points.map((p, i) => free[i] ? Math.max(0, barkAt(p) + thick * 1.1 - Math.hypot(p.x, p.z)) : 0);
+  const push = need.map((_, i) => Math.max(...need.slice(Math.max(0, i - 3), i + 4)));
+  for (let pass = 0; pass < 4; pass++) for (let i = 1; i < n - 1; i++) push[i] = Math.max(need[i], (push[i - 1] + push[i] * 2 + push[i + 1]) / 4);
+  points.forEach((p, i) => { if (free[i] && push[i]) { const r = Math.hypot(p.x, p.z); p.x *= 1 + push[i] / r; p.z *= 1 + push[i] / r; } });
+  return points;
+}
+const setSnap = (n, m) => snap[n]?.matrix.copy(m);
+const mul = (a, b) => new M4().multiplyMatrices(a, b);
+const shrink = (m, f) => mul(m, new M4().makeScale(f, f, f));
+let bloomNow = new M4(), headEyes = [], petalNow = [];
+function poseSnap(t) {
+  const up = (a = 0, b = 0) => span(t, T.rear[0] + a, T.rear[1] + b);
+  const S = mix(SMALL, BIG, up(.2, .1)), breath = Math.sin(t * 2.6) * (1 - up());
+  const hip = spine[HIP].clone().multiplyScalar(SMALL).lerp(new V(0, HIPS, 0), up(.1, 0));
+  hip.y += .05 * breath;
+  const small = spine.map((p) => p.clone().multiplyScalar(S));
+  const tail = bend(small.slice(0, HIP + 1).reverse(), tailTo, hip, (q) => ease(clamp(up(0, -.1) * 1.35 - .35 * q)));
+  const neck = bend(small.slice(HIP), bodyTo, hip, (q) => ease(clamp(up(.15, .1) * 1.5 - .5 * (1 - q))));
+  for (const p of tail) p.y = Math.max(p.y, .25);
+  const points = [...tail.reverse(), ...neck.slice(1)];
+  const f = points.map((p, i) => frameAt(p, points[Math.min(i + 1, 24)].clone().sub(points[Math.max(i - 1, 0)]).normalize(), new V(1, 0, 0), S));
+  f.forEach((m, i) => setSnap(`Spine${i + 1}`, m));
+  const carry = (i, n) => mul(mul(f[i - 1], restInv[`Spine${i}`]), rest[n]);
+  const passed = (m) => 1 - span(u.uFront.value - place(m).y, -.9, .3);
+  setSnap("Pot", carry(13, "Pot"));
+  // The heart comes to where the tree's is.
+  const chest = carry(18, "Chest"), k = up(.4, .1);
+  const heart = new V(...info.glow[0]).applyMatrix4(restInv.Chest).applyMatrix4(chest);
+  chest.premultiply(new M4().makeTranslation(egg.clone().sub(heart).multiplyScalar(k)));
+  setSnap("Chest", chest);
+  for (let i = 1; i <= 25; i++) {
+    const at = place(rest[`Fin${i}`]);
+    let near = 0;
+    spine.forEach((p, j) => { if (p.distanceTo(at) < spine[near].distanceTo(at)) near = j; });
+    const m = carry(near + 1, `Fin${i}`);
+    setSnap(`Fin${i}`, shrink(m, passed(m) * (1 - .999 * span(t, T.front[0] + .2 + i * .03, T.front[0] + 1.1 + i * .03)) + 1e-4));
+  }
+  // The head rises, looks up, then down at whoever stands below.
+  const nod = track(t, [[0, 0], [T.rear[0] + .3, -.10], [T.rear[1] - .4, .42], [3.2, .26], [4.0, .04], [4.6, -.35]]) + .035 * Math.sin(t * 3.1);
+  const turn = new M4().makeRotationX(nod);
+  const headSize = S * mix(1, .92, span(t, 3.1, 4.2));
+  const eye = new V(...info.glow[1]).setX(0).sub(place(rest.Head)).multiplyScalar(headSize).applyMatrix4(turn);
+  const offset = place(rest.Head).sub(spine[24]).multiplyScalar(S).applyMatrix4(turn);
+  const headAt = points[24].clone().add(offset);
+  headAt.add(eyeTo.clone().setX(0).sub(eye).sub(bodyTo.at(-1)).sub(offset).multiplyScalar(up(.8, .1)));
+  const sink = 1 - .45 * span(t, 3.6, 4.4);
+  const head = turn.clone().scale(new V(headSize, headSize, headSize * sink)).setPosition(headAt);
+  const onHead = (n) => mul(mul(head, restInv.Head), rest[n]);
+  setSnap("Head", head);
+  const shutting = span(t, ...T.jaw);
+  const jaw = mul(onHead("Jaw"), new M4().makeRotationX(.20 * shutting + (1 - shutting) * .03 * breath));
+  setSnap("Jaw", jaw);
+  headEyes = [1, 2].map((i) => new V(...info.glow[i]).applyMatrix4(restInv.Head).applyMatrix4(head));
+  for (const n of ["EyeR", "EyeL"]) if (rest[n]) setSnap(n, onHead(n));
+  // The vines in its mouth draw back in.
+  for (let k = 1; k <= 4; k++) for (let i = 1; i <= 10; i++) {
+    const q = (i - 1) / 9, draw = 1 - span(t, T.jaw[0] - .1, T.jaw[1] - .1);
+    const at = q * 9 * draw, a = Math.floor(at), b = Math.min(a + 1, 9);
+    const m = onHead(`Tongue${k}_${i}`);
+    m.setPosition(place(onHead(`Tongue${k}_${a + 1}`)).lerp(place(onHead(`Tongue${k}_${b + 1}`)), at - a).add(new V(.10 * Math.sin(t * 2.3 + k - q * 3) * q * draw, .10 * Math.sin(t * 2.9 + k * 2 - q * 3) * q * draw, 0)));
+    setSnap(`Tongue${k}_${i}`, shrink(m, .02 + .98 * clamp(draw * 2)));
+  }
+  // The flower rides on the back, and sits up round the neck at the end.
+  const bloom = carry(14, "Bloom");
+  bloomNow = bloom.clone();
+  setSnap("Bloom", shrink(bloom, 1 - .999 * span(t, T.front[1] - 1.2, T.front[1] - .2)));
+  const onBloom = (n) => mul(mul(bloom, restInv.Bloom), rest[n]);
+  const gone = t >= T.drop[0];
+  for (const name of ["Petals", "PetalsLine"]) snapMeshes[name].visible = !gone;
+  info.petals.forEach((p, k) => {
+    for (let i = 1; i <= p.count; i++) {
+      const q = (i - 1) / (p.count - 1), sway = .05 * q * Math.sin(t * 2.2 + k * 1.3 - q * 2) + .16 * q * Math.sin(clamp((t - 1) / 1.8) * Math.PI);
+      setSnap(`Petal${k + 1}_${i}`, mul(onBloom(`Petal${k + 1}_${i}`), new M4().makeRotationX(sway)));
+    }
+  });
+  petalNow = info.petals.map((p, k) => {
+    const row = Array.from({ length: p.count }, (_, i) => place(onBloom(`Petal${k + 1}_${i + 1}`)));
+    return { at: row[0], way: row.at(-1).clone().sub(row[0]).normalize(), long: row.at(-1).distanceTo(row[0]), top: new V().setFromMatrixColumn(onBloom(`Petal${k + 1}_2`), 2).normalize() };
+  });
+  // The four back vines draw in as the branches open.
+  for (let k = 1; k <= 4; k++) for (let i = 1; i <= 9; i++) {
+    const draw = 1 - span(t, T.ribs[0] - .6, T.ribs[0] + .9), at = (i - 1) * draw, a = Math.floor(at), b = Math.min(a + 1, 8);
+    const m = onBloom(`Vine${k}_${i}`), q = (i - 1) / 8;
+    m.setPosition(place(onBloom(`Vine${k}_${a + 1}`)).lerp(place(onBloom(`Vine${k}_${b + 1}`)), at - a).add(new V(Math.sin(t * 1.9 + k * 2 - q * 3) * .35 * q * S * draw, 0, Math.cos(t * 1.6 + k - q * 3) * .3 * q * S * draw)));
+    setSnap(`Vine${k}_${i}`, shrink(m, draw > .02 ? Math.min(1, .2 + draw) : 1e-4));
+  }
+  // The arms reach out and become the vines that wind round the trunk.
+  const reach = span(t, ...T.arms);
+  const legs = up(.1, 0);
+  for (const s of ["R", "L"]) {
+    const small_ = Array.from({ length: 10 }, (_, i) => place(rest[`Leg${s}${i + 1}`]).multiplyScalar(SMALL));
+    small_[0].add(hip.clone().sub(spine[HIP].clone().multiplyScalar(SMALL)).multiplyScalar(1 - legs));
+    const pts = small_.map((p, i) => p.lerp(legTo[s][i], legs));
+    const x = new V(1, 0, 0);
+    pts.forEach((p, i) => setSnap(`Leg${s}${i + 1}`, frameAt(p, pts[Math.min(i + 1, 9)].clone().sub(pts[Math.max(i - 1, 0)]).normalize(), x, mix(S, S * 1.08, legs))));
+    const foot = pts[9].clone().setY(0);
+    for (const n of [`Foot${s}`, `Toes${s}`]) setSnap(n, new M4().makeScale(S, S, S).setPosition(foot.clone().add(place(rest[n]).sub(place(rest[`Foot${s}`])).multiplyScalar(S))));
+  }
+  for (let k = 0; k < 4; k++) {
+    const arm = Array.from({ length: 12 }, (_, i) => onBloom(`Arm${k + 1}_${i + 1}`));
+    const v = ARMS[k], line = winding(vines[v], span(t, ...T.wrap), t, v), l = new Line(line);
+    const pts = arm.map((m, i) => {
+      const q = i / 11, p = place(m).add(new V(Math.sin(t * 2.1 + k * 1.9 - q * 3) * .75 * q * S, Math.sin(t * 1.7 + k - q * 3) * .6 * q * S, Math.cos(t * 2.4 + k * 2.3 - q * 2) * .5 * q * S));
+      const f = ease(clamp(reach * 1.3 - .3 * (1 - q)));
+      if (!f) return p;
+      // Round the trunk to its new place, not through it.
+      const to = l.at(l.long * q), a0 = Math.atan2(p.x, p.z), a1 = Math.atan2(to.x, to.z), a = a0 + Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) * f, y = mix(p.y, to.y, f);
+      const off = (barkAt(new V(Math.sin(a), Math.min(y, 8.9), Math.cos(a))) + .22) * Math.min(1, q * 5) * Math.sin(Math.PI * Math.min(f, .5)) * (1 - span(f, .85, 1));
+      const far = Math.max(mix(Math.hypot(p.x, p.z), Math.hypot(to.x, to.z), f), off);
+      return new V(Math.sin(a) * far, y, Math.cos(a) * far);
+    });
+    const own = reach >= 1, r = mix(S, S * tree.vines[v].r / ARM_R[k] / S, reach);
+    frames(pts, () => r).forEach((m, i) => setSnap(`Arm${k + 1}_${i + 1}`, own ? shrink(m, 1e-4).setPosition(0, -50, 0) : m));
+    // The mouth at its tip, which goes at the end.
+    const tipPts = own ? line : pts, tip = frames(tipPts, () => 1).at(-1);
+    const size = S * (1 - span(t, ...T.lose)) + 1e-4;
+    const hand = mul(mul(tip, new M4().makeScale(size, size, size)), mul(restInv[`Arm${k + 1}_12`], rest[`Hand${k + 1}`]));
+    setSnap(`Hand${k + 1}`, hand);
+    const chew = .16 * (1 + Math.sin(t * 6 + k * 2)) * (1 - span(t, T.lose[0] - .3, T.lose[0]));
+    setSnap(`Trap${k + 1}1`, mul(hand, new M4().makeRotationX(chew))); setSnap(`Trap${k + 1}2`, mul(hand, new M4().makeRotationX(-chew)));
+    frames(line).forEach((m, i) => put(`Vine${v}_${i}`, own ? m : shrink(m, 0).setPosition(0, -50, 0)));
+  }
+}
+const ARM_R = [.13, .13, .16, .16];
+
+// Which vine each arm becomes: those that are nearest round the trunk, so
+// that no arm has to go across it.
+const ARMS = (() => {
+  const turn = (p) => Math.atan2(p.x, p.z), arms = [1, 2, 3, 4].map((k) => { const p = place(rest[`Arm${k}_9`]); return turn(new V(p.x, 0, k > 2 ? .6 : -.6)); });
+  const to = vines.map((l, v) => turn(winding(l, 0, T.arms[1], v)[30]));
+  let best = [9999];
+  for (let n = 0; n < 256; n++) {
+    const pick = [n & 3, n >> 2 & 3, n >> 4 & 3, n >> 6];
+    if (new Set(pick).size < 4) continue;
+    const cost = pick.reduce((sum, v, k) => sum + Math.abs(Math.atan2(Math.sin(to[v] - arms[k]), Math.cos(to[v] - arms[k]))) ** 2, 0);
+    if (cost < best[0]) best = [cost, pick];
+  }
+  return best[1];
+})();
+
+function poseRibs(t) {
+  for (const [n, r] of ribs.entries()) {
+    const row = n >> 1, open = clamp((t - T.ribs[0] - row * .16) / (T.ribs[1] - T.ribs[0] - .48));
+    const from = span(t, 3.15 + row * .1, 3.75 + row * .1);
+    const pts = bend(r.shut, r.points, r.points[0], (q) => ease(clamp(open * 1.55 - .55 * q)));
+    const thick = from * mix(.42, 1, ease(open));
+    frames(pts, () => Math.max(thick, 1e-4)).forEach((m, i) => put(`Rib${n}_${i}`, from > 0 ? m : new M4().makeScale(0, 0, 0).setPosition(r.points[0])));
+  }
+}
+// The petals let go of the flower and come down round the roots.
+const random = (k) => { const x = Math.sin(k * 127.1 + 11.7) * 43758.5453; return x - Math.floor(x); };
+function posePetals(t) {
+  const ground = new M4().makeRotationY(Math.PI * (1 - u.uTwist.value));
+  const all = [...tree.skirt.map((p, i) => ["skirt", i, p]), ...tree.small.map((p, i) => ["small", i, p])];
+  for (const [kind, i, p] of all) {
+    const name = `${kind}${i}`, end = treeRest[boneAt[name]];
+    const late = T.drop[0] + (kind === "skirt" ? 0 : .15) + random(i + (kind === "small" ? 50 : 0)) * (kind === "skirt" ? .45 : .8), long = kind === "skirt" ? 1.25 : 1.7;
+    const f = clamp((t - late) / long);
+    if (t < T.drop[0] || (kind === "small" && p.falling)) { put(name, new M4().makeScale(0, 0, 0).setPosition(0, -50, 0)); continue; }
+    // It starts as one of the flower's petals, and comes round the trunk.
+    const n = kind === "skirt" ? i : Math.floor(random(i + 20) * 24), from_ = petalNow[n % petalNow.length], to = place(end);
+    const from = from_.at.clone().add(kind === "small" ? new V(random(i) - .5, random(i + 2) * 1.6 - .8, random(i + 4)) : new V());
+    const flat = kind === "skirt" ? new V(...p.tip).sub(to).setY(0).normalize() : new V(1, 0, 0);
+    const basis = (y, z) => { const x = new V().crossVectors(y, z).normalize(); return new M4().makeBasis(x, y, new V().crossVectors(x, y)); };
+    const q0 = new THREE.Quaternion().setFromRotationMatrix(mul(basis(from_.way, from_.top), basis(flat, new V(0, 1, 0)).transpose())), q1 = new THREE.Quaternion();
+    if (kind === "small") q0.setFromEuler(new THREE.Euler(random(i) * 6, random(i + 3) * 6, random(i + 5) * 6));
+    const a0 = Math.atan2(from.x, from.z), a1 = Math.atan2(to.x, to.z), g = 1 - (1 - f) * (1 - f);
+    const angle = a0 + Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) * g, r = mix(Math.hypot(from.x, from.z), Math.hypot(to.x, to.z), g) + 2.2 * Math.sin(Math.PI * g) * (1 - .4 * g);
+    const at = new V(Math.sin(angle) * r, mix(from.y, to.y, f * f * (1.6 - .6 * f)) + .8 * Math.sin(Math.PI * Math.min(1, f * 1.6)) * (1 - f), Math.cos(angle) * r);
+    const swing = Math.sin(f * Math.PI) * Math.sin(f * 9 + i * 2);
+    at.addScaledVector(new V(Math.cos(angle), 0, -Math.sin(angle)), swing * (kind === "skirt" ? .3 : .9));
+    const q = q0.slerp(q1, ease(clamp(f * 1.15 - .1))).multiply(new THREE.Quaternion().setFromAxisAngle(new V(Math.cos(i), 0, Math.sin(i)), swing * (kind === "skirt" ? .35 : 1.6)));
+    const size = kind === "skirt" ? mix(from_.long / 2.7, 1, f) : span(f, 0, .15);
+    put(name, mul(ground, new M4().compose(at, q, new V(size, size, size))));
+  }
+}
+const FIRST = 1;   // an apple
+function poseFruit(t) {
+  tree.fruit.forEach((p, i) => {
+    let m = new M4().makeScale(0, 0, 0).setPosition(0, -50, 0);
+    if (i === FIRST && t > T.leaves[1] - .4) {
+      // It hangs from the lowest branch in front, lets go, and bounces.
+      const hang = new V(-4.3, 6.75, -3.2), r = .06, grow = span(t, T.leaves[1] - .4, T.leaves[1] + .6), g = 2 * (hang.y - r) / (T.fall[1] - T.fall[0]) ** 2;
+      let y = hang.y, a = .05 * Math.sin(t * 3), x = 0;
+      if (t > T.fall[0]) {
+        let s = t - T.fall[0];
+        const down = T.fall[1] - T.fall[0];
+        y = hang.y - .5 * g * s * s;
+        if (s > down) {
+          s -= down; x = Math.min(s, 1.1); y = r;
+          for (let v = g * down * .42; v > .8; v *= .42) { const long = 2 * v / g; if (s < long) { y = r + v * s - .5 * g * s * s; break; } s -= long; }
+        }
+        a = -.9 * ease(clamp(x / 1.1));
+      } else if (t > T.fall[0] - .5) a += .16 * Math.sin((t - T.fall[0]) * 38) * span(t, T.fall[0] - .5, T.fall[0]);
+      m = mul(new M4().makeTranslation(hang.x - x * .8, y, hang.z - x * .5), new M4().makeRotationZ(a)).multiply(new M4().makeRotationY(-.35)).scale(new V(grow, grow, grow).multiplyScalar(1.35));
+    }
+    put(`fruit${i}`, m);
+  });
+}
+
+function change(t) {
+  const g = u.uGrow.value;
+  u.uFront.value = track(t, [[T.front[0], -2], [T.front[0] + 1.1, 6.2], [T.front[1] - .8, 10.6], [T.front[1], 15.5]]) + (t > T.front[1] ? 50 : 0);
+  if (t < T.front[0]) u.uFront.value = -50;
+  u.uTwist.value = span(t, ...T.twist);
+  g.fill(1);
+  u.uAntlers.value = 1 - span(t, 3.8, 4.7);
+  g[KIND.trunk] = mix(.12, 1, span(t, ...T.roots));
+  g[KIND.rib] = span(t, T.ribs[0] + .5, T.ribs[1]);
+  g[KIND.twig] = clamp((t - T.crown[0]) / (T.crown[1] - T.crown[0]));
+  g[KIND.leaf] = clamp((t - T.leaves[0]) / (T.leaves[1] - T.leaves[0]));
+  g[KIND.ribvine] = clamp((t - T.ribs[1]) / 2.2);
+  poseSnap(t); poseRibs(t); posePetals(t); poseFruit(t);
+  snapScene.visible = t < T.lose[1] + .1;
+  floor.rotation.y = Math.PI * (1 - u.uTwist.value);
+  // The heart lights bright, and the light runs up the cracks to the eyes.
+  const beat = span(t, ...T.heart), flash = beat * (1 - .45 * span(t, T.heart[1] + .2, T.heart[1] + 1.2));
+  u.uEgg.value.setRGB(1, .93, .62); u.uEggMix.value = .75 * flash;
+  u.uLit.value = clamp((t - T.lit[0]) / (T.lit[1] - T.lit[0])) * 1.1;
+  const awake = span(t, T.lit[1] - .15, T.lit[1] + .1), was = 1 - span(t, 5.4, 6.6);
+  u.uEyes.value = Math.max(.42, was, awake);
+  const heartAt = t < T.rear[1] ? new V(...info.glow[0]).applyMatrix4(restInv.Chest).applyMatrix4(snap.Chest.matrix).add(new V(0, 0, -.3)) : halos[0].at;
+  const dim = mix(.8, .5, span(t, 2, 4));
+  shine(0, dim + 1.0 * flash, heartAt, mix(SMALL * .75, .8 + .55 * flash, span(t, .8, 3)), ORANGE);
+  const blaze = awake * (1 - .5 * span(t, T.lit[1] + .2, T.lit[1] + 1));
+  for (const i of [1, 2]) shine(i, t < 4.4 ? .8 : mix(.3, 1, u.uEyes.value) + blaze, t < 4.3 ? headEyes[i - 1].clone().add(new V(0, 0, -.2)) : halos[i].at, (t < 4.3 ? .8 : 1) + 1.4 * blaze, ORANGE);
+  // The camera stays with its face while the legs wind up below.
+  const face = t < 4.3 ? headEyes[0].clone().add(headEyes[1]).multiplyScalar(.5) : new V(0, 11.8, -1.6);
+  const stay = track(t, [[0, .35], [1.6, .45], [2.8, .28], [6.0, .28], [7.0, .15], [8, 0]]);
+  const base = new V(0, track(t, [[0, 3.6], [1.0, 3.8], [2.7, 6.6], [6.0, 6.9], [7.6, 9.4]]), track(t, [[0, -1.6], [2.6, -.3]]));
+  const aim = base.lerp(face, stay);
+  return { azimuth: track(t, [[0, 56], [.8, 54], [3.2, 26], [6.0, 10], [8.5, -6], [10.6, 6], [13, 10]]), elevation: track(t, [[0, 9], [2.8, 4], [6, 5], [8, 6]]),
+    distance: track(t, [[0, 27], [.6, 27], [2.6, 43], [4.2, 40], [5.8, 41], [7.6, 52], [9.6, 51], [10.6, 45], [11.4, 47], [12.2, 51]]), aim };
+}
+
+// ---- The end: light, then glitter ----
+const E = { red: [.7, 1.7], white: [1.9, 2.8], dusk: [.7, 3.0], lit: [2.5, 3.5], vines: [3.1, 4.4], leaves: [3.4, 5.0], fly: 4.9, spin: [5.2, 10.0], wood: [6.2, 8.4], gone: [8.3, 10.7], end: 13.4 };
+let glitter;
+if (job.film === "vanish") {
+  // Evenly over the tree: by the size of its triangles.
+  const g = tree.groups.skin, v = new Float32Array(bin, ...g.v), f = new Uint32Array(bin, ...g.f), N = 14000, sum = new Float64Array(f.length / 3);
+  let all = 0;
+  for (let i = 0; i < sum.length; i++) {
+    const [a, b, c] = [0, 1, 2].map((k) => f[i * 3 + k] * g.stride), kind = Math.round(v[a + 17]);
+    const x1 = v[b] - v[a], y1 = v[b + 1] - v[a + 1], z1 = v[b + 2] - v[a + 2], x2 = v[c] - v[a], y2 = v[c + 1] - v[a + 1], z2 = v[c + 2] - v[a + 2];
+    const much = kind === KIND.leaf ? .22 : kind === KIND.skirt ? .5 : [0, 1, 2, 4, 5].includes(kind) ? 1 : 0;
+    sum[i] = all += much * Math.hypot(y1 * z2 - z1 * y2, z1 * x2 - x1 * z2, x1 * y2 - y1 * x2);
+  }
+  const pos = new Float32Array(N * 3), more = new Float32Array(N * 4);
+  for (let i = 0, k = 1; i < N; i++, k++) {
+    let lo = 0, hi = sum.length - 1;
+    const want = random(k * 1.37) * all;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (sum[m] < want) lo = m + 1; else hi = m; }
+    const at = f[lo * 3] * g.stride, kind = Math.round(v[at + 17]), leaf = kind === KIND.leaf || kind === KIND.skirt;
+    pos.set([v[at], v[at + 1], v[at + 2]], i * 3);
+    const y = v[at + 1];
+    // When it breaks off: with its leaf, or as the wood under it goes.
+    const when = leaf ? E.fly + v[at + 18] * 3.1 + random(k + .2) * 1.2 : mix(E.gone[0], E.gone[1], clamp((y * 1.1 / 20.5 + .08) / 1.16)) + (random(k + .7) - .5) * .5;
+    more.set([when, random(k + .3), random(k + .9) < .38 ? 1 : 0, leaf ? 1 : 0], i * 4);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("more", new THREE.BufferAttribute(more, 4));
+  const star = document.createElement("canvas");
+  star.width = star.height = 64;
+  const s = star.getContext("2d"), fade = s.createRadialGradient(32, 32, 0, 32, 32, 32);
+  for (const [at, a] of [[0, 1], [.12, .95], [.28, .25], [.6, .05], [1, 0]]) fade.addColorStop(at, `rgba(255,255,255,${a})`);
+  s.fillStyle = fade; s.fillRect(0, 0, 64, 64);
+  s.globalCompositeOperation = "lighter";
+  for (const turn of [0, 1]) for (let i = 0; i < 64; i++) { const a = (1 - Math.abs(i - 32) / 32) ** 2; s.fillStyle = `rgba(255,255,255,${a})`; turn ? s.fillRect(31, i, 2, 1) : s.fillRect(i, 31, 1, 2); }
+  glitter = new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms: { ...u, uT: { value: 0 }, map: { value: new THREE.CanvasTexture(star) }, uPx: { value: job.height / 750 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: SHARED + `attribute vec4 more; uniform float uT, uPx; varying vec4 vC;
+      void main() {
+        float age = uT - more.x, life = 1.7 + 1.9 * more.y;
+        vec3 p = body(position);
+        float s1 = fract(more.y * 473.3), s2 = fract(more.y * 917.7), s3 = fract(more.y * 131.1);
+        float t = max(age, 0.), a = atan(p.z, p.x + 1e-5) + t * (1.5 - .5 * t / life) * (.6 + .8 * s1), r = length(p.xz);
+        r = r + (1. - exp(-t * 1.6)) * (.5 + 3.4 * s2) * (more.w > .5 ? .35 : 1.) + t * .25;
+        p = vec3(cos(a) * r, p.y + t * (.5 + 1.9 * s3) + .35 * t * t, sin(a) * r);
+        float on = step(0., age) * (1. - smoothstep(.45, 1., age / life));
+        float wink = .35 + .65 * pow(abs(sin(uT * (3. + 5. * s1) + more.y * 40.)), 2.);
+        vC = vec4(more.z > .5 ? vec3(1., .58, .08) : vec3(.92, .97, 1.), on * wink);
+        vec4 mv = viewMatrix * vec4(p, 1.);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = on <= 0. ? 0. : uPx * (more.z > .5 ? 640. : 430.) * (.35 + .9 * s1 * s1) * (.5 + .6 * wink) / -mv.z;
+      }`,
+    fragmentShader: `uniform sampler2D map; varying vec4 vC; void main() { gl_FragColor = vec4(vC.rgb, vC.a * texture2D(map, gl_PointCoord).a); }`,
+  }));
+  glitter.frustumCulled = false;
+  scene.add(glitter);
+  // No fruit is left by now, and no leaf still in the air.
+  tree.fruit.forEach((_, i) => put(`fruit${i}`, new M4().makeScale(0, 0, 0).setPosition(0, -50, 0)));
+  tree.small.forEach((p, i) => { if (p.falling) put(`small${i}`, new M4().makeScale(0, 0, 0).setPosition(0, -50, 0)); });
+}
+function vanish(t) {
+  const red = span(t, ...E.red), white = span(t, ...E.white), pulse = 1 + .10 * Math.sin(t * 9) * red * (1 - white);
+  u.uEgg.value.setRGB(1, .10, .03).lerp(WHITE, white);
+  u.uEggMix.value = red;
+  const w = u.uWhite.value, at = (k, a) => { w[KIND[k]] = clamp((t - a[0]) / (a[1] - a[0])); };
+  at("vine", E.vines); at("ribvine", E.vines); at("leaf", E.leaves); at("skirt", [3.8, 5.2]); at("small", [3.8, 5.2]);
+  at("trunk", E.wood); at("rib", E.wood); at("twig", E.wood);
+  const lit = clamp((t - E.lit[0]) / (E.lit[1] - E.lit[0]));
+  u.uLitWhite.value = 0; u.uLit.value = 1.1;
+  if (t > E.lit[0]) { u.uLitWhite.value = 1; u.uLit.value = lit * 1.1; }
+  u.uFly.value = t > E.fly ? t - E.fly : -1;
+  const f = clamp((t - E.spin[0]) / (E.spin[1] - E.spin[0]));
+  u.uSpin.value = 15 * f * f * f + 2.0 * f * f;
+  u.uThin.value = f * f * (3 - 2 * f);
+  u.uGone.value = t < E.gone[0] - .2 ? -1 : mix(-.10, 1.12, (t - E.gone[0]) / (E.gone[1] - E.gone[0]));
+  const dark = span(t, ...E.dusk) * (1 - span(t, 12.3, 13.5));
+  scene.background.copy(DAY).lerp(DUSK, dark); scene.fog.color.copy(scene.background);
+  sky.intensity = mix(2.5, .62, dark); sun.intensity = mix(1.9, .35, dark);
+  sky.color.setRGB(1, 1, 1).lerp(new THREE.Color(.55, .80, 1), dark);
+  const left = 1 - span(t, 9.0, 9.9), colour = ORANGE.clone().lerp(RED, red).lerp(WHITE, white);
+  const thin = mix(1, .16, u.uThin.value);
+  shine(0, (.6 + .5 * red + .5 * white) * pulse * left, egg.clone().multiply(new V(thin, 1.04, thin)).add(new V(0, 0, -.5)), (1 + .35 * red + .5 * white) * pulse, colour);
+  for (const i of [1, 2]) shine(i, (.9 + .5 * white) * (1 - span(t, 6.2, 7.4)), halos[i].at, 1 + .4 * white, colour);
+  glitter.material.uniforms.uT.value = t;
+  return { azimuth: track(t, [[0, 8], [3, 0], [9, -14], [13.4, -18]]), elevation: track(t, [[0, 5], [9, 3], [13, 3]]), distance: track(t, [[0, 50], [2.2, 44], [4.6, 50], [8, 54], [13, 54]]), aim: new V(0, track(t, [[0, 9.4], [4.6, 9.4], [8, 10], [11, 11.2]]), 0) };
+}
+
+const film = { change, vanish }[job.film];
+// What is white glows, once it is dusk.
+const target = new THREE.WebGLRenderTarget(job.width, job.height, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, target), glowing = new UnrealBloomPass(new THREE.Vector2(job.width / 2, job.height / 2), 0, .5, .8);
+composer.addPass(new RenderPass(scene, camera)); composer.addPass(glowing); composer.addPass(new OutputPass());
+for (const [i, t] of job.times.entries()) {
+  const view = { ...film(t), ...job.view };
+  const a = view.azimuth * Math.PI / 180, e = view.elevation * Math.PI / 180, d = view.distance, aim = Array.isArray(view.aim) ? new V(...view.aim) : view.aim;
+  scene.fog.near = d + 4; scene.fog.far = d + 26;
+  camera.position.set(aim.x + d * Math.cos(e) * Math.sin(a), Math.max(.4, aim.y + d * Math.sin(e)), aim.z - d * Math.cos(e) * Math.cos(a));
+  camera.lookAt(aim);
+  if (job.film === "vanish") { glowing.strength = .2 * span(t, ...E.dusk); composer.render(); } else renderer.render(scene, camera);
+  if (job.lines && job.film === "change") await fetch("/lines", { method: "POST", body: JSON.stringify({ t, vines: vines.map((_, v) => Array.from({ length: tree.vineBones }, (_, k) => place(treeBones[boneAt[`Vine${v}_${k}`]].matrixWorld).toArray())) }) });
+  const blob = await new Promise((r) => renderer.domElement.toBlob(r, "image/jpeg", .96));
+  await fetch(`/frame/${i}`, { method: "POST", body: blob });
+}
+await fetch("/done", { method: "POST" });
+</script>
+<script>
+  window.addEventListener("error", (e) => fetch("/error", { method: "POST", body: String(e.message) + " " + (e.error?.stack ?? "") }));
+  window.addEventListener("unhandledrejection", (e) => fetch("/error", { method: "POST", body: String(e.reason?.stack ?? e.reason) }));
+  const say = console.error; console.error = (...a) => { fetch("/log", { method: "POST", body: a.join(" ") }); say(...a); };
+</script>
+</body>
+</html>

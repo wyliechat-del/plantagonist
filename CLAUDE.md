@@ -74,6 +74,10 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   tail's tip, which isn't over the hips: `Rig.solve` takes how far back it is. `scripts/models/petal_clearance.py
   walk|bite|fly|sleep` measures its
   vines against its petals; run it after changing either.
+- The level 7 tree is not in the game yet. `tree_options.py` option 7 is its
+  look, `tree_change.py` splits it into parts that move, and
+  `preview/tree-film.py` films its change and its end (`tree-film.html` holds
+  the motion). It has over a million triangles, so the game needs a lighter one.
 - What can be aimed at on a plant is `Plants.bodies` (balls per level over its
   look's body, neck and head); change it when a look changes shape. Bites
   and melee power ups reach an oval on the ground per level that turns with
