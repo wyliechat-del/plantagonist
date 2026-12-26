@@ -1,6 +1,6 @@
 --[[
 	The HUD: the tree ring stat bar (level name, rings, progress to the next
-	level), pop-up messages and a full-screen flash.
+	level) and pop-up messages.
 	Values come from attributes the server sets on the local Player.
 ]]
 
@@ -23,7 +23,6 @@ local levelLabel: TextLabel
 local fill: Frame
 local fertiliserBadge: TextLabel
 local messages: Frame
-local flashFrame: Frame
 local nextOrder = 0
 
 local MESSAGE_COLOURS = {
@@ -110,12 +109,6 @@ function Hud.message(text: string, kind: string?)
 	for index = 1, #labels - 4 do
 		labels[index]:Destroy()
 	end
-end
-
--- A white flash over the whole screen (taking root).
-function Hud.flash()
-	flashFrame.BackgroundTransparency = 0
-	TweenService:Create(flashFrame, TweenInfo.new(1.5), { BackgroundTransparency = 1 }):Play()
 end
 
 local function updateScale(scale: UIScale)
@@ -212,14 +205,6 @@ function Hud.start()
 			"UIListLayout",
 			{ SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }
 		),
-	})
-
-	flashFrame = Ui.make("Frame", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.new(1, 1, 1),
-		BackgroundTransparency = 1,
-		ZIndex = 10,
-		Parent = gui,
 	})
 
 	for _, name in { "Rings", "Level", "LevelName", "Fertilised" } do

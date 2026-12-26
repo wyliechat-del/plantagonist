@@ -1,20 +1,27 @@
 --[[
-	Taking root: at `Levels.rootRings` (80) rings a player can choose to root as a Deciduodocus.
-	The tree stands for about 2 minutes, drops fruit every 20 seconds and
-	counts on the Treederboard (the Trees column of the player list).
+	Taking root: at `Levels.rootRings` (80) rings a player can choose to become
+	a Deciduodocus (Config/Deciduodocus). It counts on the Treederboard (the
+	Trees column of the player list).
 
-	After rooting, the player watches the tree grow and drop its first fruit
-	(their plant is hidden and safe meanwhile). Then they press Respawn, or
-	wait `watchSeconds`, and start again as a Seedling with a fruit to eat.
+	The server only says that a tree stands somewhere and since when: a tagged
+	model with an invisible trunk. Every player's game shows the change, the
+	tree and its end from that (client Controllers/Trees).
+
+	The player's plant is hidden and safe. Once the change is over they look
+	round the tree, can shake fruit out of it (Drop Fruit), and stay until
+	they press Respawn; then they start again as a Seedling with a fruit to
+	eat. The tree stands `standSeconds` more, turns to light and is gone.
 ]]
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Environment = require(ReplicatedStorage.Shared.Config.Environment)
+local Config = require(ReplicatedStorage.Shared.Config.Deciduodocus)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
+local RootingRules = require(ReplicatedStorage.Shared.Rules.Rooting)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local Data = require(script.Parent.Data)
@@ -28,98 +35,179 @@ local Util = require(script.Parent.Util)
 
 local Rooting = {}
 
-local Rule = Environment.Rooting
+local Rule = Config.game
+
+type Tree = {
+	model: Model,
+	base: Vector3,
+	plant: Plants.Plant,
+	-- When its change is over, when its player left it, and the last press of
+	-- Drop Fruit.
+	grownAt: number,
+	leftAt: number?,
+	droppedAt: number?,
+	-- Its fruit lying about.
+	fruit: number,
+}
+
 local folder: Folder
-local trees: { Model } = {}
+local trees: { Tree } = {}
+
+local function treeOf(plant: Plants.Plant): Tree?
+	for _, tree in trees do
+		if tree.plant == plant and tree.leftAt == nil then
+			return tree
+		end
+	end
+	return nil
+end
 
 local function tooClose(position: Vector3): boolean
 	for _, tree in trees do
-		if
-			tree.Parent
-			and Util.flatDistance(tree:GetPivot().Position, position) < Rule.minTreeSpacing
-		then
+		if Util.flatDistance(tree.base, position) < Rule.minTreeSpacing then
 			return true
 		end
 	end
 	return false
 end
 
-local function buildTree(position: Vector3, owner: string): Model
+-- The ground right under the plant: `MapBuilder.groundY` looks from the sky
+-- and can miss the terrain (see Known traps).
+local function groundUnder(position: Vector3): Vector3
+	local hit = workspace:Raycast(position, Vector3.new(0, -60, 0), MapBuilder.raycastParams())
+	local y = if hit then hit.Position.Y else MapBuilder.groundY(position.X, position.Z)
+	return Vector3.new(position.X, y, position.Z)
+end
+
+-- What plants bump into, and what the players' games build the tree on. The
+-- legs wind half a turn, so its face ends up looking the other way than the
+-- plant did.
+local function buildTree(plant: Plants.Plant, base: Vector3, now: number): Model
+	local look = plant.root.CFrame.LookVector
+	local flat = Vector3.new(-look.X, 0, -look.Z)
+	flat = if flat.Magnitude > 0.01 then flat.Unit else Vector3.zAxis
 	local model = Instance.new("Model")
-	model.Name = `{owner}'s {Rule.name}`
+	model.Name = `{plant.name}'s {Config.name}`
 	local trunk = Util.part({
 		Name = "Trunk",
 		Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(Rule.trunkHeight, 6, 6),
-		CFrame = CFrame.new(position + Vector3.new(0, Rule.trunkHeight / 2, 0))
+		Size = Vector3.new(Rule.trunkHeight, Rule.trunkRadius * 2, Rule.trunkRadius * 2),
+		CFrame = CFrame.new(base + Vector3.new(0, Rule.trunkHeight / 2, 0))
 			* CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(120, 85, 50),
-		Material = Enum.Material.Wood,
-		Parent = model,
-	})
-	Util.part({
-		Name = "Crown",
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.one * Rule.crownSize,
-		Position = position + Vector3.new(0, Rule.trunkHeight, 0),
-		Color = Color3.fromRGB(230, 150, 50),
-		Material = Enum.Material.Grass,
+		Transparency = 1,
+		CastShadow = false,
+		-- Not until the change is over: plants may stand there now.
 		CanCollide = false,
 		Parent = model,
 	})
 	model.PrimaryPart = trunk
-	model.Parent = folder
-	Util.label(trunk, model.Name, Rule.trunkHeight / 2 + Rule.crownSize / 2 + 2)
+	model:SetAttribute("Frame", CFrame.lookAt(base, base + flat))
+	model:SetAttribute("GrowAt", now)
+	model:SetAttribute("OwnerId", if plant.player then plant.player.UserId else 0)
+	Util.label(trunk, model.Name, Rule.labelHeight - Rule.trunkHeight / 2)
 	local label = trunk:FindFirstChild("Label") :: BillboardGui?
 	if label then
+		-- The trunk lies on its side, so the label goes by the world's up.
+		label.StudsOffset = Vector3.zero
+		label.StudsOffsetWorldSpace = Vector3.new(0, Rule.labelHeight - Rule.trunkHeight / 2, 0)
 		label.MaxDistance = 300
 	end
+	CollectionService:AddTag(model, Config.tag)
+	model.Parent = folder
 	return model
 end
 
--- Grows a new tree from tiny to full size, then drops its first fruit.
--- Keeps the trunk standing on the ground (scaling keeps the trunk's centre).
-local function standOnGround(tree: Model, ground: Vector3)
-	local pivot = tree:GetPivot()
-	local trunk = tree.PrimaryPart :: BasePart
-	-- The trunk is a cylinder on its side, so its height is Size.X.
-	local bottom = pivot.Position.Y - trunk.Size.X / 2
-	tree:PivotTo(pivot + Vector3.new(0, ground.Y - bottom, 0))
-end
-
-local function growTree(tree: Model, ground: Vector3)
-	tree:ScaleTo(Rule.growStartScale)
-	standOnGround(tree, ground)
-	task.spawn(function()
-		for step = 1, Rule.growSteps do
-			task.wait(Rule.growSeconds / Rule.growSteps)
-			if tree.Parent == nil then
-				return
-			end
-			local share = step / Rule.growSteps
-			tree:ScaleTo(Rule.growStartScale + (1 - Rule.growStartScale) * share)
-			standOnGround(tree, ground)
+local function dropFruit(tree: Tree, wanted: number)
+	for _ = 1, RootingRules.fruitLeft(Rule, wanted, tree.fruit) do
+		tree.fruit += 1
+		local fell = Pickups.dropFromTree(tree.base, Rule, function()
+			tree.fruit -= 1
+		end)
+		if not fell then
+			tree.fruit -= 1
 		end
-		Pickups.dropRandomFruit(ground)
-	end)
+	end
 end
 
--- Stops watching the tree: the player starts again as a Seedling.
-local function finishWatching(plant: Plants.Plant)
+-- Whether its player is still there, as this tree.
+local function watched(tree: Tree): boolean
+	return tree.leftAt == nil and tree.plant.alive and tree.plant.watchingTree
+end
+
+local function clearWatch(player: Player)
+	for _, name in { "WatchTree", "RespawnReadyAt", "FruitReadyAt" } do
+		player:SetAttribute(name, nil)
+	end
+end
+
+-- The player leaves the tree and starts again as a Seedling.
+local function leave(plant: Plants.Plant)
 	if not plant.watchingTree then
 		return
+	end
+	local tree = treeOf(plant)
+	if tree then
+		tree.leftAt = Plants.now()
 	end
 	plant.watchingTree = false
 	PlantModel.setHidden(plant.model, false)
 	local player = plant.player
 	if player then
-		player:SetAttribute("WatchTree", nil)
-		player:SetAttribute("RespawnReadyAt", nil)
+		clearWatch(player)
 	end
 	Plants.respawn(plant, "rooted")
 	for _ = 1, Rule.respawnFruit do
 		Pickups.dropRandomFruit(plant.root.Position)
 	end
+end
+
+-- The life of a tree, from its change to its end.
+local function live(tree: Tree)
+	local model = tree.model
+	local change = Config.change
+	task.wait(change.fall[1])
+	dropFruit(tree, 1)
+	task.wait(math.max(tree.grownAt - Plants.now(), 0))
+	local trunk = model.PrimaryPart
+	if trunk then
+		trunk.CanCollide = true
+	end
+	local nextFruit = Plants.now() + Rule.fruitEverySeconds
+	while true do
+		task.wait(0.5)
+		local now = Plants.now()
+		if tree.leftAt == nil and not watched(tree) then
+			-- Its player left the game, or reset their character.
+			tree.leftAt = now
+			local player = tree.plant.player
+			if player and player.Parent then
+				clearWatch(player)
+			end
+		end
+		local goes = RootingRules.goesAt(Rule, tree.grownAt, tree.leftAt)
+		if goes and now >= goes then
+			break
+		end
+		if now >= nextFruit then
+			nextFruit = now + Rule.fruitEverySeconds
+			dropFruit(tree, Util.roll(Rule.fruitMin, Rule.fruitMax))
+		end
+	end
+	model:SetAttribute("VanishAt", Plants.now())
+	local label = trunk and trunk:FindFirstChild("Label")
+	if label then
+		label:Destroy()
+	end
+	task.wait(Config.vanish.gone[1])
+	if trunk then
+		trunk.CanCollide = false
+	end
+	task.wait(Config.vanish.seconds - Config.vanish.gone[1] + 0.5)
+	local index = table.find(trees, tree)
+	if index then
+		table.remove(trees, index)
+	end
+	model:Destroy()
 end
 
 local function root(player: Player)
@@ -136,8 +224,17 @@ local function root(player: Player)
 		Effects.notify(player, "Too close to another tree. Find some space!", "info")
 		return
 	end
-	local ground = Vector3.new(position.X, MapBuilder.groundY(position.X, position.Z), position.Z)
-	local tree = buildTree(ground, plant.name)
+	local now = Plants.now()
+	local base = groundUnder(position)
+	local tree: Tree = {
+		model = buildTree(plant, base, now),
+		base = base,
+		plant = plant,
+		grownAt = now + Config.change.seconds,
+		leftAt = nil,
+		droppedAt = nil,
+		fruit = 0,
+	}
 	table.insert(trees, tree)
 
 	local stats = player:FindFirstChild("leaderstats")
@@ -146,51 +243,44 @@ local function root(player: Player)
 		count.Value += 1
 	end
 	Data.count(player, "rooted")
-	Log.event(player, "Rooted", math.floor(Plants.now() - plant.spawnedAt))
-	Effects.notifyAll(`{plant.name} took root as a {Rule.name}!`, "event")
-	Effects.sendAll("flash", { position = ground })
-	Effects.sound("choir", ground)
+	Log.event(player, "Rooted", math.floor(now - plant.spawnedAt))
+	Effects.notifyAll(`{plant.name} took root as a {Config.name}!`, "event")
 
-	-- Watch the tree grow: the plant is hidden, held still and safe.
-	local now = Plants.now()
+	-- The plant is hidden, held still and safe while its player is the tree.
 	plant.watchingTree = true
 	plant.root.Anchored = true
 	PlantModel.setHidden(plant.model, true)
-	player:SetAttribute("WatchTree", ground + Vector3.new(0, Rule.trunkHeight / 2, 0))
-	player:SetAttribute("RespawnReadyAt", now + Rule.growSeconds)
+	player:SetAttribute("RespawnReadyAt", tree.grownAt)
+	player:SetAttribute("FruitReadyAt", tree.grownAt)
+	player:SetAttribute("WatchTree", base)
 	Plants.sync(plant)
-	growTree(tree, ground)
-	task.delay(Rule.watchSeconds, function()
-		finishWatching(plant)
-	end)
+	task.spawn(live, tree)
+end
 
-	task.spawn(function()
-		local ends = os.clock() + Rule.treeSeconds
-		while os.clock() < ends do
-			task.wait(Rule.fruitEverySeconds)
-			if tree.Parent == nil then
-				return
-			end
-			for _ = 1, Util.roll(Rule.fruitMin, Rule.fruitMax) do
-				Pickups.dropRandomFruit(ground)
-			end
-		end
-		local index = table.find(trees, tree)
-		if index then
-			table.remove(trees, index)
-		end
-		tree:Destroy()
-	end)
+local function shake(player: Player)
+	local plant = Plants.forPlayer(player)
+	local tree = plant and treeOf(plant)
+	if tree == nil then
+		return
+	end
+	local now = Plants.now()
+	if RootingRules.canDrop(Rule, now, tree.grownAt, tree.droppedAt, watched(tree)) then
+		tree.droppedAt = now
+		player:SetAttribute("FruitReadyAt", now + Rule.buttonSeconds)
+		tree.model:SetAttribute("ShakeAt", now)
+		dropFruit(tree, Rule.buttonFruit)
+	end
 end
 
 function Rooting.start()
 	folder = Util.folder("Trees")
 	Remotes.event("Root").OnServerEvent:Connect(root)
+	Remotes.event("DropFruit").OnServerEvent:Connect(shake)
 	Remotes.event("Respawn").OnServerEvent:Connect(function(player)
 		local plant = Plants.forPlayer(player)
 		local ready = player:GetAttribute("RespawnReadyAt")
 		if plant and type(ready) == "number" and Plants.now() >= ready then
-			finishWatching(plant)
+			leave(plant)
 		end
 	end)
 end

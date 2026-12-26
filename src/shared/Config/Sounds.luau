@@ -92,6 +92,16 @@ Sounds.ids = table.freeze({
 	-- The plant laugh, for the laugh animation to come (build 26C). Nothing
 	-- plays it yet.
 	laugh = "rbxassetid://89425134113608",
+	-- The Deciduodocus (level 7, Wylie, 2026-12-26; when each plays is in
+	-- Config/Deciduodocus.sounds): the three sounds of its change, then at its
+	-- end the mantis's angels, the twinkle of the white leaves and the
+	-- thunder as the dark cloud goes.
+	treeGrow1 = "rbxassetid://9126263691",
+	treeGrow2 = "rbxassetid://9120838740",
+	treeGrow3 = "rbxassetid://9120823426",
+	treeAngel = "rbxassetid://121538758381608",
+	treeTwinkle = "rbxassetid://1844100675",
+	treeThunder = "rbxassetid://133858804746399",
 	-- The farm gate's chain when a plant bumps the gate (Map.Grassland
 	-- .gate): the Creator Store's "chains_rattle" by lucasc0 (4 s; only
 	-- the first `chainSoundSeconds` play), Wylie's pick in build 25R. Our

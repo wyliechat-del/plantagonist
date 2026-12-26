@@ -74,10 +74,16 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   tail's tip, which isn't over the hips: `Rig.solve` takes how far back it is. `scripts/models/petal_clearance.py
   walk|bite|fly|sleep` measures its
   vines against its petals; run it after changing either.
-- The level 7 tree is not in the game yet. `tree_options.py` option 7 is its
-  look, `tree_change.py` splits it into parts that move, and
-  `preview/tree-film.py` films its change and its end (`tree-film.html` holds
-  the motion). It has over a million triangles, so the game needs a lighter one.
+- Deciduodocus (level 7, the tree) is `build_deciduodocus.py` (a light copy of
+  `tree_options.py` option 7), `deciduodocus_config.py` and
+  `Rules/DeciduodocusMotion`: its change and its end, worked out from the time
+  alone. Bones can't change size, so what grows sits in a cage of three or
+  four bones; each row of the trunk must turn by its own angle, or the legs
+  dent as they wind. `Services/Rooting` only says where a tree stands and
+  since when; the client's `Controllers/Trees` shows it, the dark cloud and
+  the camera. `preview/tree-game.py` films the game's own model and motion
+  (`tree-film.py` made the films Wylie approved), and
+  `vine_clearance.py` measures its vines against its trunk.
 - What can be aimed at on a plant is `Plants.bodies` (balls per level over its
   look's body, neck and head); change it when a look changes shape. Bites
   and melee power ups reach an oval on the ground per level that turns with

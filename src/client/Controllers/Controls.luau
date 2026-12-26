@@ -23,7 +23,6 @@ local UserInputService = game:GetService("UserInputService")
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
 local ControlsConfig = require(ReplicatedStorage.Shared.Config.Controls)
 local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
-local Environment = require(ReplicatedStorage.Shared.Config.Environment)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
@@ -47,6 +46,7 @@ local boostDots: { Frame } = {}
 local defenceBadges: { TextLabel } = {}
 local rootButton: TextButton
 local respawnButton: TextButton
+local fruitButton: TextButton
 -- The attack slot that the next click uses, if any.
 local primedSlot: number? = nil
 
@@ -351,7 +351,14 @@ local function refreshSlots()
 	local watching = typeof(player:GetAttribute("WatchTree")) == "Vector3"
 	local readyAt = player:GetAttribute("RespawnReadyAt")
 	rootButton.Visible = rings >= Levels.rootRings and not watching
-	respawnButton.Visible = watching and type(readyAt) == "number" and now >= readyAt
+	local ready = watching and type(readyAt) == "number" and now >= readyAt
+	respawnButton.Visible = ready
+	fruitButton.Visible = ready
+	local fruitAt = player:GetAttribute("FruitReadyAt")
+	local wait = if type(fruitAt) == "number" then math.ceil(fruitAt - now) else 0
+	fruitButton.Text = if wait > 0 then `DROP FRUIT ({wait})` else "DROP FRUIT"
+	fruitButton.BackgroundColor3 =
+		Ui.colour(if wait > 0 then ControlsConfig.waitColour else ControlsConfig.fruitColour)
 end
 
 local function buildButtons()
@@ -418,7 +425,7 @@ local function buildButtons()
 	respawnButton = Ui.make("TextButton", {
 		Name = "Respawn",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -24),
+		Position = UDim2.new(0.5, 112, 1, -24),
 		Size = UDim2.fromOffset(200, 54),
 		BackgroundColor3 = Color3.fromRGB(70, 160, 70),
 		Text = "RESPAWN",
@@ -430,6 +437,23 @@ local function buildButtons()
 	}, { Ui.corner(UDim.new(0, 14)), Ui.stroke(Color3.new(0, 0, 0), 2) })
 	respawnButton.Activated:Connect(function()
 		Remotes.event("Respawn"):FireServer()
+	end)
+
+	fruitButton = Ui.make("TextButton", {
+		Name = "DropFruit",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, -112, 1, -24),
+		Size = UDim2.fromOffset(200, 54),
+		BackgroundColor3 = Ui.colour(ControlsConfig.fruitColour),
+		Text = "DROP FRUIT",
+		TextScaled = true,
+		Font = Enum.Font.GothamBlack,
+		TextColor3 = Color3.new(1, 1, 1),
+		Visible = false,
+		Parent = Hud.gui(),
+	}, { Ui.corner(UDim.new(0, 14)), Ui.stroke(Color3.new(0, 0, 0), 2) })
+	fruitButton.Activated:Connect(function()
+		Remotes.event("DropFruit"):FireServer()
 	end)
 end
 
@@ -469,34 +493,6 @@ local function updateHighlight()
 	highlight.Enabled = target ~= nil
 end
 
--- After rooting, the camera circles the new tree until the player respawns.
--- Only hands the camera back if it was this that took it (build 26Y: the
--- vine pull camera is Scriptable too).
-local treeCameraOn = false
-local function updateTreeCamera(started: number)
-	local camera = workspace.CurrentCamera
-	local tree = player:GetAttribute("WatchTree")
-	if camera == nil then
-		return
-	end
-	if typeof(tree) ~= "Vector3" then
-		if treeCameraOn then
-			treeCameraOn = false
-			camera.CameraType = Enum.CameraType.Custom
-			local character = player.Character
-			camera.CameraSubject = character and character:FindFirstChildOfClass("Humanoid")
-		end
-		return
-	end
-	local rule = Environment.Rooting
-	treeCameraOn = true
-	camera.CameraType = Enum.CameraType.Scriptable
-	local angle = math.rad((os.clock() - started) * rule.cameraDegreesPerSecond)
-	local offset = Vector3.new(math.cos(angle), 0, math.sin(angle)) * rule.cameraDistance
-	local eye = tree + offset + Vector3.new(0, rule.cameraHeight, 0)
-	camera.CFrame = CFrame.lookAt(eye, tree)
-end
-
 function Controls.start()
 	buildButtons()
 	highlight = Ui.make("Highlight", {
@@ -508,7 +504,9 @@ function Controls.start()
 		Parent = workspace,
 	})
 
-	for _, name in { "AttackSlots", "DefenceSlots", "Rings", "LockoutUntil", "WatchTree" } do
+	for _, name in
+		{ "AttackSlots", "DefenceSlots", "Rings", "LockoutUntil", "WatchTree", "FruitReadyAt" }
+	do
 		player:GetAttributeChangedSignal(name):Connect(refreshSlots)
 	end
 	for index = 1, 3 do
@@ -527,6 +525,7 @@ function Controls.start()
 	end
 	local biteKey = (Enum.KeyCode :: any)[ControlsConfig.biteKey]
 	local rootKey = (Enum.KeyCode :: any)[ControlsConfig.rootKey]
+	local fruitKey = (Enum.KeyCode :: any)[ControlsConfig.fruitKey]
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
 			return
@@ -538,6 +537,8 @@ function Controls.start()
 				clickAt(ray, false)
 				refreshSlots()
 			end
+		elseif input.KeyCode == fruitKey and fruitButton.Visible then
+			Remotes.event("DropFruit"):FireServer()
 		elseif input.KeyCode == rootKey then
 			Remotes.event("Root"):FireServer()
 		elseif slotKeys[input.KeyCode] then
@@ -558,12 +559,7 @@ function Controls.start()
 	end)
 
 	local lastRefresh = 0
-	local watchStarted = os.clock()
-	player:GetAttributeChangedSignal("WatchTree"):Connect(function()
-		watchStarted = os.clock()
-	end)
 	RunService.RenderStepped:Connect(function()
-		updateTreeCamera(watchStarted)
 		updateHighlight()
 		-- Timers (venom, mantis) run out without an attribute change.
 		local now = os.clock()

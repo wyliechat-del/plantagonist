@@ -1,7 +1,7 @@
 --[[
 	Plant levels 1 to 6, reached by collecting tree rings. Level 7 (the rooted
 	Deciduodocus) is a choice, not a ring range; its numbers are in
-	`Config/Environment.luau` under `Rooting`.
+	`Config/Deciduodocus.luau`.
 
 	`minRings` is the first ring count of each level. A level runs up to one
 	ring below the next level's `minRings`. Speed is in speed units; one unit is

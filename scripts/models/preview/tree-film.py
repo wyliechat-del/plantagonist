@@ -23,12 +23,14 @@ FFMPEG = os.environ.get("FFMPEG") or shutil.which("ffmpeg") or "/Applications/kr
 LONG = {"change": 13.4, "vanish": 13.4}
 
 
-def main(film_dir, film, out):
+def main(film_dir, film, out, page="tree-film.html", more=None):
     fps = int(os.environ.get("FPS", 20))
     w, h = map(int, os.environ.get("SIZE", "560x700").split("x"))
     at = os.environ.get("AT")
     times = [float(t) for t in at.split(",")] if at else [i / fps for i in range(round(LONG[film] * fps))]
     job = {"film": film, "times": times, "width": w * 2, "height": h * 2, "lines": "VINES" in os.environ, "view": json.loads(os.environ.get("VIEW", "{}"))}
+    if more:
+        job.update(more(film, times))
     shots, done, failed = tempfile.mkdtemp(), threading.Event(), []
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -67,7 +69,7 @@ def main(film_dir, film, out):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     home = tempfile.mkdtemp()
     chrome = subprocess.Popen([CHROME, "--headless=new", f"--user-data-dir={home}", "--no-first-run", "--use-angle=metal", "--disable-background-networking",
-                               f"http://127.0.0.1:{server.server_port}/tree-film.html"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                               f"http://127.0.0.1:{server.server_port}/{page}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ok = done.wait(30 + len(times) * 1.5)
     chrome.terminate()
     chrome.wait()

@@ -1,5 +1,5 @@
 --[[
-	Effects the server asks for: sounds, the root flash, pushes (being tossed
+	Effects the server asks for: sounds, pushes (being tossed
 	or bouncing as a blowfish), bat flight, the starting animation (or
 	entry spin) and the miss puff. Pushes and flight run here
 	because each player's own client moves their character.
@@ -23,9 +23,9 @@ local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 
 local Evolutions = require(script.Parent.Evolutions)
-local Hud = require(script.Parent.Hud)
 local PlantSounds = require(script.Parent.PlantSounds)
 local Seedlings = require(script.Parent.Seedlings)
+local Trees = require(script.Parent.Trees)
 
 local Effects = {}
 
@@ -135,6 +135,7 @@ local function entryCamera(part: BasePart, facing: Vector3)
 		return
 	end
 	Evolutions.stopCamera()
+	Trees.letGo()
 	local token = {}
 	local first = cameraToken == nil
 	cameraToken = token
@@ -459,8 +460,6 @@ function Effects.start()
 			else
 				playSound(info.name, at)
 			end
-		elseif kind == "flash" then
-			Hud.flash()
 		elseif kind == "push" and typeof(info.velocity) == "Vector3" then
 			push(info.velocity)
 		elseif kind == "nudge" and typeof(info.velocity) == "Vector3" then

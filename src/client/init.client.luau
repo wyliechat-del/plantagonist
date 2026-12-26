@@ -10,6 +10,7 @@ for _, name in
 		"Seedlings",
 		"Effects",
 		"Evolutions",
+		"Trees",
 		"World",
 		"Fruit",
 		"Cloud",

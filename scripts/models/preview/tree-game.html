@@ -1,0 +1,118 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>html, body { margin: 0; background: #fff; }</style>
+<script type="importmap">
+{ "imports": { "three": "./node_modules/three/build/three.module.js",
+               "three/addons/": "./node_modules/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<script type="module">
+// Draws the Deciduodocus from the game's own model and motion: tree-game.py
+// serves this page and the bones' places (deciduodocus-frames.luau).
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+const { Vector3: V } = THREE;
+const job = await (await fetch("/job")).json();
+
+// ---- Time ----
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const mix = (a, b, f) => a + (b - a) * f;
+const ease = (f) => f * f * (3 - 2 * f);
+const span = (t, a, b) => ease(clamp((t - a) / (b - a)));
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setSize(job.width, job.height);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(), DAY = new THREE.Color(0xdcefe2), DUSK = new THREE.Color(0x16323c);
+scene.background = DAY.clone();
+const sky = new THREE.HemisphereLight(0xffffff, 0xd4dcc0, 2.5), sun = new THREE.DirectionalLight(0xfff4dc, 1.9);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 15, bottom: -12, near: 1, far: 60 });
+sun.shadow.bias = -0.0008; sun.shadow.normalBias = 0.05;
+sun.position.set(-6, 20, -9); sun.target.position.set(0, 1, 0);
+scene.add(sky, sun, sun.target);
+const camera = new THREE.PerspectiveCamera(28, job.width / job.height, 0.5, 200);
+const floor = new THREE.GridHelper(300, 150, 0xb4ccaa, 0xb4ccaa), plane = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshLambertMaterial({ color: 0xcfe3c4 }));
+plane.rotation.x = -Math.PI / 2; plane.position.y = -.01; plane.receiveShadow = true;
+const ground = new THREE.Group();
+ground.add(floor, plane); scene.add(ground);
+
+async function load(name) {
+  const root = (await new GLTFLoader().loadAsync(`/plants/${name}.glb`)).scene, bones = {}, meshes = {};
+  scene.add(root);
+  root.traverse((o) => {
+    if (o.isBone) { bones[o.name.replace(/^Bone/, "")] = o; o.matrixAutoUpdate = false; }
+    if (!o.isSkinnedMesh) return;
+    const line = o.name.endsWith("Line"), map = o.material.map;
+    if (map) { map.generateMipmaps = false; map.minFilter = THREE.LinearFilter; }
+    o.frustumCulled = false; o.castShadow = !line; o.receiveShadow = !line;
+    o.material = /^(Glow|Crack|Eyes)/.test(o.name) ? new THREE.MeshBasicMaterial({ map }) : line ? new THREE.MeshBasicMaterial({ color: 0x0c140a }) : new THREE.MeshStandardMaterial({ map, roughness: .7 });
+    meshes[o.name] = o;
+  });
+  return { root, bones, meshes };
+}
+const tree = await load("Deciduodocus"), old = job.film === "change" ? await load("Snaposaurus") : null;
+function pose(model, rows, size) {
+  for (const [name, r] of Object.entries(rows)) {
+    const b = model.bones[name];
+    if (!b) continue;
+    b.matrix.set(r[3] * size, r[6] * size, r[9] * size, r[0], r[4] * size, r[7] * size, r[10] * size, r[1], r[5] * size, r[8] * size, r[11] * size, r[2], 0, 0, 0, 1);
+  }
+}
+const white = new THREE.Color(.86, .94, 1);
+function look(model, show, whites = {}) {
+  for (const [name, mesh] of Object.entries(model.meshes)) {
+    const base = name.replace(/Line$/, ""), much = show[name] ?? show[base] ?? 1, m = mesh.material;
+    mesh.visible = much > .01;
+    if (m.transparent !== much < .99) { m.transparent = much < .99; m.needsUpdate = true; }
+    m.opacity = much;
+    const w = whites[base] ?? 0;
+    if (m.emissive) { m.emissive.copy(white).multiplyScalar(w * .8); m.color.setScalar(1 - w * .8); }
+    else if (name.endsWith("Line")) m.color.setHex(0x0c140a).lerp(new THREE.Color(.42, .66, .8), w);
+  }
+}
+const spot = document.createElement("canvas");
+spot.width = spot.height = 128;
+{ const g = spot.getContext("2d"), fade = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [at, a] of [[0, .75], [.2, .5], [.4, .22], [.6, .08], [.8, .02], [1, 0]]) fade.addColorStop(at, `rgba(255,255,255,${a})`);
+  g.fillStyle = fade; g.fillRect(0, 0, 128, 128); }
+const halos = [0, 1, 2].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(spot), depthWrite: false })); scene.add(s); return s; });
+const ORANGE = new THREE.Color(1, .30, .02);
+
+for (const [i, t] of job.times.entries()) {
+  const f = job.frames[i];
+  pose(tree, f.tree, 1);
+  const cracks = {};
+  for (let k = 1; k <= 4; k++) cracks[`Crack${k}`] = job.film === "vanish" || (f.lit ?? 1) * 1.15 > k / 4 ? 1 : 0;
+  look(tree, { ...cracks, ...f.show }, f.white);
+  if (old) { old.root.visible = !!f.was; if (f.was) { pose(old, f.was, f.size); look(old, f.showWas); } }
+  ground.rotation.y = -(f.yaw ?? 0);
+  const colour = ORANGE.clone().lerp(new THREE.Color(1, .02, .01), f.red ?? 0).lerp(new THREE.Color(1, 1, 1), f.pale ?? 0);
+  [[f.heart.at, f.heart.much, f.heart.size * 4.2], [f.eyes.at[0], f.eyes.much, f.eyes.size * 1], [f.eyes.at[1], f.eyes.much, f.eyes.size * 1]].forEach(([at, much, size], k) => {
+    halos[k].position.set(at[0], at[1], at[2] - .4); halos[k].scale.setScalar(size); halos[k].material.opacity = clamp(much); halos[k].material.color.copy(colour);
+  });
+  const dark = f.dark ?? 0;
+  scene.background.copy(DAY).lerp(DUSK, dark); sky.intensity = mix(2.5, .7, dark); sun.intensity = mix(1.9, .4, dark);
+  camera.position.set(...f.eye); camera.lookAt(new V(...f.aim));
+  if (job.view.azimuth !== undefined) {
+    const a = job.view.azimuth * Math.PI / 180, e = (job.view.elevation ?? 5) * Math.PI / 180, d = job.view.distance ?? 50, aim = new V(...(job.view.aim ?? f.aim));
+    camera.position.set(aim.x + d * Math.cos(e) * Math.sin(a), aim.y + d * Math.sin(e), aim.z - d * Math.cos(e) * Math.cos(a)); camera.lookAt(aim);
+  }
+  renderer.render(scene, camera);
+  const blob = await new Promise((r) => renderer.domElement.toBlob(r, "image/jpeg", .95));
+  await fetch(`/frame/${i}`, { method: "POST", body: blob });
+}
+await fetch("/done", { method: "POST" });
+</script>
+<script>
+  window.addEventListener("error", (e) => fetch("/error", { method: "POST", body: String(e.message) + " " + (e.error?.stack ?? "") }));
+  window.addEventListener("unhandledrejection", (e) => fetch("/error", { method: "POST", body: String(e.reason?.stack ?? e.reason) }));
+</script>
+</body>
+</html>

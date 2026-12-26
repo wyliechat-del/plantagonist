@@ -11,6 +11,8 @@ local Budteryx = require("../src/shared/Config/Budteryx")
 local BudteryxModel = require("../src/shared/Config/BudteryxModel")
 local Bushiraptor = require("../src/shared/Config/Bushiraptor")
 local BushiraptorModel = require("../src/shared/Config/BushiraptorModel")
+local Deciduodocus = require("../src/shared/Config/Deciduodocus")
+local DeciduodocusModel = require("../src/shared/Config/DeciduodocusModel")
 local Rig = require("../src/shared/Rules/Rig")
 local Seedling = require("../src/shared/Config/Seedling")
 local Saplodocus = require("../src/shared/Config/Saplodocus")
@@ -66,6 +68,7 @@ return function(t)
 			{ config = Shrubosaurus, model = ShrubosaurusModel },
 			{ config = Bushiraptor, model = BushiraptorModel },
 			{ config = Snaposaurus, model = SnaposaurusModel },
+			{ config = Deciduodocus, model = DeciduodocusModel },
 		}
 	do
 		local config, rest = look.config, look.model.rest

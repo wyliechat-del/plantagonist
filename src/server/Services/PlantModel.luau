@@ -23,6 +23,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Budteryx = require(ReplicatedStorage.Shared.Config.Budteryx)
 local BudteryxModel = require(ReplicatedStorage.Shared.Config.BudteryxModel)
+local Deciduodocus = require(ReplicatedStorage.Shared.Config.Deciduodocus)
 local Plants = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local PowerUps = require(ReplicatedStorage.Shared.Config.PowerUps)
@@ -440,6 +441,17 @@ function PlantModel.shareLooks()
 				else `ServerStorage has no model named {name}`
 			tellOnce(`{where}. Until then level {level} keeps the placeholder.`, true)
 		end
+	end
+	-- The tree that level 6 becomes: only the players' games build it
+	-- (Controllers/Trees), so this is all the server does with its model.
+	local tree = ServerStorage:FindFirstChild(Deciduodocus.model)
+	if tree then
+		tree:Clone().Parent = folder
+	else
+		tellOnce(
+			`ServerStorage has no model named {Deciduodocus.model}. Until then rooted trees keep the placeholder.`,
+			true
+		)
 	end
 	folder.Parent = ReplicatedStorage
 end

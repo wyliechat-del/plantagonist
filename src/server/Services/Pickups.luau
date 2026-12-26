@@ -29,6 +29,7 @@ local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Rings = require(ReplicatedStorage.Shared.Config.Rings)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
+local Rooting = require(ReplicatedStorage.Shared.Rules.Rooting)
 
 local Data = require(script.Parent.Data)
 local Effects = require(script.Parent.Effects)
@@ -253,14 +254,15 @@ end
 
 -- A forest tree's fruit: pops out of the leaves at height `fromY` over
 -- `landing` (a spot on a deck), falls onto it facing `facing` (flat) and
--- stays until eaten, then calls `onGone`. Once landed it bounces (the
+-- stays until eaten (or for `lifetime` seconds), then calls `onGone`. Once landed it bounces (the
 -- client moves its parts; see FruitModels.bounceTag).
 function Pickups.dropTreeFruit(
 	fromY: number,
 	landing: Vector3,
 	facing: Vector3,
 	powerUp: string,
-	onGone: () -> ()
+	onGone: () -> (),
+	lifetime: number?
 )
 	local function baseAt(y: number): CFrame
 		local position = Vector3.new(landing.X, y, landing.Z)
@@ -271,7 +273,16 @@ function Pickups.dropTreeFruit(
 		return
 	end
 	local forest = Map.Forest
-	add("fruit", fruit, landing, math.huge, powerUp, forest.fruitFallSeconds, true, onGone)
+	add(
+		"fruit",
+		fruit,
+		landing,
+		lifetime or math.huge,
+		powerUp,
+		forest.fruitFallSeconds,
+		true,
+		onGone
+	)
 	local model = fruit:FindFirstChildOfClass("Model")
 	if model then
 		-- Each fruit starts its bounce at its own point, so they don't
@@ -306,14 +317,51 @@ function Pickups.dropTreeFruit(
 	end)
 end
 
--- A fruit with a random power up.
-function Pickups.dropRandomFruit(origin: Vector3)
+local function randomPowerUp(): string
 	local ids = {}
 	for id in PowerUpsConfig.creatures do
 		table.insert(ids, id)
 	end
 	table.sort(ids)
-	Pickups.dropFruit(origin, Util.pick(ids))
+	return Util.pick(ids)
+end
+
+-- A fruit with a random power up.
+function Pickups.dropRandomFruit(origin: Vector3)
+	Pickups.dropFruit(origin, randomPowerUp())
+end
+
+-- A fruit of any kind that falls out of the Deciduodocus standing at `base`
+-- (Config/Deciduodocus.game), on any side of it. Calls `onGone` once it is
+-- eaten or gone. Returns false if there is nowhere for it to land.
+function Pickups.dropFromTree(base: Vector3, game: any, onGone: () -> ()): boolean
+	local limit = Map.halfSize - Map.edgeMargin
+	local pen = MapRules.cowPenAt(Map, base.X, base.Z)
+	local ground = base.Y
+	local dx, dz = Rooting.fruitSpot(game, Util.random, function(x, z)
+		local sx, sz = base.X + x, base.Z + z
+		if
+			math.max(math.abs(sx), math.abs(sz)) > limit
+			or MapRules.cowPenAt(Map, sx, sz) ~= pen
+		then
+			return false
+		end
+		ground = groundUnder(sx, base.Y + game.fruitRise, sz)
+		return math.abs(ground - base.Y) < game.fruitRise
+	end)
+	if dx == nil or dz == nil then
+		return false
+	end
+	local from = base.Y + Util.between(game.fruitFrom[1], game.fruitFrom[2])
+	Pickups.dropTreeFruit(
+		from,
+		Vector3.new(base.X + dx, ground, base.Z + dz),
+		Vector3.new(dx, 0, dz).Unit,
+		randomPowerUp(),
+		onGone,
+		PickupsConfig.fruitLifetime
+	)
+	return true
 end
 
 local pooWarned = false
@@ -526,6 +574,8 @@ local function step()
 				if
 					not outOfReach
 					and not changing
+					-- Someone who is a tree now leaves its fruit to others.
+					and not plant.watchingTree
 					and Util.flatDistance(plant.root.Position, position) <= reach
 					and isDownAt(plant, pickup.lies)
 				then
