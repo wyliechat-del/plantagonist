@@ -201,7 +201,7 @@ Deciduodocus.look = table.freeze({
 	glitterGlow = 0.5,
 	glitterSeconds = 3,
 	-- Leaves that blow away at the end, and their size in studs.
-	flyingLeaves = 240,
+	flyingLeaves = 180,
 	leafSize = table.freeze({ 1.8, 0.14, 3.2 }),
 	-- How fast they rise, and how far apart they set off, in the tree's units.
 	leafRise = 2.2,
@@ -234,16 +234,16 @@ Deciduodocus.cloud = table.freeze({
 	tint = table.freeze({ 230, 236, 246 }),
 	-- Rings of dark puffs: how far out (studs), how high, how many, how big.
 	rings = {
-		{ far = 64, up = 30, count = 14, size = 60 },
-		{ far = 58, up = 50, count = 13, size = 66 },
-		{ far = 46, up = 72, count = 11, size = 70 },
-		{ far = 20, up = 88, count = 6, size = 74 },
+		{ far = 64, up = 30, count = 10, size = 66 },
+		{ far = 58, up = 50, count = 9, size = 72 },
+		{ far = 46, up = 72, count = 7, size = 78 },
+		{ far = 20, up = 88, count = 4, size = 80 },
 		-- A wide bank behind them, over the bright sky at the edges.
-		{ far = 170, up = 62, count = 12, size = 170 },
+		{ far = 170, up = 62, count = 9, size = 180 },
 	},
 	-- Soft spots of these in turn, and how solid their middles are.
 	colours = { { 14, 18, 30 }, { 30, 36, 52 }, { 20, 25, 40 } },
-	solid = 0.65,
+	solid = 0.72,
 	-- Circles in each spot. With 10 their edges showed as rings (build 37C).
 	circles = 16,
 	degreesPerSecond = 7,

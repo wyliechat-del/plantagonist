@@ -650,17 +650,27 @@ local function makeEnd(tree: Tree)
 end
 
 local function flyLeaves(tree: Tree, t: number)
+	-- Moved all at once, and only the ones in the air: it runs lighter.
+	local parts, frames = {}, {}
 	for i, leaf in tree.leaves or {} do
 		local at, turn, size = Motion.leaf(tree.sim, i, t)
 		if at and turn and size then
-			leaf.CFrame = tree.frame
-				* CFrame.new(vec(at) * UNITS)
-				* CFrame.Angles((turn :: any).x, (turn :: any).y, (turn :: any).z)
-			leaf.Transparency = 1 - size
+			table.insert(parts, leaf)
+			table.insert(
+				frames,
+				tree.frame
+					* CFrame.new(vec(at) * UNITS)
+					* CFrame.Angles((turn :: any).x, (turn :: any).y, (turn :: any).z)
+			)
+			local see = 1 - size
+			if math.abs(leaf.Transparency - see) > 0.02 then
+				leaf.Transparency = see
+			end
 		elseif leaf.Transparency < 1 then
 			leaf.Transparency = 1
 		end
 	end
+	workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 local function sparkle(tree: Tree, t: number, gone: number?, thin: number)
@@ -694,7 +704,9 @@ local function drawCloud(tree: Tree, t: number, dark: number, eye: Vector3)
 			continue
 		end
 		local at, size = Motion.puff(Cloud, puff.ring, puff.k, t, dark)
-		puff.gui.Size = UDim2.fromScale(size, size)
+		if math.abs(puff.gui.Size.X.Scale - size) > 0.1 then
+			puff.gui.Size = UDim2.fromScale(size, size)
+		end
 		puff.part.Position = tree.frame.Position + vec(at)
 		local seen = Motion.puffSeen(at, size, toEye :: any)
 		showDisc(puff.gui, puff.tint, dark * seen)
