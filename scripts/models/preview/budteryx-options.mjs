@@ -93,6 +93,9 @@ const VIEWS = {
   face7: { model: "shut", azimuth: 14, elevation: 2, distance: 19, aim: [0, 11.6, 0], sun: [-6, -9, 20], wide: 13 },
   lean7: { model: "shut", azimuth: 30, elevation: 2, distance: 20, aim: [-0.6, 11.0, -1.4], sun: [-6, -9, 20], wide: 13 },
   below7: { model: "shut", azimuth: -26, elevation: -9, distance: 36, aim: [0, 8.6, 0], sun: [-6, -9, 20], wide: 13 },
+  crack7: { model: "shut", azimuth: 8, elevation: 0, distance: 9.5, aim: [0, 10.6, 0], sun: [-6, -9, 20], wide: 13 },
+  hair7: { model: "shut", azimuth: 168, elevation: 14, distance: 19, aim: [0, 12.2, 0], sun: [6, 9, 20], wide: 13 },
+  twist7: { model: "shut", azimuth: 0, elevation: 4, distance: 21, aim: [0, 4.2, 0], sun: [-6, -9, 20], wide: 13 },
   back7: { model: "shut", azimuth: 155, elevation: 10, distance: 46, aim: [0, 9.7, 0], sun: [6, 9, 20], wide: 13 },
   // The petals from the side, and a lower mouth.
   petals8: { model: "shut", azimuth: 90, elevation: 8, distance: 17, aim: [0, 7.4, -1.6], sun: [6, -7, 17], wide: 14 },

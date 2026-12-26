@@ -32,6 +32,7 @@ import sys
 
 import numpy as np
 import trimesh
+from scipy.spatial import cKDTree
 from trimesh.transformations import rotation_matrix
 
 import build_seedling as S
@@ -73,10 +74,43 @@ OPTIONS = {
             ribs=[(.02, 30, -14, 30, 7.0, .56, 1.75), (.25, 38, 0, 8, 7.6, .56, 1.90), (.48, 48, 14, -16, 7.4, .52, 1.80), (.70, 58, 28, -40, 6.6, .46, 1.65), (.92, 68, 44, -64, 5.4, .40, 1.45)], leaves=1.1),
 }
 
+# Wylie chose 5 (2026-12-26), with edits: no leaf spines on the tail or the
+# back, leaves down the back of the head like hair, level 6's ball eyes under
+# hoods, and light that lies in real cracks in the bark.
+OPTIONS[7] = dict(OPTIONS[5], cracked=True, seed=5)
+
 # The strands of the twisted trunk: degrees round it at the hips (0 the
 # front, 90 its left), and how far out each is on the way down.
 STRANDS = {1: 75, -1: -75, 0: 180}
 SPREAD = [(0, .66), (.3, .90), (.6, .94), (.82, 1.20), (1, 1.0)]
+
+
+# The side of a crack that its lip shades: up, and towards the light.
+SHADE = np.array([.45, .89, 0])
+
+
+def carve(m, cracks):
+    """Cuts cracks into a mesh. cracks: rows of (x, y, z, half width).
+    Returns the mesh, and per corner how deep in a crack it is (0 to 1) and
+    how far to the shaded side (-1 to 1)."""
+    tree = cKDTree(cracks[:, :3])
+    v, f = np.asarray(m.vertices), np.asarray(m.faces)
+    for _ in range(6):
+        long = np.linalg.norm(v[f] - v[f[:, [1, 2, 0]]], axis=2).max(1)
+        far, i = tree.query(v[f].mean(1))
+        pick = np.nonzero((far < cracks[i, 3] * 1.3 + long * .7) & (long > .024))[0]
+        if not len(pick):
+            break
+        v, f = trimesh.remesh.subdivide(v, f, pick)
+    m = trimesh.Trimesh(v, f, process=False)
+    far, i = tree.query(v)
+    w = cracks[i, 3]
+    deep = np.clip(1.25 - far / w, 0, 1)
+    deep = deep * deep * (3 - 2 * deep)
+    side = ((v - cracks[i, :3]) @ SHADE) / w
+    out = np.asarray(m.vertex_normals).copy()
+    m.vertices = v - out * (deep * (w * 1.35 + .05))[:, None]
+    return m, deep, np.clip(side, -1, 1)
 
 
 def bark_face(o):
@@ -108,8 +142,8 @@ def bark_face(o):
         d = S.meet(d, -socket(x, y, z), .08)
         return S.join(d, ridge(x, y, z) + .014 * np.sin(np.abs(x) * 9 - y * 13 + np.sin(y * 7) * 1.5), .07)
 
-    m = blob(field, np.array([-1.5, -2.3, -1.7]), np.array([1.5, 1.7, 1.3]), .045, 36000)
-    return m, ridge, socket
+    m = blob(field, np.array([-1.5, -2.3, -1.7]), np.array([1.5, 1.7, 1.3]), .030 if o.get("cracked") else .045, 90000 if o.get("cracked") else 36000)
+    return m, ridge, socket, field
 
 
 def fruits():
@@ -160,11 +194,17 @@ def leaf_shapes(rng):
     return out
 
 
-def put_face(add, vine, o, look, glow):
+def put_face(add, vine, o, look, glow, cracks, outer):
     """The bark face, its hooded eyes, the leaves on its head and the crown,
     whose branches grow out of the ends of the brows."""
-    m, ridge, socket = bark_face(o)
+    m, ridge, socket, _ = bark_face(o)
+    deep, lit = np.zeros(len(m.vertices)), 0
     x, y, z = m.vertices.T
+    if cracks is not None:
+        m.apply_transform(look)
+        m, deep, lit = carve(m, cracks)
+        m.apply_transform(np.linalg.inv(look))
+        x, y, z = m.vertices.T
     size = np.linalg.norm(look[:3, 0])
     zig = lambda t: np.abs((t + 1) % 2 - 1)
     a = np.arctan2(x, -z)
@@ -173,28 +213,33 @@ def put_face(add, vine, o, look, glow):
     faces = np.asarray(m.faces)
     bone = near[faces].min(1) > .25
     dark = hollow[faces].all(1) & ~bone
+    wall = (deep[faces].mean(1) > .14) & ~dark & ~bone
     pale = o["ridge"][0] + (o["ridge"][1] - o["ridge"][0]) * near
-    for pick, cell, uv in ((bone, "lid", np.c_[zig(np.abs(x) * .42 - y * .10), pale]), (dark, "lid", np.c_[x * 0 + .5, x * 0 + .035]), (~bone & ~dark, "pot", np.c_[zig(y * .22), zig(a * 1.6 + .15 * np.sin(y))])):
+    for pick, cell, uv in ((bone, "lid", np.c_[zig(np.abs(x) * .42 - y * .10), pale]), (dark, "lid", np.c_[x * 0 + .5, x * 0 + (.015 if cracks is not None else .035)]), (wall, "soil", np.c_[x * 0 + .5, np.clip(.30 - .55 * lit, 0, .9)]), (~bone & ~dark & ~wall, "pot", np.c_[zig(y * .22), zig(a * 1.6 + .15 * np.sin(y))])):
+        if not pick.any():
+            continue
         used = np.unique(faces[pick])
         part = trimesh.Trimesh(np.asarray(m.vertices)[used], np.searchsorted(used, faces[pick]), process=False)
-        add("Plant", part, cell, uv[used], line=.026, angle=50, move=look)
+        add("Plant", part, cell, uv[used], line=0 if cell == "soil" else .026, angle=50, move=look)
     out = lambda p: (look @ np.r_[np.array(p, float), 1])[:3]
     for s in (1, -1):
+        level6 = cracks is not None
         at = np.array([.50 * s, -.20, -.90])
-        ball = trimesh.creation.uv_sphere(radius=.25, count=[18, 26])
+        ball = trimesh.creation.uv_sphere(radius=.205 if level6 else .25, count=[18, 26])
         ball.merge_vertices()
         v = np.asarray(ball.vertices)
-        eye = trimesh.Trimesh(v * (1.1, .92, 1) + at, ball.faces, process=False)
+        eye = trimesh.Trimesh(v * ((1, 1, 1) if level6 else (1.1, .92, 1)) + at, ball.faces, process=False)
         add("Glow", eye, "dark", np.full((len(v), 2), (.1356, .5)), line=0, move=look)
-        # A dark slit, looking down at whoever stands below.
-        slit = trimesh.Trimesh(v * (.17, .56, .30) + at + (-.03 * s, -.05, -.190), ball.faces, process=False)
-        add("Plant", slit, "lid", np.full((len(v), 2), (.5, .01)), line=0, move=look)
+        if not level6:
+            # A dark slit, looking down at whoever stands below.
+            slit = trimesh.Trimesh(v * (.17, .56, .30) + at + (-.03 * s, -.05, -.190), ball.faces, process=False)
+            add("Plant", slit, "lid", np.full((len(v), 2), (.5, .01)), line=0, move=look)
         glow.append([*out(at + (0, 0, -.22)), .34 * size])
-        # The hood: half the eye is under it.
+        # The hood: the top of the eye is under it.
         w = v * 1.16
-        w[:, 1] = np.maximum(w[:, 1], .075 + .24 * s * w[:, 0])
-        hood = trimesh.Trimesh(w * (1.12, .95, 1.02) + at, ball.faces, process=False)
-        add("Plant", hood, "lid", np.c_[w[:, 0] * 2 + .5, np.full(len(w), .13)], line=.014, move=look)
+        w[:, 1] = np.maximum(w[:, 1], .065 + .20 * s * w[:, 0]) if level6 else np.maximum(w[:, 1], .075 + .24 * s * w[:, 0])
+        hood = trimesh.Trimesh(w * ((1.45, 1.1, 1.05) if level6 else (1.12, .95, 1.02)) + at, ball.faces, process=False)
+        add("Plant", hood, "lid", np.c_[w[:, 0] * .3 + .5, np.full(len(w), .10 if level6 else .13)], line=.014, move=look)
     # Leaves stand up between the branches of the crown.
     rng = np.random.default_rng(5)
     for row, (z, long, many) in enumerate(((-.60, .50, 5), (-.25, .72, 6), (.15, .85, 5), (.5, .8, 4))):
@@ -206,6 +251,19 @@ def put_face(add, vine, o, look, glow):
             pts = [base, base + way * far * .4 + (0, 0, -.05), base + way * far * .75 + (0, 0, .02), base + way * far + (0, 0, .16)]
             m, share, side = along([out(p) for p in pts], [(0, .09), (.35, .24), (.7, .16), (1, .01)], [(0, .045), (1, .014)], look[:3, 0] * 1.0, -.18)
             add("Plant", m, "leaf", np.c_[share, side * .5 + .5], line=.018)
+    if cracks is not None:
+        # More hang down the back of its head, like hair.
+        for y_, spread, many, long in ((1.42, 70, 5, .80), (1.22, 72, 7, .95), (.92, 72, 7, 1.0), (.56, 64, 6, 1.05), (.18, 50, 5, 1.05), (-.22, 34, 4, 1.0), (-.62, 18, 2, .95)):
+            for a in np.linspace(-spread, spread, many) + rng.uniform(-6, 6, many):
+                far = long * rng.uniform(.8, 1.2) * size
+                pts = []
+                for share, lift in ((0, -.05), (.30, .13), (.66, .16), (1, .24)):
+                    b = rad(a * (1 - .15 * share) + 7 * share * math.sin(a))
+                    way = np.array([math.sin(b), 0, math.cos(b)])
+                    middle = out((0, y_, .15)) - UP * far * share
+                    pts.append(outer(middle, way) + way * lift)
+                m, share, side = along(pts, [(0, .11), (.35, .29), (.7, .20), (1, .01)], [(0, .045), (1, .014)], np.cross(UP, way), .18)
+                add("Plant", m, "skin" if rng.random() < .30 else "leaf", np.c_[share, side * .5 + .5], line=.018)
     twigs = []
 
     def branch(p, way, long, r, depth, seed):
@@ -228,6 +286,75 @@ def put_face(add, vine, o, look, glow):
     return np.array(twigs)
 
 
+def find_cracks(o, egg, hips, look, skin, solid):
+    """The cracks that carry the light: from the egg up to the eyes, a few
+    down from it, and in the creases of the twist. Returns the carving's rows
+    (x, y, z, half width) and the lines of light in them [(points, widths)]."""
+    rng = np.random.default_rng(12)
+    eye = {s: (look @ (.50 * s, -.47, -1.0, 1))[:3] for s in (1, -1)}
+    e = o["egg"]
+    rows, lights = [], []
+
+    def front(x, y):
+        p = np.c_[np.full(400, x), np.full(400, y), np.linspace(-3.6, .5, 400)]
+        inside = np.nonzero(solid(p) < 0)[0]
+        return p[inside[0]] if len(inside) else p[-1]
+
+    def crack(points, w0, w1):
+        p = np.array(points)
+        # Points every .03, with a crooked edge like split wood.
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+        n = max(int(s[-1] / .03), 8)
+        q = np.linspace(0, s[-1], n)
+        p = np.stack([np.interp(q, s, p[:, i]) for i in range(3)], 1)
+        w = np.interp(np.linspace(0, 1, n), [0, .85, 1], [w0, w1, w1 * .35])
+        w = w * (1 + .28 * np.sin(q * 7 + rng.uniform(0, 6)) + .14 * np.sin(q * 19 + rng.uniform(0, 6)))
+        # The light lies on the floor of the crack, off the shaded side.
+        t = np.gradient(p, axis=0)
+        t /= np.linalg.norm(t, axis=1, keepdims=True)
+        away = SHADE - t * (t @ SHADE)[:, None]
+        out = np.c_[p[:, 0] * .35, p[:, 0] * 0, p[:, 2] * 0 - 1]
+        out /= np.linalg.norm(out, axis=1, keepdims=True)
+        rows.append(np.c_[p, w])
+        lights.append((p - out * (w[:, None] * 1.25 + .05) - away * w[:, None] * .30, w))
+        return p
+
+    def climb(x0, y0, x1, y1, w0, w1, sway):
+        """A crack over the front: mostly along the grain, with short steps
+        across it."""
+        n = max(int(abs(y1 - y0) / .13), 4)
+        q = np.linspace(0, 1, n)
+        step = np.cumsum(rng.normal(0, sway, n))
+        step -= step[0] + (step[-1] - step[0]) * q
+        x = x0 + (x1 - x0) * q ** 1.2 + step
+        y = y0 + (y1 - y0) * np.clip(q + np.r_[0, rng.uniform(-.25, .25, n - 2), 0] / n, 0, 1)
+        return crack([front(a, b) for a, b in zip(x, y)], w0, w1)
+
+    for s in (1, -1):
+        at = egg + (s * e * .34, e * .72, 0)
+        main = climb(at[0], at[1], eye[s][0], eye[s][1], .165, .110, .085)
+        k = len(main)
+        # Side cracks that leave it and die out in the bark.
+        for share, dx, dy, w in ((.24, .42, .95, .095), (.46, -.08, .55, .075), (.62, .34, .62, .075)):
+            p = main[int(share * k)]
+            climb(p[0], p[1], p[0] + s * dx, p[1] + dy, w, .040, .05)
+        p = egg + (s * e * .52, e * .45, 0)
+        climb(p[0], p[1], s * .98, p[1] + 1.25, .110, .045, .06)
+        p = egg + (s * e * .22, -e * .80, 0)
+        climb(p[0], p[1], s * .42, p[1] - 1.45, .120, .045, .06)
+    # Down the creases between the strands.
+    for at, q0, q1 in ((-127.5, .36, .80), (0, .06, .34)):
+        line = []
+        for q in np.linspace(q0, q1, 24):
+            a, y = rad(at) + math.pi * q, hips[1] * (1 - q) + .30
+            line.append(skin((0, y, 0), (math.sin(a), 0, -math.cos(a)), 0))
+        p = np.array(line)
+        for _ in range(3):
+            p[1:-1] = (p[:-2] + p[1:-1] * 2 + p[2:]) / 4
+        crack(p, .125, .045)
+    return np.vstack(rows), lights
+
+
 def build(number, path):
     o = OPTIONS[number]
     kinds = fruits()
@@ -236,7 +363,7 @@ def build(number, path):
     paint(atlas, o, colours)
     M = Model(atlas)
     M.bone("Pot", np.eye(4))
-    rng = np.random.default_rng(number + 70)
+    rng = np.random.default_rng(o.get("seed", number) + 70)
     glow = []
 
     def add(name, m, cell, uv, line=S.LINE, angle=60, face=None, move=None):
@@ -394,21 +521,6 @@ def build(number, path):
     egg = c + np.array([0, -.35, -wide["chest"] * .90 + .30])
     lo = np.array([-6.6, -.25, -5.6]) * (1, 1, 1)
     hi = np.array([6.6, head_at[1] + .6, 5.2])
-    trunk = blob(field, lo, hi, .085, 60000)
-    x, y, z = trunk.vertices.T
-    # The keyline and shading come from the grooves; keep only what is
-    # above the ground.
-    a = np.arctan2(x, -z) + (wound(y) if twist else 0)
-    zig = lambda t: np.abs((t + 1) % 2 - 1)
-    inside = S.ellipsoid(x, y, z, tuple(egg + (0, .02, -.10)), (o["egg"] * .86, o["egg"] * 1.16, o["egg"] * 1.0)) < .07
-    faces = np.asarray(trunk.faces)
-    dark = inside[faces].all(1)
-    for pick, cell, uv in ((~dark, "pot", np.c_[zig(y * .22), zig(a * 1.6 + .15 * np.sin(y))]), (dark, "soil", np.c_[x * 0 + .5, np.clip((z - egg[2]) * -.8 + .45, 0, 1)])):
-        m = trimesh.Trimesh(trunk.vertices, faces[pick], process=False)
-        used = np.unique(m.faces)
-        m = trimesh.Trimesh(trunk.vertices[used], np.searchsorted(used, m.faces), process=False)
-        add("Plant", m, cell, uv[used], line=.035 if cell == "pot" else 0, angle=50)
-
     def skin(q, way, over=.0):
         """Where a line from the middle of the trunk comes out of it."""
         start, way = np.array(q, float), unit(np.array(way, float))
@@ -422,9 +534,50 @@ def build(number, path):
         out = np.nonzero(d > 0)[0]
         return p[out[0]] + way * over if len(out) else p[-1]
 
+    look = rotation_matrix(rad(-o["tilt"]), (1, 0, 0)) @ np.diag([size, size, size, 1.0])
+    look[:3, 3] = head_at
+    cracks, lights = None, []
+    face_field = bark_face(o)[3] if o.get("cracked") else None
+    into = np.linalg.inv(look)
+
+    def both_fields(p):
+        q = (into @ np.c_[p, np.ones(len(p))].T)[:3]
+        return np.minimum(field(*np.asarray(p).T), face_field(*q) * size)
+
+    def outer(start, way):
+        """Where a line leaves the head or the trunk, whichever is further."""
+        t = np.linspace(0, 1.9, 150)[:, None]
+        p = start + way * t
+        wood = np.nonzero(both_fields(p) < 0)[0]
+        gap = np.nonzero(np.diff(wood) > 1)[0]
+        return p[wood[gap[0] if len(gap) else -1]] if len(wood) else np.array(start)
+
+    if o.get("cracked"):
+        cracks, lights = find_cracks(o, egg, hips, look, skin, both_fields)
+    trunk = blob(field, lo, hi, .085, 60000)
+    deep, lit = np.zeros(len(trunk.vertices)), 0
+    if cracks is not None:
+        trunk, deep, lit = carve(trunk, cracks)
+    x, y, z = trunk.vertices.T
+    # The keyline and shading come from the grooves; keep only what is
+    # above the ground.
+    a = np.arctan2(x, -z) + (wound(y) if twist else 0)
+    zig = lambda t: np.abs((t + 1) % 2 - 1)
+    inside = S.ellipsoid(x, y, z, tuple(egg + (0, .02, -.10)), (o["egg"] * .86, o["egg"] * 1.16, o["egg"] * 1.0)) < .07
+    faces = np.asarray(trunk.faces)
+    dark = inside[faces].all(1)
+    wall = (deep[faces].mean(1) > .14) & ~dark
+    for pick, cell, uv in ((~dark & ~wall, "pot", np.c_[zig(y * .22), zig(a * 1.6 + .15 * np.sin(y))]), (wall, "soil", np.c_[x * 0 + .5, np.clip(.30 - .55 * lit, 0, .9)]), (dark, "soil", np.c_[x * 0 + .5, np.clip((z - egg[2]) * -.8 + .45, 0, 1)])):
+        if not pick.any():
+            continue
+        m = trimesh.Trimesh(trunk.vertices, faces[pick], process=False)
+        used = np.unique(m.faces)
+        m = trimesh.Trimesh(trunk.vertices[used], np.searchsorted(used, m.faces), process=False)
+        add("Plant", m, cell, uv[used], line=.035 if cell == "pot" else 0, angle=50)
+
     # ---- The tail's leaf spines ----
     mid = curve(tail, 110)[0] if twist else vine(tail, keys, "pot", sections=12, count=110)
-    for i in range(16, 104, 8 if twist else 7 if o.get("coil") else 6):
+    for i in () if cracks is not None else range(16, 104, 8 if twist else 7 if o.get("coil") else 6):
         t = unit(mid[i + 1] - mid[i - 1])
         away = unit((mid[i] - (hips[0], mid[i][1], .1)) + UP * .7)
         away = unit(away - t * (away @ t))
@@ -454,10 +607,8 @@ def build(number, path):
         vine([a_, b_, c_], [(0, .05), (.45, .17), (1, .03)], "pot", sections=8, line=.022)
 
     # ---- The head, grown into the neck ----
-    look = rotation_matrix(rad(-o["tilt"]), (1, 0, 0)) @ np.diag([size, size, size, 1.0])
-    look[:3, 3] = head_at
     if twist:
-        twigs = put_face(add, vine, o, look, glow)
+        twigs = put_face(add, vine, o, look, glow, cracks, outer)
     else:
         twigs = O.put_skull(add, vine, o, look, o["gape"], number, glow)
     # Heavy lids, so it looks old and wise and not just angry.
@@ -503,7 +654,17 @@ def build(number, path):
         return line
 
     top_egg, jaw_low = egg[1] + e * .95, to((0, -1.2 if twist else -.4, -1.2))[1]
-    for s in (1, -1):
+    for line, w in lights:
+        # Light at the bottom of each crack, brightest in the middle.
+        for r_, u, lift in ((.50, .1356, 0), (.30, .045, .26)):
+            m, uv, _ = tube(line + [0, 0, 0], [(0, 1)], sections=8, smooth=False)
+            # Its width follows the crack's.
+            ring = np.repeat(np.arange(len(line)), 8)
+            mid = np.vstack([line[ring], line[[0, -1]]])
+            wide_ = np.r_[w[ring], w[[0, -1]]][:, None]
+            m.vertices = mid + (m.vertices - mid) * wide_ * r_ + np.array([0, 0, -1.0]) * wide_ * lift
+            add("Glow", m, "dark", np.full((len(m.vertices), 2), (u, .5)), line=0)
+    for s in (1, -1) if cracks is None else ():
         for lane, r in ((.16, .055), (.46, .042)):
             hs = np.linspace(top_egg, max(jaw_low, top_egg + .7), 7 if twist else 13)
             path_ = []
@@ -532,7 +693,7 @@ def build(number, path):
         hs = np.linspace(egg[1] - e * .95, hips[1] - .2, 9)
         vein([chest_front(h, s * (.22 + .10 * i % .3) + s * .07 * (-1) ** i, .03) for i, h in enumerate(hs)], .040)
 
-    if twist:
+    if twist and cracks is None:
         # The light runs in the creases between the strands too.
         for at, q0, q1 in ((0, -.02, .42), (-127.5, .38, .92), (127.5, .0, .20)):
             q = np.linspace(q0, q1, 22)
@@ -579,7 +740,13 @@ def build(number, path):
     def wrap(line, keys, s0, s1, turns, r, start, cell="petal"):
         q = np.linspace(0, 1, 20)
         hug = [(a_, float(np.interp(a_, *zip(*keys))) * 1.02) for a_ in q]
-        vine(ringed(line, hug, hug, (0, .3, 1), s0, s1, turns, r, start=start), r, cell, sections=7, line=.02)
+        path_ = ringed(line, hug, hug, (0, .3, 1), s0, s1, turns, r, start=start)
+        if cracks is not None:
+            # Its ends go into the wood, so no tip stands out like a spike.
+            mid = curve(line, 80)[0]
+            for i, much in ((0, .9), (1, .35), (-1, .9), (-2, .35)):
+                path_[i] = path_[i] + (mid[np.argmin(np.linalg.norm(mid - path_[i], axis=1))] - path_[i]) * much
+        vine(path_, r if cracks is None else [(0, r)], cell, sections=7, line=.02)
 
     tips = []
     for n_, (s, line, thick, big, long_) in enumerate(ribs):
@@ -631,7 +798,10 @@ def build(number, path):
             p[:, [0, 2]] *= (tight / far)[:, None]
         for _ in range(3 if twist else 2):
             p[1:-1] = (p[:-2] + p[1:-1] * 2 + p[2:]) / 4
-        vine(p, r, cell, sections=8, line=.024, count=160)
+        if cracks is not None:
+            for i, much in ((0, .75), (1, .50), (2, .18), (-1, .75), (-2, .50), (-3, .18)):
+                p[i, [0, 2]] *= 1 - much
+        vine(p, r if cracks is None else [(0, r)], cell, sections=8, line=.024, count=160)
 
     for s in (1, -1) if not twist else ():
         # The legs' own, where they stand apart.
@@ -661,7 +831,7 @@ def build(number, path):
                 p, far = mid[i], rng.uniform(1.4, 2.8)
                 vine([p, p + (.10, -far * .4, .05), p + (-.10, -far * .75, -.05), p + (.05, -far, 0)], [(0, .075), (.6, .055), (1, .01)], "petal", sections=7, line=.018)
     # Leaf fins still run down the back of its neck.
-    for i, y in enumerate(np.linspace(hips[1] + .6, neck[1] + .5, 9)):
+    for i, y in enumerate(() if cracks is not None else np.linspace(hips[1] + .6, neck[1] + .5, 9)):
         mid = np.array([np.interp(y, body[:, 1], body[:, j]) for j in (0, 1, 2)])
         base = skin(mid, (0, 0, 1), -.12)
         far = 1.15 - .05 * i
@@ -726,6 +896,6 @@ def build(number, path):
 if __name__ == "__main__":
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
-    for number in [int(n) for n in os.environ.get("ONLY", "123456")]:
+    for number in [int(n) for n in os.environ.get("ONLY", "1234567")]:
         info = build(number, f"{out}/option{number}-shut.glb")
         print(number, info["triangles"], "height", round(info["height"], 2), flush=True)
