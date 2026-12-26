@@ -388,7 +388,7 @@ local function smallPart(name: string, parent: Instance): Part
 end
 
 -- A soft round glow, `across` studs wide at size 1: circles inside each other.
-local DISC_RINGS = 10
+local HALO_RINGS = 10
 -- How solid a halo and a puff of the cloud are, from the middle (0) to the
 -- edge (1).
 local function haloAt(far: number): number
@@ -400,19 +400,24 @@ end
 
 -- A round soft spot that always faces the camera, `across` studs wide, made
 -- of circles on each other: each adds what is missing there.
-local function newDisc(part: BasePart, across: number, solidAt: (number) -> number): BillboardGui
+local function newDisc(
+	part: BasePart,
+	across: number,
+	solidAt: (number) -> number,
+	rings: number
+): BillboardGui
 	local gui = Instance.new("BillboardGui")
 	gui.LightInfluence = 0
 	gui.MaxDistance = Look.farStuds
 	gui.Size = UDim2.fromScale(across, across)
-	for i = 1, DISC_RINGS do
+	for i = 1, rings do
 		local ring = Instance.new("Frame")
 		ring.AnchorPoint = Vector2.new(0.5, 0.5)
 		ring.Position = UDim2.fromScale(0.5, 0.5)
-		ring.Size = UDim2.fromScale(i / DISC_RINGS, i / DISC_RINGS)
+		ring.Size = UDim2.fromScale(i / rings, i / rings)
 		ring.BorderSizePixel = 0
-		local here = solidAt((i - 0.5) / DISC_RINGS)
-		local beyond = if i == DISC_RINGS then 0 else solidAt((i + 0.5) / DISC_RINGS)
+		local here = solidAt((i - 0.5) / rings)
+		local beyond = if i == rings then 0 else solidAt((i + 0.5) / rings)
 		ring:SetAttribute("Solid", 1 - (1 - here) / (1 - beyond))
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0.5, 0)
@@ -428,6 +433,14 @@ local function showDisc(gui: BillboardGui, tint: Color3, much: number)
 	if not gui.Enabled then
 		return
 	end
+	-- The cloud has hundreds of circles: leave them alone while they look the
+	-- same.
+	local shown = gui:GetAttribute("Shown")
+	if gui:GetAttribute("Tint") == tint and shown and math.abs(shown - much) < 0.01 then
+		return
+	end
+	gui:SetAttribute("Tint", tint)
+	gui:SetAttribute("Shown", much)
 	for _, ring in gui:GetChildren() do
 		if ring:IsA("Frame") then
 			ring.BackgroundColor3 = tint
@@ -444,7 +457,7 @@ local function newGlow(name: string, across: number, range: number, parent: Inst
 	light.Range = range
 	light.Shadows = false
 	light.Parent = part
-	local gui = newDisc(part, across, haloAt)
+	local gui = newDisc(part, across, haloAt, HALO_RINGS)
 	gui.Name = "Halo"
 	-- In front of what it shines from.
 	gui.StudsOffset = Vector3.new(0, 0, 3)
@@ -581,7 +594,7 @@ local function makeEnd(tree: Tree)
 		for k = 1, ring.count do
 			local puff = smallPart("DarkPuff", tree.folder)
 			-- Balls looked like glass (build 37B): soft spots instead.
-			local gui = newDisc(puff, ring.size, puffAt)
+			local gui = newDisc(puff, ring.size, puffAt, Cloud.circles)
 			gui.Enabled = false
 			table.insert(puffs, {
 				part = puff,
@@ -660,7 +673,7 @@ local function sparkle(tree: Tree, t: number, gone: number?, thin: number)
 		source.CFrame = tree.frame * CFrame.new(0, Look.crownGlitterUp * Config.heightStuds, 0)
 	elseif source and gone then
 		-- As wide as the trunk was there, not as thin as it is now.
-		local wide = math.max(4 * thin, 1.2) * UNITS
+		local wide = math.max(4 * thin * UNITS, Look.glitterWide)
 		source.Size = Vector3.new(wide, 1.5 * UNITS, wide)
 		source.CFrame = tree.frame * CFrame.new(0, math.max(gone, 0) * UNITS, 0)
 	end

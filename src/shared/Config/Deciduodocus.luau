@@ -165,7 +165,7 @@ Deciduodocus.look = table.freeze({
 	orange = table.freeze({ 255, 130, 28 }),
 	red = table.freeze({ 255, 30, 14 }),
 	gold = table.freeze({ 255, 196, 70 }),
-	white = table.freeze({ 235, 247, 255 }),
+	white = table.freeze({ 250, 252, 255 }),
 	whiteLine = table.freeze({ 150, 186, 208 }),
 	-- Soft: brighter than this turned the wood and the ground orange (build 37).
 	heartRange = 22,
@@ -186,8 +186,9 @@ Deciduodocus.look = table.freeze({
 	leaf = table.freeze({ 60, 130, 50 }),
 	-- At its end the white heart lights the white leaves and wood: how far and
 	-- bright, and how many times wider its glow gets.
-	whiteRange = 60,
-	whiteBrightness = 2,
+	-- Brighter than this turned the brown wood grey (2, build 37C).
+	whiteRange = 40,
+	whiteBrightness = 0.8,
 	whiteHalo = 2.2,
 	-- How long the flat white over a mesh takes to go once it is white.
 	whiteSeconds = 0.6,
@@ -206,8 +207,10 @@ Deciduodocus.look = table.freeze({
 	-- Glitter: sparks a second while the wood goes, and how many are gold.
 	-- One emitter gives `emitterMost` at most, so there are more of them.
 	glitter = 1500,
-	goldShare = 0.5,
+	goldShare = 0.6,
 	emitterMost = 400,
+	-- At least this wide (studs), or it is one solid white column.
+	glitterWide = 11,
 	-- What share of it is round the crown while the leaves fly, how high that
 	-- is and how wide (shares of the tree's height).
 	crownGlitter = 0.3,
@@ -220,20 +223,26 @@ Deciduodocus.cloud = table.freeze({
 	-- It darkens the light within this many studs of the tree, fading out.
 	nearStuds = 130,
 	farStuds = 240,
-	ambient = table.freeze({ 46, 58, 78 }),
-	brightness = 0.35,
-	exposure = -0.55,
-	tint = table.freeze({ 176, 196, 226 }),
+	ambient = table.freeze({ 30, 40, 58 }),
+	brightness = 0.2,
+	-- These two change everything on the screen, glowing things too: more of
+	-- them turned the white leaves and glitter blue-grey (build 37C).
+	exposure = -0.2,
+	tint = table.freeze({ 230, 236, 246 }),
 	-- Rings of dark puffs: how far out (studs), how high, how many, how big.
 	rings = {
 		{ far = 64, up = 30, count = 14, size = 60 },
 		{ far = 58, up = 50, count = 13, size = 66 },
 		{ far = 46, up = 72, count = 11, size = 70 },
 		{ far = 20, up = 88, count = 6, size = 74 },
+		-- A wide bank behind them, over the bright sky at the edges.
+		{ far = 170, up = 62, count = 12, size = 170 },
 	},
 	-- Soft spots of these in turn, and how solid their middles are.
 	colours = { { 14, 18, 30 }, { 30, 36, 52 }, { 20, 25, 40 } },
-	solid = 0.9,
+	solid = 0.65,
+	-- Circles in each spot. With 10 their edges showed as rings (build 37C).
+	circles = 16,
 	degreesPerSecond = 7,
 	-- Lightning at the end: when, after the end begins (seconds).
 	bolts = table.freeze({ 10.2, 10.75, 11.1, 11.7, 12.05 }),
