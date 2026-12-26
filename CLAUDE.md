@@ -94,6 +94,10 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   adding to its lists.
 
 ## Known traps
+- A skinned mesh finds its bones through the joints to the part that holds
+  them. The tree of build 37 had each MeshPart anchored on its own with the
+  importer's joints removed: `Bone.Transform` was set and nothing moved.
+  Anchor only the part with the bones and weld the others to it.
 - Selene's `roblox` std rejects string requires (`require("./x")`), so `src`
   uses Instance requires and `tests/` is linted with its own
   `tests/selene.toml` (plain Luau std).

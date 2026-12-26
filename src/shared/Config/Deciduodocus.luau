@@ -163,16 +163,18 @@ Deciduodocus.look = table.freeze({
 	gold = table.freeze({ 255, 196, 70 }),
 	white = table.freeze({ 235, 247, 255 }),
 	whiteLine = table.freeze({ 150, 186, 208 }),
-	heartRange = 46,
-	heartBrightness = 5,
-	eyeRange = 14,
-	eyeBrightness = 2.5,
+	-- Soft: brighter than this turned the wood and the ground orange (build 37).
+	heartRange = 22,
+	heartBrightness = 0.7,
+	eyeRange = 7,
+	eyeBrightness = 0.4,
 	-- The heart beats: this deep, this many times a second.
 	beat = 0.18,
 	beatsPerSecond = 0.7,
 	-- The glow round the heart and the eyes, across (studs).
-	heartHalo = 17,
-	eyeHalo = 5.5,
+	heartHalo = 13.3,
+	eyeHalo = 3.2,
+	haloSolid = 0.7,
 	-- Trees further than this from the camera aren't moved every frame.
 	farStuds = 700,
 	-- Without the model, a plain trunk and crown in these.

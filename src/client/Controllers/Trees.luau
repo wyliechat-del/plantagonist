@@ -146,11 +146,7 @@ local function place(puppet: Puppet, frame: CFrame, units: number): boolean
 		return false
 	end
 	local move = frame * now:Inverse()
-	for _, item in puppet.model:GetDescendants() do
-		if item:IsA("BasePart") then
-			item.CFrame = move * item.CFrame
-		end
-	end
+	puppet.model:PivotTo(move * puppet.model:GetPivot())
 	-- Moving the model's own frame from rest to new turns a bone that rests
 	-- at `at` from the feet by at^-1 * new * rest^-1 * at.
 	puppet.units, puppet.rows = units, {}
@@ -197,16 +193,34 @@ local function newPuppet(
 		units = units,
 	}
 	local ending = Config.lineEnding
+	-- The part with the most bones holds the rest together.
+	local parts: { BasePart } = {}
+	local hub: BasePart? = nil
+	local most = -1
+	for _, item in model:GetDescendants() do
+		if item:IsA("BasePart") then
+			table.insert(parts, item)
+			local count = 0
+			for _, below in item:GetDescendants() do
+				if below:IsA("Bone") then
+					count += 1
+				end
+			end
+			if count > most then
+				hub, most = item, count
+			end
+		end
+	end
 	for _, item in model:GetDescendants() do
 		if item:IsA("Bone") then
 			local name = string.sub(item.Name, #Config.bonePrefix + 1)
 			puppet.bones[name] = puppet.bones[name] or {}
 			table.insert(puppet.bones[name], item)
 		elseif item:IsA("BasePart") then
-			item.Anchored = true
 			item.CanCollide = false
 			item.CanQuery = false
 			item.CanTouch = false
+			item.Massless = true
 			item.Material = Enum.Material.SmoothPlastic
 			local isLine = string.sub(item.Name, -#ending) == ending
 			item.Color = if isLine then LINE else Color3.new(1, 1, 1)
@@ -232,6 +246,23 @@ local function newPuppet(
 			item:Destroy()
 		end
 	end
+	if hub == nil then
+		model:Destroy()
+		return nil
+	end
+	-- A mesh finds its bones through the joints to the part that has them.
+	-- Anchored one by one, without joints, the meshes never moved (build 37).
+	for _, part in parts do
+		if part ~= hub then
+			local weld = Instance.new("Weld")
+			weld.Part0 = hub
+			weld.Part1 = part
+			weld.C0 = hub.CFrame:ToObjectSpace(part.CFrame)
+			weld.Parent = part
+		end
+		part.Anchored = part == hub
+	end
+	model.PrimaryPart = hub
 	model.Parent = parent
 	if not place(puppet, frame, units) then
 		model:Destroy()
@@ -344,7 +375,11 @@ local function smallPart(name: string, parent: Instance): Part
 end
 
 -- A soft round glow, `across` studs wide at size 1: circles inside each other.
-local HALO_RINGS = 7
+local HALO_RINGS = 10
+-- How solid the glow is, from its middle (0) to its edge (1).
+local function haloAt(far: number): number
+	return Look.haloSolid * (1 - far) ^ 2.6
+end
 local function newGlow(name: string, across: number, range: number, parent: Instance): BasePart
 	local part = smallPart(name, parent)
 	part:SetAttribute("Across", across)
@@ -365,6 +400,10 @@ local function newGlow(name: string, across: number, range: number, parent: Inst
 		ring.Position = UDim2.fromScale(0.5, 0.5)
 		ring.Size = UDim2.fromScale(i / HALO_RINGS, i / HALO_RINGS)
 		ring.BorderSizePixel = 0
+		-- The circles lie on each other: each adds what is missing there.
+		local here, beyond = haloAt((i - 0.5) / HALO_RINGS), haloAt((i + 0.5) / HALO_RINGS)
+		beyond = if i == HALO_RINGS then 0 else beyond
+		ring:SetAttribute("Solid", 1 - (1 - here) / (1 - beyond))
 		local corner = Instance.new("UICorner")
 		corner.CornerRadius = UDim.new(0.5, 0)
 		corner.Parent = ring
@@ -395,7 +434,8 @@ local function shine(
 		for _, ring in gui:GetChildren() do
 			if ring:IsA("Frame") then
 				ring.BackgroundColor3 = tint
-				ring.BackgroundTransparency = 1 - math.clamp(much, 0, 1.4) * 0.16
+				local solid = ring:GetAttribute("Solid") :: number
+				ring.BackgroundTransparency = 1 - math.clamp(much, 0, 1) * solid
 			end
 		end
 	end
@@ -925,6 +965,9 @@ type View = {
 	minZoom: number,
 	maxZoom: number,
 	fov: number,
+	-- What stands between the camera and the tree in the film, unseen
+	-- meanwhile.
+	cleared: { [BasePart]: boolean },
 }
 local view: View? = nil
 
@@ -937,6 +980,19 @@ local function treeAt(base: Vector3): Tree?
 	return nil
 end
 
+-- Hides the parts in `now` from this player only, and shows the others again.
+local function clearView(v: View, now: { [BasePart]: boolean })
+	for part in v.cleared do
+		if not now[part] then
+			part.LocalTransparencyModifier = 0
+		end
+	end
+	for part in now do
+		part.LocalTransparencyModifier = 1
+	end
+	v.cleared = now
+end
+
 -- Gives the camera back (the player respawns, or something else takes it).
 function Trees.letGo()
 	local old = view
@@ -944,6 +1000,7 @@ function Trees.letGo()
 		return
 	end
 	view = nil
+	clearView(old, {})
 	local camera = workspace.CurrentCamera
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -982,6 +1039,7 @@ local function watch()
 		minZoom = player.CameraMinZoomDistance,
 		maxZoom = player.CameraMaxZoomDistance,
 		fov = camera.FieldOfView,
+		cleared = {},
 	}
 	camera.CameraType = Enum.CameraType.Scriptable
 end
@@ -990,6 +1048,7 @@ end
 local function free(v: View, camera: Camera)
 	local C = Config.camera
 	v.free = true
+	clearView(v, {})
 	local subject = smallPart("TreeCameraSubject", workspace)
 	subject.Position = v.base + Vector3.new(0, C.restHeight, 0)
 	v.subject = subject
@@ -1039,18 +1098,19 @@ local function moveCamera(now: number)
 		at = look + out * (wanted + (C.startZoom - wanted) * settled)
 		fov += (C.restFov - fov) * settled
 	end
-	-- Nearer if something is in the way, but showing as much.
+	-- Trees and the like in the way go out of sight; for a hill it comes
+	-- nearer, but shows as much.
 	local out = at - look
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
 	local skip: { Instance } = { tree.folder, tree.model }
 	for _, other in Players:GetPlayers() do
 		if other.Character then
 			table.insert(skip, other.Character)
 		end
 	end
-	params.FilterDescendantsInstances = skip
-	params.RespectCanCollide = true
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { workspace.Terrain }
+	params.IgnoreWater = true
 	local hit = workspace:Raycast(look, out, params)
 	if hit then
 		local got = math.max(hit.Distance - C.clear, C.minZoom)
@@ -1064,6 +1124,15 @@ local function moveCamera(now: number)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.CFrame = v.from:Lerp(goal, eased)
 	camera.FieldOfView = v.fromFov + (fov - v.fromFov) * eased
+	local between: { [BasePart]: boolean } = {}
+	local up = Vector3.yAxis * Config.heightStuds
+	local points = { v.base + up * 0.15, v.base + up * 0.5, v.base + up * 0.85, look }
+	for _, part in camera:GetPartsObscuringTarget(points, skip) do
+		if part:IsA("BasePart") and part ~= workspace.Terrain then
+			between[part] = true
+		end
+	end
+	clearView(v, between)
 	if settled >= 1 then
 		free(v, camera)
 	end

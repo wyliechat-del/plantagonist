@@ -286,8 +286,10 @@ end
 
 local function refreshSlots()
 	local now = workspace:GetServerTimeNow()
-	local attackSlots = player:GetAttribute("AttackSlots") or 1
-	local defenceSlots = player:GetAttribute("DefenceSlots") or 0
+	local watching = typeof(player:GetAttribute("WatchTree")) == "Vector3"
+	-- A tree has no use for them, and its own buttons go there.
+	local attackSlots = if watching then 0 else player:GetAttribute("AttackSlots") or 1
+	local defenceSlots = if watching then 0 else player:GetAttribute("DefenceSlots") or 0
 	local lockedUntil = player:GetAttribute("LockoutUntil")
 	local locked = type(lockedUntil) == "number" and now < lockedUntil
 	if primedSlot and (slotPowerUp(primedSlot) == nil or primedSlot > attackSlots) then
@@ -348,7 +350,6 @@ local function refreshSlots()
 			else "Shield: empty"
 	end
 	local rings = player:GetAttribute("Rings") or 0
-	local watching = typeof(player:GetAttribute("WatchTree")) == "Vector3"
 	local readyAt = player:GetAttribute("RespawnReadyAt")
 	rootButton.Visible = rings >= Levels.rootRings and not watching
 	local ready = watching and type(readyAt) == "number" and now >= readyAt

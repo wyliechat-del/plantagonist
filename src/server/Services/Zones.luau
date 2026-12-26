@@ -98,7 +98,12 @@ local function step()
 		end
 
 		local model = plant.model
-		if model:GetAttribute("Invisible") == true and now >= plant.invisibleUntil then
+		-- A player who has become a tree stays hidden until they respawn.
+		if
+			model:GetAttribute("Invisible") == true
+			and now >= plant.invisibleUntil
+			and not plant.watchingTree
+		then
 			PlantModel.setInvisible(model, false)
 		end
 		if plant.ballUntil > 0 and now >= plant.ballUntil then

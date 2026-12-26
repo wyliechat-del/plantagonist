@@ -104,12 +104,22 @@ local function buildTree(plant: Plants.Plant, base: Vector3, now: number): Model
 	model:SetAttribute("Frame", CFrame.lookAt(base, base + flat))
 	model:SetAttribute("GrowAt", now)
 	model:SetAttribute("OwnerId", if plant.player then plant.player.UserId else 0)
-	Util.label(trunk, model.Name, Rule.labelHeight - Rule.trunkHeight / 2)
-	local label = trunk:FindFirstChild("Label") :: BillboardGui?
+	-- On its own upright part: a label's offset turns with its part, and the
+	-- trunk lies on its side.
+	local post = Util.part({
+		Name = "LabelPost",
+		Size = Vector3.one,
+		Position = base + Vector3.new(0, Rule.labelHeight, 0),
+		Transparency = 1,
+		CastShadow = false,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Parent = model,
+	})
+	Util.label(post, model.Name, 0)
+	local label = post:FindFirstChild("Label") :: BillboardGui?
 	if label then
-		-- The trunk lies on its side, so the label goes by the world's up.
-		label.StudsOffset = Vector3.zero
-		label.StudsOffsetWorldSpace = Vector3.new(0, Rule.labelHeight - Rule.trunkHeight / 2, 0)
 		label.MaxDistance = 300
 	end
 	CollectionService:AddTag(model, Config.tag)
@@ -194,9 +204,9 @@ local function live(tree: Tree)
 		end
 	end
 	model:SetAttribute("VanishAt", Plants.now())
-	local label = trunk and trunk:FindFirstChild("Label")
-	if label then
-		label:Destroy()
+	local post = model:FindFirstChild("LabelPost")
+	if post then
+		post:Destroy()
 	end
 	task.wait(Config.vanish.gone[1])
 	if trunk then
