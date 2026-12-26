@@ -272,14 +272,15 @@ local function newPuppet(
 	return puppet
 end
 
--- Puts the bones where `poses` (Rules frames, in the puppet's units) says,
+-- Puts the bones where `poses` (Rules frames, in the tree's units) says,
 -- the whole turned by `turn` round its feet.
 local function pose(puppet: Puppet, poses: any, turn: CFrame)
-	local units = puppet.units
 	for _, row in puppet.rows do
 		local f = poses[row.name]
 		if f then
-			local new = CFrame.fromMatrix(vec(f.p) * units, vec(f.x), vec(f.y), vec(f.z))
+			-- The poses already have the plant's size in them, so not
+			-- `puppet.units`: that shrank it toward its feet (build 37A).
+			local new = CFrame.fromMatrix(vec(f.p) * UNITS, vec(f.x), vec(f.y), vec(f.z))
 			row.bone.Transform = row.before * turn * new * row.after
 		end
 	end
@@ -955,6 +956,9 @@ end
 
 -- ---- The camera of the player who took root ----
 
+-- One of the map's own trees: it goes out of sight whole.
+type Wood = { parts: { BasePart }, middle: Vector3, radius: number }
+
 type View = {
 	base: Vector3,
 	began: number,
@@ -965,9 +969,11 @@ type View = {
 	minZoom: number,
 	maxZoom: number,
 	fov: number,
-	-- What stands between the camera and the tree in the film, unseen
-	-- meanwhile.
-	cleared: { [BasePart]: boolean },
+	-- What stands between the camera and the tree, unseen meanwhile, and how
+	-- far gone it is (0 to 1).
+	cleared: { [BasePart]: number },
+	woods: { Wood },
+	clearedAt: number,
 }
 local view: View? = nil
 
@@ -980,17 +986,93 @@ local function treeAt(base: Vector3): Tree?
 	return nil
 end
 
--- Hides the parts in `now` from this player only, and shows the others again.
-local function clearView(v: View, now: { [BasePart]: boolean })
-	for part in v.cleared do
-		if not now[part] then
-			part.LocalTransparencyModifier = 0
+-- The map's trees: the big ones are models, the others a trunk with a crown
+-- right over it.
+local function findWoods(): { Wood }
+	local woods: { Wood } = {}
+	local map = workspace:FindFirstChild("Map")
+	if map == nil then
+		return woods
+	end
+	local trunks: { [string]: BasePart } = {}
+	local crowns: { BasePart } = {}
+	local function spot(part: BasePart): string
+		return `{math.round(part.Position.X * 10)},{math.round(part.Position.Z * 10)}`
+	end
+	for _, item in map:GetDescendants() do
+		if item:IsA("Model") and string.match(item.Name, "^BigTree%d+$") then
+			local parts: { BasePart } = {}
+			for _, part in item:GetDescendants() do
+				if part:IsA("BasePart") then
+					table.insert(parts, part)
+				end
+			end
+			local box, size = item:GetBoundingBox()
+			table.insert(woods, {
+				parts = parts,
+				middle = box.Position,
+				radius = math.max(size.X, size.Z) / 2,
+			})
+		elseif item:IsA("BasePart") and item.Parent and item.Parent:IsA("Folder") then
+			if item.Name == "Trunk" then
+				trunks[spot(item)] = item
+			elseif item.Name == "Crown" then
+				table.insert(crowns, item)
+			end
 		end
 	end
-	for part in now do
-		part.LocalTransparencyModifier = 1
+	for _, crown in crowns do
+		local trunk = trunks[spot(crown)]
+		table.insert(woods, {
+			parts = if trunk then { crown, trunk } else { crown },
+			middle = crown.Position,
+			radius = crown.Size.X / 2,
+		})
 	end
-	v.cleared = now
+	return woods
+end
+
+-- Hides the parts in `now` from this player only, and shows the others again,
+-- both softly.
+local function clearView(v: View, now: { [BasePart]: boolean })
+	local clock = os.clock()
+	local step = (clock - v.clearedAt) / Config.camera.clearSeconds
+	v.clearedAt = clock
+	for part in now do
+		if v.cleared[part] == nil then
+			v.cleared[part] = 0
+		end
+	end
+	for part, gone in v.cleared do
+		gone = math.clamp(gone + (if now[part] then step else -step), 0, 1)
+		part.LocalTransparencyModifier = gone
+		v.cleared[part] = if gone > 0 or now[part] then gone else nil
+	end
+end
+
+local function showAll(v: View)
+	for part in v.cleared do
+		part.LocalTransparencyModifier = 0
+	end
+	v.cleared = {}
+end
+
+-- The trees between the camera and the tree, in the picture or not far off it.
+local function woodsBetween(v: View, camera: Camera): { [BasePart]: boolean }
+	local found: { [BasePart]: boolean } = {}
+	local size = camera.ViewportSize
+	local wide = math.tan(math.rad(camera.FieldOfView) / 2) * size.X / math.max(size.Y, 1)
+	local frame = camera.CFrame
+	local far = -frame:PointToObjectSpace(v.base).Z
+	for _, wood in v.woods do
+		local at = frame:PointToObjectSpace(wood.middle)
+		if Motion.inTheWay(at.X, -at.Z, wood.radius, far - Config.camera.clearBefore, wide) then
+			for _, part in wood.parts do
+				found[part] = true
+			end
+		end
+	end
+	return found
 end
 
 -- Gives the camera back (the player respawns, or something else takes it).
@@ -1000,7 +1082,7 @@ function Trees.letGo()
 		return
 	end
 	view = nil
-	clearView(old, {})
+	showAll(old)
 	local camera = workspace.CurrentCamera
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -1040,6 +1122,8 @@ local function watch()
 		maxZoom = player.CameraMaxZoomDistance,
 		fov = camera.FieldOfView,
 		cleared = {},
+		woods = findWoods(),
+		clearedAt = os.clock(),
 	}
 	camera.CameraType = Enum.CameraType.Scriptable
 end
@@ -1048,7 +1132,6 @@ end
 local function free(v: View, camera: Camera)
 	local C = Config.camera
 	v.free = true
-	clearView(v, {})
 	local subject = smallPart("TreeCameraSubject", workspace)
 	subject.Position = v.base + Vector3.new(0, C.restHeight, 0)
 	v.subject = subject
@@ -1073,7 +1156,11 @@ end
 local function moveCamera(now: number)
 	local v = view
 	local camera = workspace.CurrentCamera
-	if v == nil or v.free or camera == nil then
+	if v == nil or camera == nil then
+		return
+	end
+	if v.free then
+		clearView(v, woodsBetween(v, camera))
 		return
 	end
 	local tree = treeAt(v.base)
@@ -1124,7 +1211,7 @@ local function moveCamera(now: number)
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.CFrame = v.from:Lerp(goal, eased)
 	camera.FieldOfView = v.fromFov + (fov - v.fromFov) * eased
-	local between: { [BasePart]: boolean } = {}
+	local between = woodsBetween(v, camera)
 	local up = Vector3.yAxis * Config.heightStuds
 	local points = { v.base + up * 0.15, v.base + up * 0.5, v.base + up * 0.85, look }
 	for _, part in camera:GetPartsObscuringTarget(points, skip) do

@@ -139,6 +139,10 @@ Deciduodocus.camera = table.freeze({
 	face = { 0, 11.8, -1.6 },
 	-- It stays this far (studs) off whatever is in its way.
 	clear = 2,
+	-- The map's trees that stand this much (studs) nearer to the camera than
+	-- the tree fade away, and how fast.
+	clearBefore = 6,
+	clearSeconds = 0.25,
 	-- How long it takes to swing round behind the plant at the start.
 	easeSeconds = 0.7,
 	-- After the change the player moves it: how high up the tree it looks,

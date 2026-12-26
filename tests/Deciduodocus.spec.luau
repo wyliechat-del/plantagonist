@@ -185,4 +185,14 @@ return function(t)
 			return false
 		end) == nil)
 	end)
+
+	t.test("Deciduodocus: trees nearer than it, in the picture, are in the way", function()
+		local far, wide = 80, 0.45
+		t.expect(Motion.inTheWay(0, 40, 5, far, wide))
+		t.expect(Motion.inTheWay(-20, 40, 5, far, wide), "at the edge")
+		t.expect(not Motion.inTheWay(30, 40, 5, far, wide), "out of the picture")
+		t.expect(not Motion.inTheWay(0, 90, 5, far, wide), "behind the tree")
+		t.expect(not Motion.inTheWay(0, -10, 5, far, wide), "behind the camera")
+		t.expect(Motion.inTheWay(3, -1, 5, far, wide), "round the camera")
+	end)
 end

@@ -1313,4 +1313,21 @@ function DeciduodocusMotion.fovFrom(fov: number, wanted: number, got: number): n
 	return clamp(math.deg(2 * math.atan(half)), 1, 100)
 end
 
+-- Whether a round thing hides the tree or fills the picture's edge: it is
+-- `side` to the right of the middle of the view and `ahead` of the camera,
+-- `radius` across its middle, and nearer than `far`. `wide` is how much the
+-- picture widens to each side per stud.
+function DeciduodocusMotion.inTheWay(
+	side: number,
+	ahead: number,
+	radius: number,
+	far: number,
+	wide: number
+): boolean
+	if ahead < -radius or ahead > far then
+		return false
+	end
+	return math.abs(side) - radius < max(ahead, 0) * wide
+end
+
 return table.freeze(DeciduodocusMotion)

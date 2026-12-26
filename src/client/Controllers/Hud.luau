@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Controls = require(ReplicatedStorage.Shared.Config.Controls)
+local Deciduodocus = require(ReplicatedStorage.Shared.Config.Deciduodocus)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
@@ -62,7 +63,9 @@ local function refresh()
 	local nextInfo = Levels.list[level + 1]
 	local high = if nextInfo then nextInfo.minRings else Levels.rootRings
 	local share = math.clamp((rings - low) / math.max(high - low, 1), 0, 1)
-	if rings >= Levels.rootRings then
+	if typeof(player:GetAttribute("WatchTree")) == "Vector3" then
+		levelLabel.Text = `{Deciduodocus.name}  ·  {rings} rings`
+	elseif rings >= Levels.rootRings then
 		levelLabel.Text = `{name}  ·  {rings} rings  ·  Ready to take root!`
 	else
 		levelLabel.Text = `Lv {level} {name}  ·  {rings} rings`
@@ -207,7 +210,7 @@ function Hud.start()
 		),
 	})
 
-	for _, name in { "Rings", "Level", "LevelName", "Fertilised" } do
+	for _, name in { "Rings", "Level", "LevelName", "Fertilised", "WatchTree" } do
 		player:GetAttributeChangedSignal(name):Connect(refresh)
 	end
 	refresh()

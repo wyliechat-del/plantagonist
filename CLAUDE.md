@@ -98,6 +98,10 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   them. The tree of build 37 had each MeshPart anchored on its own with the
   importer's joints removed: `Bone.Transform` was set and nothing moved.
   Anchor only the part with the bones and weld the others to it.
+- `Rules/DeciduodocusMotion` gives the level 6 plant's bones (`was`) with its
+  size already in them. Build 37A multiplied them by the size again, so the
+  plant shrank toward its feet and its eyes' glow hung in the air ahead of it.
+  Scale the mesh with `size`, never the bones' places.
 - Selene's `roblox` std rejects string requires (`require("./x")`), so `src`
   uses Instance requires and `tests/` is linted with its own
   `tests/selene.toml` (plain Luau std).
