@@ -76,8 +76,8 @@ const u = {
   uGrow: { value: new Array(12).fill(1) }, uTwist: { value: 1 }, uFront: { value: 99 }, uSpin: { value: 0 }, uThin: { value: 0 },
   uWhite: { value: new Array(12).fill(0) }, uEggPos: { value: egg }, uEgg: { value: new THREE.Color(1, 1, 1) }, uEggMix: { value: 0 },
   uLit: { value: 9 }, uLitWhite: { value: 0 }, uEyes: { value: 1 }, uGone: { value: -1 }, uFly: { value: -1 },
-  // The old antlers: where each side of them is, and how far the crown has grown over them.
-  uAntler: { value: [new M4(), new M4()] }, uLoose: { value: 0 }, uShut: { value: 0 }, uOver: { value: 0 }, uLimb: { value: tree.limbs.flatMap((l) => Array.from({ length: 14 }, (_, i) => { const q = i / 13 * (l.points.length - 1), a = Math.min(Math.floor(q), l.points.length - 2); return new V(...l.points[a]).lerp(new V(...l.points[a + 1]), q - a); })) },
+  // The old antlers: where each of them is, and how far the crown has grown over them.
+  uAntler: { value: tree.limbs.map(() => new M4()) }, uLoose: { value: 0 }, uShut: { value: 0 }, uOver: { value: 0 }, uLimb: { value: tree.limbs.flatMap((l) => Array.from({ length: 14 }, (_, i) => { const q = i / 13 * (l.points.length - 1), a = Math.min(Math.floor(q), l.points.length - 2); return new V(...l.points[a]).lerp(new V(...l.points[a + 1]), q - a); })) },
 };
 const SHARED = `
 uniform float uGrow[12]; uniform float uTwist, uSpin, uThin, uFly;
@@ -240,10 +240,10 @@ const snap = {}, snapMeshes = {};
 // crown grows along one from the root to the tip, until it is inside.
 const ANTLERS = `
 attribute vec2 antler;   // which limb takes it in (-1: not an antler), how far up it is
-uniform mat4 uAntler[2]; uniform vec3 uLimb[84]; uniform float uGrow[12]; uniform float uLoose, uOver;
+uniform mat4 uAntler[6]; uniform vec3 uLimb[84]; uniform float uGrow[12]; uniform float uLoose, uOver;
 vec3 antlerAt(vec3 p, vec3 skinned) {
   int limb = int(antler.x + .5);
-  p = mix(skinned, (uAntler[limb / 3] * vec4(p, 1.)).xyz, uLoose);
+  p = mix(skinned, (uAntler[limb] * vec4(p, 1.)).xyz, uLoose);
   float q = antler.y * .92 * 13.; int i = int(min(floor(q), 12.));
   float g = clamp(uGrow[2] / .38, 0., 1.); g = g * g * (3. - 2. * g);
   vec3 root = uLimb[limb * 14], to = root + (mix(uLimb[limb * 14 + i], uLimb[limb * 14 + i + 1], q - float(i)) - root) * g;
@@ -409,8 +409,9 @@ function poseSnap(t) {
     const m = carry(near + 1, `Fin${i}`);
     setSnap(`Fin${i}`, shrink(m, passed(m) * (1 - .999 * span(t, T.front[0] + .2 + i * .03, T.front[0] + 1.1 + i * .03)) + 1e-4));
   }
-  // The head rises, looks up, then down at whoever stands below.
-  const nod = track(t, [[0, 0], [T.rear[0] + .3, -.10], [T.rear[1] - .4, .42], [3.2, .26], [4.0, .04], [4.6, -.35]]) + .035 * Math.sin(t * 3.1);
+  // The head rises, looks up, then bows, so that its antlers
+  // stand the way the crown will before the bark comes to them.
+  const nod = track(t, [[0, 0], [T.rear[0] + .3, -.10], [T.rear[1] - .5, .28], [2.9, .12], [3.85, tree.antlers.bow]]) + .035 * Math.sin(t * 3.1);
   const turn = new M4().makeRotationX(nod);
   const headSize = S * mix(1, .92, span(t, 3.1, 4.2));
   const eye = new V(...info.glow[1]).setX(0).sub(place(rest.Head)).multiplyScalar(headSize).applyMatrix4(turn);
@@ -423,11 +424,14 @@ function poseSnap(t) {
   setSnap("Head", head);
   // The antlers don't sink with the skull: the brow carries them up to where
   // the crown will grow, and they stand up on it.
-  const seat = span(t, 4.1, 4.6);
-  u.uLoose.value = span(t, 3.2, 3.6);
-  [1, -1].forEach((s, i) => {
-    const root = new V(...tree.antlers.roots[s]), from = root.clone().applyMatrix4(mul(head, restInv.Head)), to = place(new M4().setPosition(...tree.limbs[i * 3].pivot)).add(new V(-.12 * s, -.35, .1));
-    const way = new M4().makeRotationX(mix(nod, .12, seat)).scale(new V(headSize, headSize, headSize));
+  const seat = span(t, 4.05, 4.6), turned = span(t, 3.3, 4.5);
+  u.uLoose.value = span(t, 2.9, 3.3);
+  tree.antlers.each.forEach((antler, i) => {
+    const limb = vec(tree.limbs[i].points), pivot = new V(...tree.limbs[i].pivot), along = limb[Math.floor(limb.length * 2 / 3)].clone().sub(pivot).normalize();
+    const root = new V(...antler.root), from = root.clone().applyMatrix4(mul(head, restInv.Head)), to = pivot.clone().addScaledVector(along, -.25);
+    const lean = new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(new V(...antler.way).applyMatrix4(turn).normalize(), along), turned);
+    const size = headSize * mix(1, clamp(limb.at(-1).distanceTo(pivot) * .9 / (antler.long * headSize), .8, 1.25), turned);
+    const way = new M4().makeRotationFromQuaternion(lean).multiply(turn).scale(new V(size, size, size));
     u.uAntler.value[i].copy(way).multiply(new M4().makeTranslation(root.clone().negate())).premultiply(new M4().makeTranslation(from.lerp(to, seat)));
   });
   const shutting = span(t, ...T.jaw);

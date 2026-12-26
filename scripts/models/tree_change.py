@@ -14,6 +14,7 @@ and writes nothing. Every point has, besides its place, normal and colour:
   kind, seed        KINDS below, and a chance number for each leaf or piece
 """
 import hashlib
+import itertools
 import json
 import os
 import sys
@@ -28,6 +29,7 @@ from budteryx_options import curve, unit
 KINDS = ["trunk", "rib", "twig", "leaf", "vine", "ribvine", "egg", "eye", "light", "skirt", "small", "fruit"]
 WOOD = {"trunk": "trunk", "face": "trunk", "claw": "trunk", "fork": "rib", "on": "rib", "crown": "twig"}
 RIB_BONES, VINE_BONES = 12, 48
+BOW = -.52   # how far the head is bowed as the crown grows over its antlers
 rng = np.random.default_rng(7)
 
 
@@ -278,15 +280,22 @@ def antlers(limbs, path="models/plants/Snaposaurus.glb"):
                              for a, t in enumerate(tubes) if t["from"] is None for b, on in enumerate(tubes) if on["from"] is not None))
         t, on = tubes[t], tubes[on]
         t["from"], t["root"] = on["from"] + on["long"] * i / 8, on["root"]
-    pivots = np.array([l["pivot"] for l in limbs])
-    roots = {s: np.mean([t["root"] for t in tubes if t["from"] == 0 and t["root"][0] * s > 0], 0) for s in (1, -1)}
+    # Each of the six antlers has a limb of its own: those that point most the
+    # same way once the head is bowed.
+    c, s_ = np.cos(BOW), np.sin(BOW)
+    bowed = lambda d: unit(np.array([d[0], d[1] * c - d[2] * s_, d[1] * s_ + d[2] * c]))
+    first = [t for t in tubes if t["from"] == 0]
+    way = [unit(np.array(l["points"][len(l["points"]) * 2 // 3]) - np.array(l["pivot"])) for l in limbs]
+    taker = {}
+    for s in (1, -1):
+        mine = [t for t in first if t["root"][0] * s > 0]
+        ways = [i for i, l in enumerate(limbs) if l["pivot"][0] * s > 0]
+        best = max(itertools.permutations(ways), key=lambda p: sum(bowed(t["line"][-1] - t["line"][0]) @ way[i] for t, i in zip(mine, p)))
+        taker.update({tuple(t["root"]): i for t, i in zip(mine, best)})
     most = {}
     for t in tubes:
-        s = 1 if t["root"][0] > 0 else -1
-        mine = np.nonzero(pivots[:, 0] * s > 0)[0]
-        # The highest antler goes into the first limb, which is the longest.
-        t["limb"] = int(min(mine, key=lambda m: np.linalg.norm((pivots[m] - pivots[mine].mean(0)) - (t["root"] - roots[s]) * .95)))
         key = tuple(t["root"])
+        t["limb"] = taker[key]
         most[key] = max(most.get(key, 0), t["from"] + t["long"])
     out = {}
     for name in ("Skull", "SkullLine"):
@@ -299,7 +308,8 @@ def antlers(limbs, path="models/plants/Snaposaurus.glb"):
         out[name] = {"limb": limb.tolist(), "up": np.round(up, 3).tolist()}
         print(name, "antler points", int((limb >= 0).sum()), "of", len(v), "limbs", np.unique(limb[limb >= 0]).tolist())
     print("antlers", len(tubes), "twigs,", len(most), "roots")
-    out["roots"] = {str(s): r.tolist() for s, r in roots.items()}
+    out["bow"] = BOW
+    out["each"] = [{"root": t["root"].tolist(), "way": unit(t["line"][-1] - t["line"][0]).tolist(), "long": float(most[tuple(t["root"])])} for t in sorted(first, key=lambda t: t["limb"])]
     return out
 
 
