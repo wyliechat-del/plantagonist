@@ -5,6 +5,7 @@ local Map = require("../src/shared/Config/Map")
 local Pickups = require("../src/shared/Config/Pickups")
 local Plants = require("../src/shared/Config/Plants")
 local MapRules = require("../src/shared/Rules/Map")
+local Deciduodocus = require("../src/shared/Config/Deciduodocus")
 
 return function(t)
 	t.test("territories are the four quarters, the field is the middle", function()
@@ -1798,5 +1799,171 @@ return function(t)
 			local sx, sz = MapRules.dropSpot(Map, px, pz, 6, 12, math.random, anywhere)
 			t.expectEqual(MapRules.cowPenAt(Map, sx, sz), before)
 		end
+	end)
+
+	t.test("there is no room for a tree on bridges, platforms, the river and gates", function()
+		local layout = MapRules.forestLayout(Map)
+		local function room(x, z)
+			return MapRules.treeRoom(Map, HillsShape, layout, Deciduodocus.game.room, x, z)
+		end
+		local shed = Map.Grassland.shed
+		local spots = {
+			["moon bridge"] = { Map.MoonBridge.x, Map.MoonBridge.z },
+			["rope bridge"] = { Map.RopeBridge.x, Map.RopeBridge.z },
+			["ford"] = { Map.Ford.x, Map.Ford.z },
+			["forest gate"] = { Map.Forest.gate.x, Map.halfSize - 8 },
+			["river gate"] = { Map.Gate.x, -Map.halfSize + 8 },
+			["shed"] = { (shed.x0 + shed.x1) / 2, (shed.z0 + shed.z1) / 2 },
+			["cave"] = { Map.halfSize - 8, Map.Hills.cave.z },
+		}
+		for name, bridge in { ["moon end"] = Map.MoonBridge, ["rope end"] = Map.RopeBridge } do
+			local a, b = MapRules.riverBridgeEnds(Map, bridge, (bridge.span or bridge.length) + 8)
+			spots[name .. " a"], spots[name .. " b"] = a, b
+		end
+		for i, tree in layout.trees do
+			spots[`rocks {i}`] = { tree.rocks.x, tree.rocks.z }
+			for j, deck in tree.decks do
+				spots[`deck {i}.{j}`] = { deck.x, deck.z }
+			end
+		end
+		for i, bridge in layout.bridges do
+			spots[`forest bridge {i}`] =
+				{ (bridge.from[1] + bridge.to[1]) / 2, (bridge.from[2] + bridge.to[2]) / 2 }
+		end
+		for i, log in Map.Forest.logs do
+			spots[`log {i}`] = { log.x, log.z }
+		end
+		for name, spot in spots do
+			t.expect(not room(spot[1], spot[2]), `a tree fits at the {name}`)
+		end
+		-- But there is still plenty of it in every quarter.
+		for _, quarter in { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } } do
+			local free, all = 0, 0
+			for x = 60, 330, 15 do
+				for z = 60, 330, 15 do
+					all += 1
+					free += if room(x * quarter[1], z * quarter[2]) then 1 else 0
+				end
+			end
+			t.expect(free / all > 0.5, `only {free} of {all} spots have room`)
+		end
+	end)
+
+	t.test("one jump takes every plant up to the next deck", function()
+		local layout = MapRules.forestLayout(Map)
+		local forest = Map.Forest
+		local hop = forest.deckHop
+		for level, scale in Plants.scaleByLevel do
+			local radius = Plants.radiusAtScale1 * scale
+			for i, tree in layout.trees do
+				local decks = table.clone(tree.decks)
+				if tree.tall then
+					table.insert(decks, tree.tall.deck)
+				end
+				-- From the foot of the rocks, facing them; and not facing away.
+				local rocks = tree.rocks
+				local far = MapRules.rockPileReach(Map) + 3
+				local x, z = rocks.x + rocks.out[1] * far, rocks.z + rocks.out[2] * far
+				local low =
+					MapRules.deckHop(Map, layout, x, 0, z, -rocks.out[1], -rocks.out[2], radius)
+				t.expect(low and low[2] == decks[1].top, `level {level} can't get onto tree {i}`)
+				t.expect(
+					not MapRules.deckHop(Map, layout, x, 0, z, rocks.out[1], rocks.out[2], radius),
+					"a jump away from the rocks is a normal one"
+				)
+				for n = 1, #decks - 1 do
+					-- Somewhere on this deck, facing the next one.
+					local from, to = decks[n], decks[n + 1]
+					local found = 0
+					for dx = -10, 10, 2 do
+						for dz = -10, 10, 2 do
+							local px, pz = from.x + dx, from.z + dz
+							local wx, wz = to.x - px, to.z - pz
+							local way = math.sqrt(wx * wx + wz * wz)
+							if
+								not MapRules.inOctagon(
+									from.x,
+									from.z,
+									from.out[1],
+									from.out[2],
+									forest.deckSize,
+									px,
+									pz,
+									1
+								) or way < 1
+							then
+								continue
+							end
+							local spot = MapRules.deckHop(
+								Map,
+								layout,
+								px,
+								from.top,
+								pz,
+								wx / way,
+								wz / way,
+								radius
+							)
+							if spot then
+								found += 1
+								t.expectEqual(spot[2], to.top)
+								t.expect(
+									MapRules.inOctagon(
+										to.x,
+										to.z,
+										to.out[1],
+										to.out[2],
+										forest.deckSize,
+										spot[1],
+										spot[3],
+										hop.inset
+									),
+									"lands on the deck"
+								)
+								local trunk = math.sqrt(
+									(spot[1] - tree.trunk[1]) ^ 2 + (spot[3] - tree.trunk[2]) ^ 2
+								)
+								t.expect(
+									trunk >= forest.trunkDiameter / 2 + radius - 1,
+									`level {level} lands in the trunk of tree {i}`
+								)
+							end
+						end
+					end
+					t.expect(
+						found >= 15,
+						`level {level}: {found} spots up from deck {n} of tree {i}`
+					)
+				end
+			end
+		end
+	end)
+
+	t.test("a deck hop starts and ends in place and clears the edge", function()
+		local from, to = { 0, 1, 0 }, { 10, 13, 4 }
+		local x, y, z = MapRules.deckHopAt(from, to, 4, 0)
+		t.expect(x == 0 and y == 1 and z == 0)
+		x, y, z = MapRules.deckHopAt(from, to, 4, 1)
+		t.expect(math.abs(x - 10) + math.abs(y - 13) + math.abs(z - 4) < 1e-6)
+		x, y = MapRules.deckHopAt(from, to, 4, 0.5)
+		t.expect(y > 13 and x <= 5 + 1e-6, "it goes up before it goes across")
+	end)
+
+	t.test("the bat over the top platform is in reach from all of it", function()
+		local layout = MapRules.forestLayout(Map)
+		local tree = layout.trees[Map.Forest.tallTree.tree]
+		local x, z, top = tree.trunk[1], tree.trunk[2], tree.tall.ringTop
+		local tops = 0
+		for _, roost in MapRules.forestRoosts(Map, layout, 2) do
+			tops += if roost.top then 1 else 0
+		end
+		t.expectEqual(tops, 1)
+		for _, scale in Plants.scaleByLevel do
+			t.expect(MapRules.onTop(Map, layout, x + 9, top + Plants.rootHeight * scale, z))
+		end
+		t.expect(
+			not MapRules.onTop(Map, layout, x, tree.tall.deck.top + 3, z),
+			"not from the fourth deck"
+		)
 	end)
 end

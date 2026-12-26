@@ -1229,6 +1229,31 @@ function DeciduodocusMotion.shake(sim: any, t: number): any
 	return bones
 end
 
+-- A breeze in the leaves, `t` seconds into standing: the bones of a few
+-- clumps, or nil between gusts. `seed` gives each tree its own times.
+function DeciduodocusMotion.breeze(sim: any, t: number, seed: number): any
+	local B = sim.config.breeze
+	local gust = floor(t / B.every)
+	local id = seed + gust * 13
+	local into = t - gust * B.every - random(id) * B.late
+	if t < 0 or into < 0 or into > B.seconds then
+		return nil
+	end
+	local bones = {}
+	local first = floor(random(id + 1) * #sim.clumps)
+	local long = B.seconds - B.stagger
+	for n = 1, min(B.clumps, #sim.clumps) do
+		local i = (first + n - 1) % #sim.clumps + 1
+		local clump = sim.clumps[i]
+		local u = clamp((into - B.stagger * random(id + 1 + n)) / long, 0, 1)
+		local much = B.lean * sin(u * pi) ^ 2
+		local a = random(i) * 6.28
+		local turn = spin(STILL, v3(cos(a), 0, sin(a)), much * sin(u * long * B.speed + i))
+		cage(bones, sim.rest, clump.names, clump.at, clump.at, 1, turn)
+	end
+	return bones
+end
+
 -- White leaf `i` blowing away at the end: where it is, how it is turned (a
 -- vector of angles) and its size (0 to 1); nil before and after its flight.
 -- They set off from the tree's leaves and wind up round it.

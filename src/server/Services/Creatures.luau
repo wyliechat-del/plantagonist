@@ -26,6 +26,7 @@ local BeeModel = require(ReplicatedStorage.Shared.Config.BeeModel)
 local BlowfishModel = require(ReplicatedStorage.Shared.Config.BlowfishModel)
 local BlowfishMoves = require(ReplicatedStorage.Shared.Config.BlowfishMoves)
 local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
+local Deciduodocus = require(ReplicatedStorage.Shared.Config.Deciduodocus)
 local EelModel = require(ReplicatedStorage.Shared.Config.EelModel)
 local EelMoves = require(ReplicatedStorage.Shared.Config.EelMoves)
 local FlyModel = require(ReplicatedStorage.Shared.Config.FlyModel)
@@ -127,6 +128,12 @@ type BatLoop = {
 	path: BatFlight.Path,
 	cruise: { number },
 	top: { number },
+	-- What the rays found by each point, before easing.
+	raw: { heights: { number }, roofs: { number } },
+	-- Bent round the players' trees (build 38): the loop it is changing over
+	-- from, and since when (server time).
+	from: BatLoop?,
+	since: number?,
 }
 
 type Cow = {
@@ -1810,6 +1817,7 @@ function spawnRoosting(roost: any)
 	})
 	part:SetAttribute("CreatureId", id)
 	part:SetAttribute("Sleeping", true)
+	part:SetAttribute("TopBat", if roost.top then true else nil)
 	local bottom = dressSleepingBat(part)
 	Util.label(part, info.name, -((bottom or size / 2) + SleepingBatModel.labelGap))
 	local creature: Creature = {
@@ -1923,12 +1931,16 @@ end
 -- close to a cliff is the cliff top, not ground, so it is the floor too.
 -- A hollow log under any part of the wings is flown over (build 27G: the
 -- height ray started inside the log, so the bat went through it).
-local function batLoop(points: { { number } }): BatLoop
-	local path = BatFlight.sample(points, BatPaths.step)
+-- Where the loop is the same as `known`, that one's heights are used again.
+local function batLoop(path: BatFlight.Path, known: BatLoop?): BatLoop
 	local cruise, roofs = {}, {}
 	local reach = BatModel.obstacleReach
 	for n = 1, path.count do
 		local x, z = path.x[n], path.z[n]
+		if known and known.path.x[n] == x and known.path.z[n] == z then
+			cruise[n], roofs[n] = known.raw.heights[n], known.raw.roofs[n]
+			continue
+		end
 		local ahead, behind = n % path.count + 1, (n - 2) % path.count + 1
 		local across =
 			Vector3.new(-(path.z[ahead] - path.z[behind]), 0, path.x[ahead] - path.x[behind])
@@ -1964,6 +1976,7 @@ local function batLoop(points: { { number } }): BatLoop
 		-- a roof's edge before it gets there.
 		roofs[n] = -roof
 	end
+	local raw = { heights = cruise, roofs = roofs }
 	local smooth = math.max(1, math.round(BatModel.smoothStuds / path.step))
 	cruise = BatFlight.ease(cruise, smooth)
 	roofs = BatFlight.ease(roofs, smooth)
@@ -1977,7 +1990,51 @@ local function batLoop(points: { { number } }): BatLoop
 		cruise[n] = math.min(height, roof)
 		tops[n] = math.max(cruise[n], math.min(height + climb, roof))
 	end
-	return { path = path, cruise = cruise, top = tops }
+	return { path = path, cruise = cruise, top = tops, raw = raw }
+end
+
+-- The loops round the players' trees: bent again when a tree comes or goes
+-- (each client does the same in Controllers/Bats).
+local batBase: { BatLoop } = {}
+local batTrees = 0
+local function bendBatLoops(now: number)
+	local models = CollectionService:GetTagged(Deciduodocus.tag)
+	local spots, sum = MapRules.treeSpots(models)
+	if sum == batTrees then
+		return
+	end
+	batTrees = sum
+	local layout = MapRules.forestLayout(Map)
+	local function blocked(x: number, z: number): boolean
+		return MapRules.batBlocked(Map, HillsShape, layout, BatModel.wingReach, x, z)
+	end
+	for index, base in batBase do
+		local path = BatFlight.bend(
+			base.path,
+			spots,
+			BatModel.treeClear,
+			BatModel.treeBlends,
+			BatModel.treeSteepest,
+			blocked
+		)
+		local old = batLoops[index]
+		if path == base.path and old == base then
+			continue
+		end
+		local from = old
+		if old.from and old.since then
+			local share = BatFlight.over(now - old.since, BatModel.treeSeconds)
+			from = table.clone(old)
+			from.path = BatFlight.mix(old.from.path, old.path, share)
+			from.cruise = BatFlight.blend(old.from.cruise, old.cruise, share)
+			from.top = BatFlight.blend(old.from.top, old.top, share)
+		end
+		from = table.clone(from)
+		from.from, from.since = nil, nil
+		local loop = batLoop(path, base)
+		loop.from, loop.since = from, now
+		batLoops[index] = loop
+	end
 end
 
 -- Where a flying bat is at server time `now`: its block's frame, and how
@@ -1986,8 +2043,14 @@ local function batFrame(creature: Creature, now: number): (CFrame, number)
 	local loop = batLoops[creature.flightPath :: number]
 	local distance = (now - (creature.flightStart :: number)) * BatModel.speed
 		+ creature.flightFrom :: number
-	local x, z, dx, dz = BatFlight.at(loop.path, distance)
-	local y = BatFlight.valueAt(loop.path, loop.cruise, distance)
+	local from = loop.from or loop
+	local over = if loop.since then BatFlight.over(now - loop.since, BatModel.treeSeconds) else 1
+	local function height(old: { number }, new: { number }): number
+		local a = BatFlight.valueAt(loop.path, old, distance)
+		return a + (BatFlight.valueAt(loop.path, new, distance) - a) * over
+	end
+	local x, z, dx, dz = BatFlight.between(from.path, loop.path, over, distance)
+	local y = height(from.cruise, loop.cruise)
 	local start = creature.part:GetAttribute("FleeStart")
 	if type(start) == "number" then
 		local lift = BatFlight.lift(
@@ -1996,7 +2059,7 @@ local function batFrame(creature: Creature, now: number): (CFrame, number)
 			BatMoves.fleeSeconds - BatMoves.fleeClimbSeconds
 		)
 		if lift > 0 then
-			local top = BatFlight.valueAt(loop.path, loop.top, distance)
+			local top = height(from.top, loop.top)
 			y += (top - y) * lift
 		end
 	end
@@ -2489,6 +2552,7 @@ local function moveTick(dt: number)
 		local position = plant.root.Position
 		table.insert(threats, { x = position.X, z = position.Z, root = plant.root })
 	end
+	bendBatLoops(workspace:GetServerTimeNow())
 	local parts, frames = {}, {}
 	for _, creature in creatures do
 		if creature.roost then
@@ -3063,7 +3127,8 @@ function Creatures.start()
 		end
 	end
 	for index, info in BatPaths.paths do
-		batLoops[index] = batLoop(info.points)
+		batBase[index] = batLoop(BatFlight.sample(info.points, BatPaths.step))
+		batLoops[index] = batBase[index]
 		spawnFlying(index)
 	end
 	-- Sleeping bats under the Hills cave's roof (build 27D): the block's

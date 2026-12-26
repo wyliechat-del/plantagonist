@@ -84,6 +84,14 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   the camera. `preview/tree-game.py` films the game's own model and motion
   (`tree-film.py` made the films Wylie approved), and
   `vine_clearance.py` measures its vines against its trunk.
+- Where a player's tree may stand is `MapRules.treeRoom` (margins in
+  `Deciduodocus.game.room`), and only where the bats can get round it. Bats'
+  loops bend round the trees (`BatFlight.bend`): the server and every client
+  work out the same bend from the tagged tree models, so change both
+  `Creatures` and `Controllers/Bats` together.
+- Climbing the forest's decks is one jump each: `MapRules.deckHop`,
+  `Map.Forest.deckHop` and the client's `Controllers/DeckHop`. Jumps that
+  aren't near the next deck, facing it, stay normal.
 - What can be aimed at on a plant is `Plants.bodies` (balls per level over its
   look's body, neck and head); change it when a look changes shape. Bites
   and melee power ups reach an oval on the ground per level that turns with
@@ -94,6 +102,9 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   adding to its lists.
 
 ## Known traps
+- Rokit's `lune` launcher run from a folder with no `rokit.toml` over it can
+  start itself again and again (4,500 copies in a few minutes). Run it from
+  inside the repo.
 - A skinned mesh finds its bones through the joints to the part that holds
   them. The tree of build 37 had each MeshPart anchored on its own with the
   importer's joints removed: `Bone.Transform` was set and nothing moved.

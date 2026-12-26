@@ -25,6 +25,7 @@ local AwardRules = require(ReplicatedStorage.Shared.Rules.Awards)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
 local Bite = require(ReplicatedStorage.Shared.Rules.Bite)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
+local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local HitCheck = require(ReplicatedStorage.Shared.Rules.HitCheck)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 local PowerUps = require(ReplicatedStorage.Shared.Rules.PowerUps)
@@ -151,6 +152,18 @@ end
 local function outOfReach(attacker: Plant, position: Vector3, radius: number): boolean
 	return not Combat.areaHolds(attacker, position, radius, PlantsConfig.hitTolerance)
 		or rockBetween(attacker.root.Position, position)
+end
+
+local forestLayout = MapRules.forestLayout(Map)
+
+-- The bat asleep over the forest's top platform is in reach from anywhere on it
+-- (build 38, Wylie: big plants couldn't get it into their bite area).
+local function atTopBat(attacker: Plant, creature: any): boolean
+	if creature.roost == nil or not creature.roost.top then
+		return false
+	end
+	local at = attacker.root.Position
+	return MapRules.onTop(Map, forestLayout, at.X, at.Y, at.Z)
 end
 
 -- Whether an attack can't get to a plant: "far", or "blocked" by rock or a
@@ -425,7 +438,10 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 
 	local creature = Creatures.fromInstance(target)
 	if creature then
-		if outOfReach(attacker, creature.part.Position, creature.radius) then
+		if
+			not atTopBat(attacker, creature)
+			and outOfReach(attacker, creature.part.Position, creature.radius)
+		then
 			return false
 		end
 		attacker.lastBiteAt = now

@@ -24,11 +24,13 @@ local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
 local ControlsConfig = require(ReplicatedStorage.Shared.Config.Controls)
 local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
+local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
 local Bite = require(ReplicatedStorage.Shared.Rules.Bite)
+local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local PowerUps = require(ReplicatedStorage.Shared.Rules.PowerUps)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
@@ -71,16 +73,28 @@ local function point(v: Vector3): Aim.Point
 	return { x = v.X, y = v.Y, z = v.Z }
 end
 
+local forestLayout = MapRules.forestLayout(Map)
+
 -- Everything that could be bitten. `plantsOnly` skips creatures and cows.
 local function candidates(plantsOnly: boolean): { Aim.Candidate }
 	local list = {}
 	if not plantsOnly then
 		local folder = workspace:FindFirstChild("Creatures")
+		local mine = myRoot()
+		local at = if mine then mine.Position else nil
+		local onTop = at ~= nil and MapRules.onTop(Map, forestLayout, at.X, at.Y, at.Z)
 		for _, part in if folder then folder:GetChildren() else {} do
 			if part:IsA("BasePart") and (part:GetAttribute("CreatureId") or part.Name == "Cow") then
 				local p = part.Position
 				local radius = math.max(part.Size.X, part.Size.Z) / 2
-				table.insert(list, { key = part, x = p.X, y = p.Y, z = p.Z, radius = radius })
+				table.insert(list, {
+					key = part,
+					x = p.X,
+					y = p.Y,
+					z = p.Z,
+					radius = radius,
+					close = onTop and part:GetAttribute("TopBat") == true,
+				})
 			end
 		end
 	end

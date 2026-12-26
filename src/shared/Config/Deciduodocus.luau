@@ -45,6 +45,11 @@ Deciduodocus.game = table.freeze({
 	respawnFruit = 1,
 	-- Trees can't root closer than this to another tree.
 	minTreeSpacing = 30,
+	-- Where there is no room for a tree (MapRules.treeRoom): its middle must be
+	-- `margin` studs clear of bridges, tree platforms, the river, tunnels, the
+	-- cave, ramps, the potting shed and hollow logs, `bridgeEnds` more past the
+	-- ends of a bridge, and `gateway` from a gate or a way out of the field.
+	room = table.freeze({ margin = 12, bridgeEnds = 6, gateway = 20 }),
 	-- What plants bump into: the trunk, from the ground up.
 	trunkRadius = 6,
 	trunkHeight = 38,
@@ -158,6 +163,21 @@ Deciduodocus.camera = table.freeze({
 
 -- Its leaves when its player shakes fruit out of it.
 Deciduodocus.shake = table.freeze({ seconds = 1.1, lean = 0.22, speed = 26 })
+
+-- A breeze in a standing tree now and then: one gust every `every` seconds,
+-- up to `late` seconds late (so 4 to 8 apart), `seconds` long. It moves
+-- `clumps` of the leaf clumps, each up to `stagger` seconds after the gust
+-- begins. Not drawn further than `farStuds` from the camera.
+Deciduodocus.breeze = table.freeze({
+	every = 6,
+	late = 2,
+	seconds = 2.2,
+	stagger = 0.8,
+	clumps = 5,
+	lean = 0.09,
+	speed = 7,
+	farStuds = 260,
+})
 
 -- Colours and light.
 Deciduodocus.look = table.freeze({

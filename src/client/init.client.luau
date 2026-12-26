@@ -42,6 +42,7 @@ for _, name in
 		"CowPoo",
 		"RiverFish",
 		"VinePull",
+		"DeckHop",
 		"Bats",
 		"SleepingBats",
 	}

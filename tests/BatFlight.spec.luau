@@ -3,6 +3,8 @@ local BatPaths = require("../src/shared/Config/BatPaths")
 local Map = require("../src/shared/Config/Map")
 local MapRules = require("../src/shared/Rules/Map")
 local BatFlight = require("../src/shared/Rules/BatFlight")
+local Deciduodocus = require("../src/shared/Config/Deciduodocus")
+local HillsShape = require("../src/shared/Config/HillsShape")
 
 return function(t)
 	t.test("a square of points makes a closed loop starting at the first point", function()
@@ -136,5 +138,87 @@ return function(t)
 		t.expectEqual(byTerritory.Forest, 1)
 		t.expectEqual(byTerritory.Grassland, 1)
 		t.expect(BatModel.fleeHeight > BatModel.height)
+	end)
+
+	t.test("bats go round players' trees and come back to their path", function()
+		local layout = MapRules.forestLayout(Map)
+		local function blocked(x, z)
+			return MapRules.batBlocked(Map, HillsShape, layout, BatModel.wingReach, x, z)
+		end
+		local clear, blends = BatModel.treeClear, BatModel.treeBlends
+		local tried, fitted = 0, 0
+		for index, info in BatPaths.paths do
+			local path = BatFlight.sample(info.points, BatPaths.step)
+			for n = 1, path.count, 23 do
+				for _, aside in { 0, 5, -9 } do
+					local x, z, dx, dz = BatFlight.at(path, n * path.step)
+					x, z = x - dz * aside, z + dx * aside
+					if
+						not MapRules.treeRoom(Map, HillsShape, layout, Deciduodocus.game.room, x, z)
+					then
+						continue
+					end
+					tried += 1
+					local bent, stuck = BatFlight.bend(
+						path,
+						{ { x, z } },
+						clear,
+						blends,
+						BatModel.treeSteepest,
+						blocked
+					)
+					if stuck > 0 then
+						continue
+					end
+					fitted += 1
+					t.expect(bent.count == path.count)
+					local moved = 0
+					for i = 1, bent.count do
+						local gap = math.sqrt((bent.x[i] - x) ^ 2 + (bent.z[i] - z) ^ 2)
+						t.expect(gap >= clear - 0.5, `path {index} is {gap} from a tree`)
+						local j = i % bent.count + 1
+						local far =
+							math.sqrt((bent.x[j] - bent.x[i]) ^ 2 + (bent.z[j] - bent.z[i]) ^ 2)
+						t.expect(far < 3, `path {index} jumps {far} studs in one step`)
+						if bent.x[i] ~= path.x[i] or bent.z[i] ~= path.z[i] then
+							moved += 1
+						end
+					end
+					t.expect(moved > 0 and moved < path.count, "only bends near the tree")
+				end
+			end
+		end
+		t.expect(tried > 100 and fitted / tried > 0.85, `only {fitted} of {tried} spots fit`)
+	end)
+
+	t.test("bats go round two trees standing side by side", function()
+		local path = BatFlight.sample({ { 0, 0 }, { 200, 0 }, { 200, 200 }, { 0, 200 } }, 1)
+		local function never()
+			return false
+		end
+		local x, z = BatFlight.at(path, 100)
+		local spots = { { x, z }, { x + 31, z } }
+		local bent, stuck = BatFlight.bend(
+			path,
+			spots,
+			BatModel.treeClear,
+			BatModel.treeBlends,
+			BatModel.treeSteepest,
+			never
+		)
+		t.expect(stuck == 0, "no way round")
+		for i = 1, bent.count do
+			for _, spot in spots do
+				local gap = math.sqrt((bent.x[i] - spot[1]) ^ 2 + (bent.z[i] - spot[2]) ^ 2)
+				t.expect(gap >= BatModel.treeClear - 0.5, `{gap} from a tree`)
+			end
+		end
+		-- Changing over is smooth from the old loop to the new one.
+		local ax, az = BatFlight.between(path, bent, 0, 100)
+		t.expect(math.abs(ax - x) < 1e-6 and math.abs(az - z) < 1e-6)
+		local half = BatFlight.mix(path, bent, 0.5)
+		local hx, hz = BatFlight.between(path, bent, 0.5, 100)
+		local mx, mz = BatFlight.at(half, 100)
+		t.expect(math.abs(hx - mx) < 1e-6 and math.abs(hz - mz) < 1e-6)
 	end)
 end

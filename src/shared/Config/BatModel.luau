@@ -85,6 +85,16 @@ BatModel.tuckStroke = 0.4
 BatModel.tuckMargin = 6
 BatModel.tuckEase = 4
 
+-- Round a player's tree (build 38): the bat's middle keeps `treeClear` studs
+-- from the trunk's, leaving its path and coming back to it over one of
+-- `treeBlends` studs (the first that fits). When a tree grows or goes, the bats
+-- change over in `treeSeconds`.
+BatModel.treeClear = 14
+BatModel.treeBlends = table.freeze({ 30, 45, 18 })
+-- Studs aside for each stud along, at most: steeper looks like a dart.
+BatModel.treeSteepest = 1.4
+BatModel.treeSeconds = 4
+
 -- Seconds a fright's pose takes to blend in from the loop and back out.
 BatModel.fleeBlendSeconds = 0.2
 -- How fast the client's height follows the server's (share a second

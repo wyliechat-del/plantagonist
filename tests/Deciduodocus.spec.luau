@@ -9,6 +9,8 @@ local Sounds = require("../src/shared/Config/Sounds")
 local Plants = require("../src/shared/Config/Plants")
 
 local END = Config.change.seconds
+-- Studs a unit of the model.
+local UNITS = Config.heightStuds / Model.height
 
 local function new()
 	return Motion.new(SeedlingMotion, Config, Model, Old)
@@ -195,4 +197,48 @@ return function(t)
 		t.expect(not Motion.inTheWay(0, -10, 5, far, wide), "behind the camera")
 		t.expect(Motion.inTheWay(3, -1, 5, far, wide), "round the camera")
 	end)
+
+	t.test(
+		"Deciduodocus: a gentle breeze every 4 to 8 seconds, each tree at its own times",
+		function()
+			local sim = new()
+			local stand = Motion.stand(sim)
+			local B = Config.breeze
+			local firsts = {}
+			for seed = 1, 4 do
+				local began, blowing = nil, false
+				for time = 0, 120, 0.05 do
+					local bones = Motion.breeze(sim, time, seed * 77)
+					if bones and not blowing then
+						if began then
+							local wait = time - began
+							t.expect(wait >= 3.9 and wait <= 8.1, `{wait} s between gusts`)
+						else
+							firsts[time] = true
+						end
+						began = time
+					end
+					blowing = bones ~= nil
+					if bones then
+						sound(t, bones, `breeze {time}`)
+						local count = 0
+						for name, f in bones do
+							count += 1
+							t.expect(
+								vector.magnitude(f.p - stand[name].p) < 2.5 / UNITS,
+								`{name} moves too far in a breeze`
+							)
+						end
+						t.expect(count <= B.clumps * 4)
+					end
+				end
+				t.expect(began, "no breeze at all")
+			end
+			local different = 0
+			for _ in firsts do
+				different += 1
+			end
+			t.expect(different >= 3, "the trees rustle together")
+		end
+	)
 end

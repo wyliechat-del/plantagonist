@@ -16,9 +16,13 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local BatModel = require(ReplicatedStorage.Shared.Config.BatModel)
+local BatPaths = require(ReplicatedStorage.Shared.Config.BatPaths)
 local Config = require(ReplicatedStorage.Shared.Config.Deciduodocus)
+local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
+local BatFlight = require(ReplicatedStorage.Shared.Rules.BatFlight)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local RootingRules = require(ReplicatedStorage.Shared.Rules.Rooting)
@@ -69,6 +73,43 @@ local function tooClose(position: Vector3): boolean
 		end
 	end
 	return false
+end
+
+-- Whether a tree may stand here: clear of bridges, platforms, the river and so
+-- on (MapRules.treeRoom), and the bats can get round it.
+local function hasRoom(position: Vector3): boolean
+	local layout = MapRules.forestLayout(Map)
+	if not MapRules.treeRoom(Map, HillsShape, layout, Rule.room, position.X, position.Z) then
+		return false
+	end
+	local spots = {}
+	for _, tree in trees do
+		table.insert(spots, { tree.base.X, tree.base.Z })
+	end
+	local with = table.clone(spots)
+	table.insert(with, { position.X, position.Z })
+	local function blocked(x: number, z: number): boolean
+		return MapRules.batBlocked(Map, HillsShape, layout, BatModel.wingReach, x, z)
+	end
+	for _, info in BatPaths.paths do
+		local path = BatFlight.sample(info.points, BatPaths.step)
+		local function stuck(list: { { number } }): number
+			local _, count = BatFlight.bend(
+				path,
+				list,
+				BatModel.treeClear,
+				BatModel.treeBlends,
+				BatModel.treeSteepest,
+				blocked
+			)
+			return count
+		end
+		local after = stuck(with)
+		if after > 0 and after > stuck(spots) then
+			return false
+		end
+	end
+	return true
 end
 
 -- The ground right under the plant: `MapBuilder.groundY` looks from the sky
@@ -232,6 +273,10 @@ local function root(player: Player)
 	end
 	if tooClose(position) then
 		Effects.notify(player, "Too close to another tree. Find some space!", "info")
+		return
+	end
+	if not hasRoom(position) then
+		Effects.notify(player, "No room for a tree here", "info")
 		return
 	end
 	local now = Plants.now()

@@ -20,6 +20,9 @@ export type Candidate = {
 	z: number,
 	radius: number,
 	body: { Ball }?,
+	-- Always in reach of a bite (the bat over the top platform, for a plant
+	-- standing on it).
+	close: boolean?,
 }
 -- Where bites reach, in the world: `front`, `side` and `behind` studs round
 -- (x, z), and `height` over and under y.
@@ -135,6 +138,9 @@ end
 
 -- Whether any part of the candidate is in a bite area.
 function Aim.inArea(area: Area, candidate: Candidate): boolean
+	if candidate.close then
+		return true
+	end
 	for _, ball in candidate.body or { candidate :: any } do
 		local u, v = inOval(area, ball.x, ball.z, ball.radius)
 		if u * u + v * v <= 1 and math.abs(ball.y - area.y) - ball.radius <= area.height then

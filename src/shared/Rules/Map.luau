@@ -1824,6 +1824,112 @@ function MapRules.onTopPlatform(map: any, tree: any, x: number, y: number, z: nu
 		and y <= tall.ringTop + info.platformCheckHeight
 end
 
+-- Whether a plant's root at (x, y, z) is on the tall tree's top platform
+-- (`layout` from forestLayout).
+function MapRules.onTop(map: any, layout: any, x: number, y: number, z: number): boolean
+	local tree = layout.trees[map.Forest.tallTree.tree]
+	return tree ~= nil and MapRules.onTopPlatform(map, tree, x, y, z)
+end
+
+--[[
+	The next deck up for a plant that jumps at (x, z), its feet at `feetY`,
+	facing (lookX, lookZ) (a unit direction): the spot { x, y, z } on that deck
+	where its feet land, or nil if none is near enough or it faces away.
+	`bodyRadius` keeps it clear of the trunk and of the decks over that one.
+	From a deck that is the next one up; from the ground or the climbing rocks
+	it is the low one.
+]]
+function MapRules.deckHop(
+	map: any,
+	layout: any,
+	x: number,
+	feetY: number,
+	z: number,
+	lookX: number,
+	lookZ: number,
+	bodyRadius: number
+): { number }?
+	local forest = map.Forest
+	local hop = forest.deckHop
+	local function on(deck: any, px: number, pz: number, margin: number): boolean
+		local ux, uz = deck.out[1], deck.out[2]
+		return MapRules.inOctagon(deck.x, deck.z, ux, uz, forest.deckSize, px, pz, margin)
+	end
+	for _, tree in layout.trees do
+		local decks = table.clone(tree.decks)
+		if tree.tall then
+			table.insert(decks, tree.tall.deck)
+		end
+		local level = nil
+		for index, deck in decks do
+			if math.abs(feetY - deck.top) <= hop.snap and on(deck, x, z, -bodyRadius) then
+				level = index
+			end
+		end
+		if level == nil and feetY < decks[1].top + hop.snap then
+			local rocks = tree.rocks
+			local far = MapRules.rockPileReach(map)
+			local foot = { rocks.x + rocks.out[1] * far, rocks.z + rocks.out[2] * far }
+			if MapRules.distanceToSegment(x, z, { rocks.x, rocks.z }, foot) <= hop.rockReach then
+				level = 0
+			end
+		end
+		local deck = level and decks[level + 1]
+		if not deck or (level ~= 0 and not on(deck, x, z, -hop.reach)) then
+			continue
+		end
+		-- The nearest spot with room for the plant.
+		local best, bestX, bestZ = math.huge, deck.x, deck.z
+		local half = math.floor(forest.deckSize / 2)
+		for dx = -half, half do
+			for dz = -half, half do
+				local px, pz = deck.x + dx, deck.z + dz
+				if not on(deck, px, pz, hop.inset) then
+					continue
+				end
+				local trunk = math.sqrt((px - tree.trunk[1]) ^ 2 + (pz - tree.trunk[2]) ^ 2)
+				local score = math.sqrt((px - x) ^ 2 + (pz - z) ^ 2)
+				-- How far into the trunk or under a higher deck it would be
+				-- counts for much more than the way there.
+				score += 100 * math.max(0, forest.trunkDiameter / 2 + bodyRadius - trunk)
+				for above = level + 2, #decks do
+					for deep = 0, bodyRadius do
+						if on(decks[above], px, pz, deep - bodyRadius) then
+							score += 100
+						end
+					end
+				end
+				if score < best then
+					best, bestX, bestZ = score, px, pz
+				end
+			end
+		end
+		local wayX, wayZ = bestX - x, bestZ - z
+		local way = math.sqrt(wayX * wayX + wayZ * wayZ)
+		local facing = if way < 0.5 then 1 else (wayX * lookX + wayZ * lookZ) / way
+		if facing >= math.cos(math.rad(hop.faceDegrees)) then
+			return { bestX, deck.top, bestZ }
+		end
+	end
+	return nil
+end
+
+-- Where a plant is `share` (0 to 1) of the way from `start` to `landing`
+-- ({ x, y, z }) of a deck hop: up over the edge first, then across.
+function MapRules.deckHopAt(
+	start: { number },
+	landing: { number },
+	lift: number,
+	share: number
+): (number, number, number)
+	local t = math.clamp(share, 0, 1)
+	local over = t * t * (3 - 2 * t)
+	local up = 1 - (1 - t) ^ 2
+	return start[1] + (landing[1] - start[1]) * over,
+		start[2] + (landing[2] - start[2]) * up + lift * 4 * t * (1 - t),
+		start[3] + (landing[3] - start[3]) * over
+end
+
 -- The vine pull from (x, z) (the plant's root, `rootLift` above the deck
 -- it stands on) up to the tall tree's round platform: returns the landing
 -- spot { x, y, z } for the root (`landOut` from the trunk on the plant's
@@ -1933,6 +2039,8 @@ function MapRules.forestRoosts(map: any, layout: any, batSize: number): { any }
 				z = tree.trunk[2] + uz * out,
 				out = { ux, uz },
 				respawnSeconds = info.batRespawnSeconds,
+				-- Bitten from any side (Aim.Candidate.close).
+				top = true,
 			})
 		end
 	end
@@ -2144,6 +2252,150 @@ function MapRules.forestTreeClear(
 		end
 	end
 	return true
+end
+
+-- The two ends { x, z } of a bridge `length` long over the river, its middle at
+-- `bridge` (x, z): it lies straight across.
+function MapRules.riverBridgeEnds(map: any, bridge: any, length: number): ({ number }, { number })
+	local _, dx, dz = MapRules.closestOnLine(map.River.centreLine, bridge.x, bridge.z)
+	local ox, oz = -dz * length / 2, dx * length / 2
+	return { bridge.x - ox, bridge.z - oz }, { bridge.x + ox, bridge.z + oz }
+end
+
+-- The gates and ways out that a tree must not block: { x, z } each.
+function MapRules.gateways(map: any): { { number } }
+	local edge = map.halfSize
+	local spots = {
+		{ map.Forest.gate.x, edge },
+		{ map.Grassland.gate.line, map.Grassland.gate.z },
+		{ edge, map.Hills.cave.z },
+	}
+	for share = -0.5, 0.5, 0.25 do
+		table.insert(spots, { map.Gate.x + map.Gate.width * share, -edge })
+	end
+	for _, field in map.Grassland.cowFields do
+		table.insert(spots, (MapRules.penGate(field)))
+	end
+	for _, degrees in MapRules.exitAngles(map) do
+		local angle = math.rad(degrees)
+		local radius = map.Field.radius
+		table.insert(spots, { math.cos(angle) * radius, math.sin(angle) * radius })
+	end
+	return spots
+end
+
+--[[
+	Whether a player's tree may stand at (x, z): clear of bridges and their
+	ends, the forest's platforms, rocks and hollow logs, the river, tunnels, the
+	cave, ramps, the potting shed and gateways. `room` is Config/Deciduodocus
+	`game.room`, `layout` from forestLayout.
+]]
+function MapRules.treeRoom(
+	map: any,
+	hills: any,
+	layout: any,
+	room: any,
+	x: number,
+	z: number
+): boolean
+	local margin = room.margin
+	local fromRiver = MapRules.closestOnLine(map.River.centreLine, x, z)
+	if fromRiver < map.River.width / 2 + margin then
+		return false
+	end
+	local moon, rope, ford = map.MoonBridge, map.RopeBridge, map.Ford
+	for _, bridge in
+		{
+			{ at = moon, length = moon.span, width = moon.width },
+			{ at = rope, length = rope.length + rope.rampLength * 2, width = rope.width },
+			{
+				at = ford,
+				length = ford.rocksAcross * ford.spacing,
+				width = ford.rows * ford.spacing,
+			},
+		}
+	do
+		local a, b = MapRules.riverBridgeEnds(map, bridge.at, bridge.length + room.bridgeEnds * 2)
+		if MapRules.distanceToSegment(x, z, a, b) < bridge.width / 2 + margin then
+			return false
+		end
+	end
+	if not MapRules.forestTreeClear(map, layout, x, z, margin * 2) then
+		return false
+	end
+	for _, gate in MapRules.gateways(map) do
+		if math.sqrt((x - gate[1]) ^ 2 + (z - gate[2]) ^ 2) < room.gateway then
+			return false
+		end
+	end
+	-- The rest are shapes: look at the spot and round it.
+	for ring = 0, 2 do
+		for turn = 0, if ring == 0 then 0 else 330, 30 do
+			local angle = math.rad(turn)
+			local px = x + math.cos(angle) * margin * ring / 2
+			local pz = z + math.sin(angle) * margin * ring / 2
+			if
+				MapRules.inShed(map, px, pz)
+				or MapRules.inTunnel(map, hills, px, pz)
+				or MapRules.rampAt(map, hills, px, pz)
+			then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- Where the players' trees stand ({ x, z } each, oldest first), from their models
+-- (`GrowAt` and `Frame` attributes), and a number that changes when one comes or
+-- goes. The server and every client bend the bats' loops by this same list.
+function MapRules.treeSpots(models: { any }): ({ { number } }, number)
+	local found = {}
+	local sum = 0
+	for _, model in models do
+		local grow, frame = model:GetAttribute("GrowAt"), model:GetAttribute("Frame")
+		if grow and frame then
+			local place = frame.Position
+			table.insert(found, { place.X, place.Z, grow })
+			sum += grow
+		end
+	end
+	table.sort(found, function(a, b)
+		return a[3] < b[3]
+	end)
+	return found, sum
+end
+
+-- Whether a flying bat's middle can't be at (x, z), its wings `wing` out: in a
+-- rise of the Hills, a big forest tree's trunk or the potting shed, or off the
+-- map.
+function MapRules.batBlocked(
+	map: any,
+	hills: any,
+	layout: any,
+	wing: number,
+	x: number,
+	z: number
+): boolean
+	if math.max(math.abs(x), math.abs(z)) > map.halfSize - map.edgeMargin then
+		return true
+	end
+	for _, tree in layout.trees do
+		local dx, dz = x - tree.trunk[1], z - tree.trunk[2]
+		if math.sqrt(dx * dx + dz * dz) < map.Forest.trunkDiameter / 2 + wing then
+			return true
+		end
+	end
+	for _, side in { { 0, 0 }, { wing, 0 }, { -wing, 0 }, { 0, wing }, { 0, -wing } } do
+		local px, pz = x + side[1], z + side[2]
+		if
+			MapRules.inShed(map, px, pz)
+			or (px > 0 and pz < 0 and MapRules.hillsHeight(map, hills, px, pz) > 1)
+		then
+			return true
+		end
+	end
+	return false
 end
 
 -- A point in a hollow log's own frame: how far along the log from its

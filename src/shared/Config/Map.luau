@@ -1210,6 +1210,27 @@ Map.Forest = table.freeze({
 		platformMargin = 1,
 		platformCheckHeight = 30,
 	}),
+	-- Up to the next deck in one jump (build 38, Wylie: this is not a jumping
+	-- game). A plant that jumps within `reach` studs of the next deck's edge,
+	-- facing it within `faceDegrees`, is carried up onto it in `seconds`
+	-- (longer if that is over `speed` studs a second), `lift` over the
+	-- straight line; from the ground, one within `rockReach`
+	-- of the climbing rocks goes to the low deck. It lands `inset` in from
+	-- the edge. A plant is on a deck with its feet within `snap` of the top;
+	-- the next jump can come `waitSeconds` after landing. `follow` is how hard
+	-- it is steered onto its way (studs a second per stud off it).
+	deckHop = table.freeze({
+		reach = 10,
+		rockReach = 10,
+		faceDegrees = 70,
+		seconds = 0.7,
+		speed = 32,
+		lift = 4,
+		inset = 2.5,
+		snap = 2,
+		waitSeconds = 0.3,
+		follow = 10,
+	}),
 	-- Range fruit (build 16S): the power up each big tree's fruit carries,
 	-- in `bigTrees` order (top purple Wasp, left red Snake, bottom right
 	-- orange Chameleon). Each tree keeps `fruitWaiting` fruit on its decks;

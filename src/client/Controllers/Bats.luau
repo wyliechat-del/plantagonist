@@ -29,7 +29,10 @@ local BatFlight = require(ReplicatedStorage.Shared.Rules.BatFlight)
 local BatModel = require(ReplicatedStorage.Shared.Config.BatModel)
 local BatMoves = require(ReplicatedStorage.Shared.Config.BatMoves)
 local BatPaths = require(ReplicatedStorage.Shared.Config.BatPaths)
+local Deciduodocus = require(ReplicatedStorage.Shared.Config.Deciduodocus)
+local HillsShape = require(ReplicatedStorage.Shared.Config.HillsShape)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
+local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 
 local Bats = {}
@@ -63,6 +66,40 @@ type Pose = { offset: Vector3, scale: Vector3, q: { number } }
 
 local states: { [BasePart]: State } = {}
 local paths: { BatFlight.Path } = {}
+-- The loops as they are in Config, and the ones they are changing over from
+-- since a player's tree came or went (server time), as the server does it.
+local basePaths: { BatFlight.Path } = {}
+local oldPaths: { BatFlight.Path } = {}
+local changedAt = -math.huge
+local treeSum = 0
+
+local function bendPaths(now: number)
+	local spots, sum = MapRules.treeSpots(CollectionService:GetTagged(Deciduodocus.tag))
+	if sum == treeSum then
+		return
+	end
+	treeSum = sum
+	local layout = MapRules.forestLayout(Map)
+	local function blocked(x: number, z: number): boolean
+		return MapRules.batBlocked(Map, HillsShape, layout, BatModel.wingReach, x, z)
+	end
+	local over = BatFlight.over(now - changedAt, BatModel.treeSeconds)
+	for index, base in basePaths do
+		local old = oldPaths[index]
+		oldPaths[index] = if old == paths[index]
+			then old
+			else BatFlight.mix(old, paths[index], over)
+		paths[index] = BatFlight.bend(
+			base,
+			spots,
+			BatModel.treeClear,
+			BatModel.treeBlends,
+			BatModel.treeSteepest,
+			blocked
+		)
+	end
+	changedAt = now
+end
 
 local AXES = { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis }
 local REST: Pose = { offset = Vector3.zero, scale = Vector3.one, q = { 0, 0, 0, 1 } }
@@ -166,7 +203,8 @@ local function flightFrame(
 		return nil, nil, 0
 	end
 	local distance = (now - start) * BatModel.speed + from
-	local x, z, dx, dz = BatFlight.at(path, distance)
+	local over = BatFlight.over(now - changedAt, BatModel.treeSeconds)
+	local x, z, dx, dz = BatFlight.between(oldPaths[index :: number], path, over, distance)
 	-- The root is also moved here each frame: a position that isn't the
 	-- one put there last frame is the server's.
 	if state.placed == nil or not root.Position:FuzzyEq(state.placed :: Vector3, 1e-3) then
@@ -189,6 +227,7 @@ end
 
 local function step(dt: number)
 	local now = workspace:GetServerTimeNow()
+	bendPaths(now)
 	local parts, frames = {}, {}
 	local shed = Map.Grassland.shed
 	for _, root in CollectionService:GetTagged(BatModel.tag) do
@@ -331,7 +370,8 @@ end
 
 function Bats.start()
 	for index, info in BatPaths.paths do
-		paths[index] = BatFlight.sample(info.points, BatPaths.step)
+		local path = BatFlight.sample(info.points, BatPaths.step)
+		basePaths[index], oldPaths[index], paths[index] = path, path, path
 	end
 	CollectionService:GetInstanceRemovedSignal(BatModel.tag):Connect(function(root)
 		local state = states[root :: BasePart]

@@ -68,6 +68,7 @@ type Tree = {
 	-- Standing still: nothing to do each frame but the heart's beat.
 	settled: boolean,
 	shaking: boolean,
+	rustling: boolean,
 	-- The Snaposaurus's size, and when that was last changed.
 	sized: number,
 	sizeStep: number,
@@ -958,6 +959,21 @@ local function drawTree(tree: Tree, now: number, eye: Vector3)
 				tree.shaking = false
 				pose(puppet, Motion.stand(tree.sim), CFrame.identity)
 			end
+			if bones then
+				return
+			end
+		end
+		-- A breeze now and then, at this tree's own times.
+		local seed = math.floor(tree.growAt * 10) % 1000
+		local breeze = if far < Config.breeze.farStuds
+			then Motion.breeze(tree.sim, t - Config.change.seconds, seed)
+			else nil
+		if breeze then
+			tree.rustling = true
+			pose(puppet, breeze, CFrame.identity)
+		elseif tree.rustling then
+			tree.rustling = false
+			pose(puppet, Motion.stand(tree.sim), CFrame.identity)
 		end
 	end
 end
@@ -1014,6 +1030,7 @@ local function build(model: Model)
 		was = nil,
 		settled = false,
 		shaking = false,
+		rustling = false,
 		sized = Config.change.small,
 		sizeStep = 0,
 		played = {},
