@@ -167,7 +167,7 @@ return function(t)
 	t.test("a bite is over before the next one, and reaches as far as bites do", function()
 		t.expect(Config.bite.stop < CombatConfig.biteCooldown)
 		local scale = PlantsConfig.scaleByLevel[1]
-		local reach = CombatConfig.biteAreas[1].front
+		local reach = CombatConfig.biteAreas[1].front * CombatConfig.meleePowerUpReach
 		t.expect(Config.bite.longest >= reach / (Config.studsPerUnit * scale))
 	end)
 

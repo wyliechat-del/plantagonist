@@ -1,5 +1,6 @@
 local Combat = require("../src/shared/Config/Combat")
 local Levels = require("../src/shared/Config/Levels")
+local Plants = require("../src/shared/Config/Plants")
 local Bite = require("../src/shared/Rules/Bite")
 local Growth = require("../src/shared/Rules/Growth")
 
@@ -125,5 +126,30 @@ return function(t)
 		-- Still stops at the level drop.
 		result = Bite.resolve(Combat, 1, 31, 30, nil, 2)
 		t.expectEqual(result.taken, 1)
+	end)
+
+	t.test("melee power ups reach 1.25 times as far as bites, and shots as before", function()
+		for level, oval in Combat.biteAreas do
+			local melee = Bite.meleeArea(Combat, level)
+			t.expectEqual(melee.ahead, oval.ahead)
+			t.expectEqual(melee.front, oval.front * 1.25)
+			t.expectEqual(melee.side, oval.side * 1.25)
+			t.expectEqual(melee.behind, oval.behind * 1.25)
+			t.expectEqual(Bite.rangeStuds(Combat, level), oval.front * 3)
+		end
+	end)
+
+	t.test("a toss throws a plant well clear of another bite", function()
+		local GRAVITY = 196.2 -- Roblox's own
+		for level = 2, 6 do
+			local scale = Plants.scaleByLevel[level]
+			local from = if level >= Combat.liftFromLevel then Combat.liftHeight * scale else 0
+			local up = Plants.tossUpSpeed
+			local air = (up + math.sqrt(up * up + 2 * GRAVITY * from)) / GRAVITY
+			local far = air * Plants.tossSpeed
+			local oval = Combat.biteAreas[level]
+			t.expect(far > oval.ahead * scale + oval.front, `level {level} tosses {far} studs`)
+			t.expect(far < 50)
+		end
 	end)
 end

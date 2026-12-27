@@ -66,7 +66,7 @@ Check these first:
 3. **Roar**: a level 4 to 6 plant biting or melee hitting a plant roars first (its head flashes red for 0.25 s). Dart out of reach during the roar and it misses. Bites on creatures don't roar.
 4. **Lift and toss**: when a level 4 to 6 plant hits a smaller plant, the small plant is held in its mouth for 0.5 s, then tossed the way the big plant faces.
 5. **Rooting**: the film of the change ends with the first fruit. Then DROP FRUIT and RESPAWN show; you stay the tree until you press RESPAWN.
-6. **Flight**: Fly rises to about 18 studs, zooms at 25 studs a second for 6 s (steer with WASD or the thumbstick), then glides down. Ranged shots fired while flying home in on the plant nearest your click.
+6. **Flight**: Fly rises to about 18 studs, zooms at 25 studs a second for 8 s (steer with WASD or the thumbstick), then glides down. A normal bite in flight swoops down at what you clicked, bites it and lands. Ranged shots fired while flying home in on the plant nearest your click.
 7. **Creatures** hop when frightened and run at 6 for 1.5 s.
 
 Studio risks for build 4: the lifted plant is anchored and moved by the server, so check it lets go cleanly; flight uses a LinearVelocity on your own client, so check it steers on a phone too.

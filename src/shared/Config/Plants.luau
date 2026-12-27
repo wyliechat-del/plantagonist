@@ -27,9 +27,11 @@ Plants.headColour = table.freeze({ 90, 190, 70 })
 Plants.mouthColour = table.freeze({ 200, 60, 80 })
 
 -- Tossing: when a bigger plant bites a smaller one, the victim is thrown
--- away from the biter at this speed (studs per second), and up a little.
-Plants.tossSpeed = 40
-Plants.tossUpSpeed = 25
+-- away from the biter at this speed (studs per second), and up. Far enough to
+-- get away (build 46, Wylie): about 30 studs from the ground, and 40 out of
+-- the mouth of a big plant.
+Plants.tossSpeed = 70
+Plants.tossUpSpeed = 45
 
 -- Jump height in studs (Roblox default 7.2). Strangled plants can't jump.
 Plants.jumpHeight = 7.2
@@ -66,6 +68,22 @@ Plants.flyLandingStuds = 0.5
 Plants.flyFieldGap = 6
 Plants.flyFieldTurn = 20
 Plants.flyFaceSpeed = 360
+-- A normal bite in flight is a swoop (build 46, Wylie): the plant dives at
+-- `swoopSpeed` at what was clicked, up to `swoopStuds` away, bites it and has
+-- landed. It turns to it at `swoopTurnSpeed` degrees a second. It stops with
+-- its target up to `swoopFrontShare` of the way into the front of its bite
+-- area, and never higher than `swoopHeightShare` of the bite's height under
+-- it. The dive is over within `swoopArriveStuds` of that spot, or after
+-- `swoopMaxSeconds`. The server waits up to `swoopGraceSeconds` for the plant
+-- to show up there before it judges the bite.
+Plants.swoopSpeed = 70
+Plants.swoopStuds = 45
+Plants.swoopTurnSpeed = 1080
+Plants.swoopFrontShare = 0.5
+Plants.swoopHeightShare = 0.5
+Plants.swoopArriveStuds = 1.5
+Plants.swoopMaxSeconds = 1.2
+Plants.swoopGraceSeconds = 0.5
 -- While flying, a ranged shot homes in on the plant nearest the click, within
 -- `guideRadius` studs of it, flying `guideSpeedMultiplier` times faster and
 -- reaching `guideRangeMultiplier` times further. Clicks count as on a plant

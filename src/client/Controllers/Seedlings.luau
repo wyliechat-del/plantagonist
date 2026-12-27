@@ -194,12 +194,12 @@ function Seedlings.body(root: BasePart, level: number): { Aim.Ball }
 	)
 end
 
--- Where its bites reach (Config/Combat.biteAreas).
-function Seedlings.biteArea(root: BasePart, level: number): Aim.Area
+-- Where its bites reach (Config/Combat.biteAreas), or its melee power ups.
+function Seedlings.biteArea(root: BasePart, level: number, isMelee: boolean?): Aim.Area
 	local at, look = root.Position, facing(root)
 	local scale = PlantsConfig.scaleByLevel[level]
 	return Aim.areaAt(
-		Combat.biteAreas[level],
+		if isMelee then BiteRules.meleeArea(Combat, level) else Combat.biteAreas[level],
 		scale,
 		Combat.biteHeightStuds + PlantsConfig.radiusAtScale1 * scale,
 		at.X,

@@ -67,7 +67,7 @@ end
 local function reaches(plant: Plants.Plant, victim: Plants.Plant, id: string): boolean
 	return if PowerUps.kindOf(PowerUpsConfig, id) == "range"
 		then Combat.dropHoldsPlant(plant, victim, 0)
-		else Combat.areaHoldsPlant(plant, victim, 0)
+		else Combat.areaHoldsPlant(plant, victim, 0, true)
 end
 
 -- The attacks that reach a player now: a slot and who it would hit.

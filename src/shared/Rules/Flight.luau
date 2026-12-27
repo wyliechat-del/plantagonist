@@ -102,4 +102,49 @@ function Flight.roundField(
 	return -most * outX - round * outZ, -most * outZ + round * outX, true
 end
 
+-- Where a swoop at a target ends, for a plant now at (x, z) facing (lookX,
+-- lookZ): on its side of the target at (atX, atZ), with the target in its bite
+-- area (`oval`, one of Config/Combat.biteAreas) and clear of its body.
+function Flight.swoopSpot(
+	config: any,
+	oval: any,
+	scale: number,
+	x: number,
+	z: number,
+	lookX: number,
+	lookZ: number,
+	atX: number,
+	atZ: number,
+	radius: number
+): (number, number)
+	local ahead = oval.ahead * scale
+	local near = math.max(config.radiusAtScale1 * scale + radius, ahead - oval.behind / 2)
+	local far = math.max(near, ahead + oval.front * config.swoopFrontShare + radius)
+	local awayX, awayZ = x - atX, z - atZ
+	local distance = math.sqrt(awayX * awayX + awayZ * awayZ)
+	if distance < 0.01 then
+		-- Right over it: come down behind where it faces.
+		return atX - lookX * near, atZ - lookZ * near
+	end
+	local stop = math.clamp(distance, near, far)
+	return atX + awayX / distance * stop, atZ + awayZ / distance * stop
+end
+
+-- How high a swoop ends: standing on the ground at `groundY`, or for a target
+-- high over it, as low as the bite still reaches.
+function Flight.swoopHeight(
+	config: any,
+	biteHeight: number,
+	groundY: number,
+	standing: number,
+	targetY: number
+): number
+	return math.max(groundY + standing, targetY - biteHeight * config.swoopHeightShare)
+end
+
+-- Whether a swoop is over: `left` studs from its end, or out of time.
+function Flight.swoopOver(config: any, elapsed: number, left: number): boolean
+	return left <= config.swoopArriveStuds or elapsed >= config.swoopMaxSeconds
+end
+
 return Flight

@@ -107,10 +107,15 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
 - The Blowfish's ball is the `Ball` look (drawn like a shield) and the
   Centipede's lightning the `Dash` look: `Rules/DashLook`, with the bones it
   springs from in `PowerUpLooks.dash.feet`; its trail is kept on each screen.
+- A normal bite in flight is a swoop: the client dives (`Effects.swoop`,
+  `Rules/Flight.swoopSpot`, numbers in `Config/Plants`) and sends the normal
+  Bite as it lands; the server then ends the flight and gives the plant
+  `swoopGraceSeconds` to show up in reach.
 - What can be aimed at on a plant is `Plants.bodies` (balls per level over its
   look's body, neck and head); change it when a look changes shape. Bites
   and melee power ups reach an oval on the ground per level that turns with
-  the plant (`Combat.biteAreas`, `Aim.areaAt`), from the main head on levels
+  the plant (`Combat.biteAreas`, `Aim.areaAt`; melee power ups 1.25 times that,
+  `Bite.meleeArea`), from the main head on levels
   5 and 6: move its `ahead` if that head moves. Shots from the ground reach a
   teardrop from the same point (`Combat.teardrop`, `Aim.dropAt`); shots in
   flight go from any part of the attacker's body to any side. `Rules/LogFit` keeps levels 1 to 3 out

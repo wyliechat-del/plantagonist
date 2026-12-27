@@ -100,6 +100,18 @@ function Bite.escapeUntil(combat: any, now: number): number
 	return now + combat.escapeSeconds
 end
 
+-- Where melee power ups reach at a level: its bite area, `meleePowerUpReach`
+-- times as big all round.
+function Bite.meleeArea(combat: any, level: number): any
+	local oval, more = combat.biteAreas[level], combat.meleePowerUpReach
+	return {
+		ahead = oval.ahead,
+		front = oval.front * more,
+		side = oval.side * more,
+		behind = oval.behind * more,
+	}
+end
+
 -- How long the teardrop that ranged power ups reach is at a level.
 function Bite.rangeStuds(combat: any, level: number): number
 	return combat.biteAreas[level].front * combat.teardrop.lengthInFronts

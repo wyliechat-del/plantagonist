@@ -258,6 +258,81 @@ end
 -- gravity doesn't drag the plant down and the move keys steer it.
 local flightToken: {}? = nil
 
+-- A normal bite in flight (build 46): the dive at a target, or at a point on
+-- the ground, and what to do when it gets there. The flight's loop flies it.
+type Swoop = { target: Instance?, point: Vector3, start: number, land: () -> () }
+local swoop: Swoop? = nil
+
+function Effects.swoop(target: Instance?, point: Vector3, land: () -> ()): boolean
+	local part = root()
+	if flightToken == nil or part == nil then
+		return false
+	end
+	if swoop == nil then
+		-- Not further than it can dive.
+		local way = point - part.Position
+		if way.Magnitude > PlantsConfig.swoopStuds then
+			point = part.Position + way.Unit * PlantsConfig.swoopStuds
+		end
+		swoop = { target = target, point = point, start = os.clock(), land = land }
+	end
+	return true
+end
+
+-- Where a swoop's target is now, and how wide it is.
+local function swoopTarget(dive: Swoop): (Vector3, number)
+	local target = dive.target
+	if target and target.Parent ~= nil then
+		if target:IsA("BasePart") then
+			dive.point = target.Position
+			return dive.point, math.max(target.Size.X, target.Size.Z) / 2
+		end
+		local body = target:FindFirstChild("HumanoidRootPart")
+		local level = target:GetAttribute("PlantLevel")
+		if body and body:IsA("BasePart") and type(level) == "number" then
+			dive.point = body.Position
+			return dive.point, PlantsConfig.radiusAtScale1 * PlantsConfig.scaleByLevel[level]
+		end
+	end
+	return dive.point, 0
+end
+
+-- The way from a plant to where its swoop ends, and the way to its target.
+local function swoopWay(dive: Swoop, part: BasePart, level: number): (Vector3, Vector3)
+	local at, radius = swoopTarget(dive)
+	local scale = PlantsConfig.scaleByLevel[level]
+	local standing = PlantsConfig.rootHeight * scale
+	local from, look = part.Position, part.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	flat = if flat.Magnitude > 0.01 then flat.Unit else Vector3.zAxis
+	local x, z = Flight.swoopSpot(
+		PlantsConfig,
+		CombatConfig.biteAreas[level],
+		scale,
+		from.X,
+		from.Z,
+		flat.X,
+		flat.Z,
+		at.X,
+		at.Z,
+		radius
+	)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = {
+		part.Parent :: Instance,
+		workspace:FindFirstChild("Creatures") or part,
+		dive.target or part,
+	}
+	-- From just over the target, so a deck or branches above don't count.
+	local top = at.Y + standing * 2
+	local ground = workspace:Raycast(Vector3.new(x, top, z), Vector3.new(0, -500, 0), params)
+	local groundY = if ground then ground.Position.Y else at.Y - radius
+	local reach = CombatConfig.biteHeightStuds
+	local y = Flight.swoopHeight(PlantsConfig, reach, groundY, standing, at.Y)
+	return Vector3.new(x, y, z) - from, at - from
+end
+
 local function fly(seconds: number)
 	local part = root()
 	local character = player.Character
@@ -267,6 +342,7 @@ local function fly(seconds: number)
 	end
 	local token = {}
 	flightToken = token
+	swoop = nil
 	local old = part:FindFirstChild("BatWings")
 	if old then
 		old:Destroy()
@@ -322,19 +398,36 @@ local function fly(seconds: number)
 			humanoid.AutoRotate = not on
 		end
 	end
+	-- Turns it to face a way, `speed` degrees a second.
+	local function turn(x: number, z: number, turnSpeed: number, dt: number)
+		local look = part.CFrame.LookVector
+		local yaw = Motion.turnToward(
+			math.atan2(-look.X, -look.Z),
+			math.atan2(-x, -z),
+			math.rad(turnSpeed) * dt
+		)
+		part.CFrame = CFrame.new(part.Position) * CFrame.Angles(0, yaw, 0)
+	end
 	local connection
 	connection = RunService.Heartbeat:Connect(function(dt: number)
 		local elapsed = os.clock() - started
+		local level = player:GetAttribute("Level") or 1
 		local below = workspace:Raycast(part.Position, Vector3.new(0, -500, 0), params)
 		local height = if below then part.Position.Y - below.Position.Y else math.huge
 		-- Down to standing height (HipHeight doesn't shrink with the plant;
 		-- see Known traps), so the legs run right down to the ground.
-		local scale = PlantsConfig.scaleByLevel[player:GetAttribute("Level") or 1]
+		local scale = PlantsConfig.scaleByLevel[level]
 		local standing = PlantsConfig.rootHeight * scale
 		local nearGround = height < standing + PlantsConfig.flyLandingStuds
 		local done = flightToken ~= token or part.Parent == nil
 		local vertical
-		if fromTop then
+		local dive = if done then nil else swoop
+		local way, toTarget = Vector3.zero, Vector3.zero
+		if dive then
+			way, toTarget = swoopWay(dive, part, level)
+			done = Flight.swoopOver(PlantsConfig, os.clock() - dive.start, way.Magnitude)
+			vertical = 0
+		elseif fromTop then
 			done = done
 				or Flight.topOver(PlantsConfig, tall, elapsed, startY, part.Position.Y, nearGround)
 			vertical =
@@ -351,27 +444,37 @@ local function fly(seconds: number)
 			if flightToken == token then
 				flightToken = nil
 				player:SetAttribute("FlyingLocal", false)
+				swoop = nil
+			end
+			if dive then
+				part.AssemblyLinearVelocity = Vector3.zero
+				if toTarget.X ~= 0 or toTarget.Z ~= 0 then
+					part.CFrame =
+						CFrame.lookAlong(part.Position, Vector3.new(toTarget.X, 0, toTarget.Z))
+				end
+				dive.land()
 			end
 			return
 		end
 		local move = humanoid.MoveDirection * speed
+		if dive then
+			-- No further than the end of the dive in this step.
+			move = way.Unit * math.min(PlantsConfig.swoopSpeed, way.Magnitude / dt)
+			vertical = move.Y
+		end
 		local x, z = move.X, move.Z
 		local steered = false
-		if not MapRules.canBeInField(Map, player:GetAttribute("Level") or 1) then
+		if not MapRules.canBeInField(Map, level) then
 			local at = part.Position
 			x, z, steered =
 				Flight.roundField(at.X, at.Z, x, z, fieldEdge, PlantsConfig.flyFieldTurn)
 		end
-		steer(steered)
-		if steered then
+		steer(steered or dive ~= nil)
+		if dive then
+			turn(toTarget.X, toTarget.Z, PlantsConfig.swoopTurnSpeed, dt)
+		elseif steered then
 			-- Face the way it flies, not the way the keys point.
-			local look = part.CFrame.LookVector
-			local yaw = Motion.turnToward(
-				math.atan2(-look.X, -look.Z),
-				math.atan2(-x, -z),
-				math.rad(PlantsConfig.flyFaceSpeed) * dt
-			)
-			part.CFrame = CFrame.new(part.Position) * CFrame.Angles(0, yaw, 0)
+			turn(x, z, PlantsConfig.flyFaceSpeed, dt)
 		end
 		wings.VectorVelocity = Vector3.new(x, vertical, z)
 	end)

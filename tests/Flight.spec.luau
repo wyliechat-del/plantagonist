@@ -1,5 +1,7 @@
+local Combat = require("../src/shared/Config/Combat")
 local Map = require("../src/shared/Config/Map")
 local Plants = require("../src/shared/Config/Plants")
+local Aim = require("../src/shared/Rules/Aim")
 local Flight = require("../src/shared/Rules/Flight")
 
 return function(t)
@@ -65,5 +67,37 @@ return function(t)
 		)
 		t.expect(Flight.topOver(Plants, tall, 8, startY, 20, true), "landed")
 		t.expect(not Flight.topOver(Plants, tall, 8, startY, 20, false), "still in the air")
+	end)
+
+	t.test("a swoop ends beside its target, with it in the bite area", function()
+		for level, oval in Combat.biteAreas do
+			local scale = Plants.scaleByLevel[level]
+			for _, radius in { 0.5, 1, 4 } do
+				for _, from in { { 0, 0 }, { 3, 1 }, { -20, 15 }, { 0, 40 } } do
+					local x, z =
+						Flight.swoopSpot(Plants, oval, scale, from[1], from[2], 0, -1, 0, 0, radius)
+					local away = math.sqrt(x * x + z * z)
+					t.expect(away >= Plants.radiusAtScale1 * scale + radius - 1e-6, "not on it")
+					-- There it faces the target.
+					local lookX, lookZ = -x / away, -z / away
+					local area = Aim.areaAt(oval, scale, 9, x, 0, z, lookX, lookZ)
+					t.expect(
+						Aim.inArea(area, { key = 1, x = 0, y = 0, z = 0, radius = radius }),
+						`level {level} can't bite from {away} studs`
+					)
+				end
+			end
+		end
+	end)
+
+	t.test("a swoop lands on the ground, stays in reach of high targets, and ends", function()
+		t.expectEqual(Flight.swoopHeight(Plants, 9, 2, 3, 4), 5)
+		local y = Flight.swoopHeight(Plants, 9, 2, 3, 40)
+		t.expect(y < 40 and 40 - y < 9)
+		t.expect(not Flight.swoopOver(Plants, 0.1, 30))
+		t.expect(Flight.swoopOver(Plants, 0.1, 1))
+		t.expect(Flight.swoopOver(Plants, Plants.swoopMaxSeconds, 30))
+		-- Long enough for the furthest swoop.
+		t.expect(Plants.swoopStuds / Plants.swoopSpeed < Plants.swoopMaxSeconds)
 	end)
 end

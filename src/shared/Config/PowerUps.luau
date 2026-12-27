@@ -184,7 +184,7 @@ PowerUps.creatures = table.freeze({
 		kind = "special",
 		territory = "Hills",
 		size = "Large",
-		effect = table.freeze({ flySeconds = 6 }),
+		effect = table.freeze({ flySeconds = 8 }),
 	}),
 	-- Blowfish: puff into a ball that no attack can hurt for `ballSeconds`;
 	-- an attack that hits the ball bounces it away from the attacker.
@@ -196,7 +196,7 @@ PowerUps.creatures = table.freeze({
 		kind = "special",
 		territory = "River",
 		size = "Large",
-		effect = table.freeze({ ballSeconds = 4 }),
+		effect = table.freeze({ ballSeconds = 8 }),
 	}),
 	centipede = table.freeze({
 		moveName = "Dash",
@@ -218,8 +218,8 @@ PowerUps.creatures = table.freeze({
 		territory = "Grassland",
 		size = "Small",
 		-- The same at every level. No attack can hit it, not even a shot
-		-- that is already flying.
-		effect = table.freeze({ invisibleSeconds = 4 }),
+		-- that is already flying. It ends early if the plant attacks.
+		effect = table.freeze({ invisibleSeconds = 8 }),
 	}),
 })
 

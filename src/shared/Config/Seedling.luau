@@ -110,10 +110,10 @@ Seedling.bite = table.freeze({
 	sink = 0.6,
 	-- The neck reaches from this far over the soil, at least `shortest`
 	-- and at most `longest`; the head stays `lowest` off the ground.
-	-- `longest` covers the front of its bite area (Combat.biteAreas).
+	-- `longest` covers the front of its melee power ups (Bite.meleeArea).
 	fromHeight = 0.5,
 	shortest = 1.6,
-	longest = 14,
+	longest = 17.5,
 	lowest = 0.75,
 	maxPitch = 55,
 })

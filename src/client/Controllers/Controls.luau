@@ -149,13 +149,18 @@ end
 
 -- How far the primed ranged power up shoots while flying, when it homes in from
 -- any side (from the ground it reaches your teardrop); nil for bites and
--- melee, which reach your bite area.
+-- melee, which reach your bite area or a bigger one.
 local function primedRange(): number?
 	return if primedKind() == "range"
 		then Bite.rangeStuds(CombatConfig, myLevel()) * PlantsConfig.guideRangeMultiplier + plantRadius(
 			myLevel()
 		)
 		else nil
+end
+
+-- How far a bite swoops, if you are flying.
+local function swoopRange(): number?
+	return if player:GetAttribute("FlyingLocal") == true then PlantsConfig.swoopStuds else nil
 end
 
 local function screenRay(position: Vector2, isTouch: boolean): Ray?
@@ -170,9 +175,9 @@ local function screenRay(position: Vector2, isTouch: boolean): Ray?
 end
 
 -- Your own plant: its body, which shoots from any part of it in flight, and
--- for a bite (no `range`) its bite area, or for a shot from the ground its
--- teardrop.
-local function myReach(root: BasePart?, range: number?): Aim.Mine?
+-- for a bite or a melee power up (no `range`) its area, or for a shot from the
+-- ground its teardrop.
+local function myReach(root: BasePart?, range: number?, isMelee: boolean): Aim.Mine?
 	if root == nil then
 		return nil
 	end
@@ -180,7 +185,7 @@ local function myReach(root: BasePart?, range: number?): Aim.Mine?
 	return {
 		radius = plantRadius(level),
 		body = Seedlings.body(root, level),
-		area = if range then nil else Seedlings.biteArea(root, level),
+		area = if range then nil else Seedlings.biteArea(root, level, isMelee),
 		drop = if range and player:GetAttribute("FlyingLocal") ~= true
 			then Seedlings.shotDrop(root, level)
 			else nil,
@@ -188,7 +193,7 @@ local function myReach(root: BasePart?, range: number?): Aim.Mine?
 end
 
 -- What a click at `ray` picks: the target a shot reaches (with a `range`), or
--- in your bite area, or else what was clicked out of reach, and the world point under the click.
+-- in your bite area (a melee power up's with `plantsOnly`), or else what was clicked out of reach, and the world point under the click.
 local function pickAt(
 	ray: Ray,
 	plantsOnly: boolean,
@@ -199,8 +204,8 @@ local function pickAt(
 	local list = candidates(plantsOnly)
 	local origin, direction = point(ray.Origin), point(ray.Direction.Unit)
 	local from = if root then point(root.Position) else origin
-	local inReach =
-		Aim.pickOnRay(list, origin, direction, from, range or 0, slack, myReach(root, range))
+	local mine = myReach(root, range, plantsOnly)
+	local inReach = Aim.pickOnRay(list, origin, direction, from, range or 0, slack, mine)
 	local anything = inReach or Aim.pickOnRay(list, origin, direction, from, HUGE_REACH, slack)
 
 	local params = RaycastParams.new()
@@ -214,6 +219,22 @@ end
 
 local function clearPrimed()
 	primedSlot = nil
+end
+
+-- Your plant's bite, or a snap at the air, told to the server.
+local function biteAt(target: Instance?, worldPoint: Vector3)
+	-- The neck goes out at once; the server checks the bite itself.
+	if Seedlings.bite(player.Character, target, worldPoint) then
+		-- And is heard at once. A cow too big to pick up is a miss.
+		local tooBig = target ~= nil
+			and target.Name == Sounds.cowPartName
+			and myLevel() < CreaturesConfig.cows.pickUpLevel
+		local at = if target and target:IsA("PVInstance")
+			then target:GetPivot().Position
+			else worldPoint
+		Effects.biteSound(target ~= nil and not tooBig, at)
+	end
+	Remotes.event("Bite"):FireServer(target, worldPoint)
 end
 
 -- A click or tap in the world.
@@ -239,25 +260,19 @@ local function clickAt(ray: Ray, isTouch: boolean)
 		end
 		-- A primed melee attack waits for a plant; this click is a normal bite.
 	end
-	local target, outOfReach, worldPoint = pickAt(ray, false, nil, slack)
+	local swoop = swoopRange()
+	local target, outOfReach, worldPoint = pickAt(ray, false, swoop, slack)
 	if target or not outOfReach then
-		-- The neck goes out at once; the server checks the bite itself.
-		if Seedlings.bite(player.Character, target, worldPoint) then
-			-- And is heard at once. A cow too big to pick up is a miss.
-			local tooBig = target ~= nil
-				and target.Name == Sounds.cowPartName
-				and myLevel() < CreaturesConfig.cows.pickUpLevel
-			local at = if target and target:IsA("PVInstance")
-				then target:GetPivot().Position
-				else worldPoint
-			Effects.biteSound(target ~= nil and not tooBig, at)
+		-- In flight it dives there first, and bites as it lands.
+		local dives = swoop ~= nil
+			and Effects.swoop(target, worldPoint, function()
+				biteAt(target, worldPoint)
+			end)
+		if not dives then
+			biteAt(target, worldPoint)
 		end
-	end
-	if target then
-		Remotes.event("Bite"):FireServer(target, worldPoint)
-	elseif not outOfReach then
-		-- Nothing there: snap at the air.
-		Remotes.event("Bite"):FireServer(nil, worldPoint)
+	elseif swoop then
+		Hud.message("Fly closer to swoop at that.", "info")
 	elseif outOfReach:IsA("Model") then
 		-- A plant too far away: say so, or it looks like it can't be bitten.
 		Hud.message("Turn to it or get closer to bite that plant.", "info")
@@ -484,7 +499,7 @@ end
 local function updateHighlight()
 	local root = myRoot()
 	local plantsOnly = primedSlot ~= nil
-	local range = primedRange()
+	local range = primedRange() or swoopRange()
 	local target: Instance? = nil
 	if root and UserInputService.MouseEnabled then
 		local ray = screenRay(UserInputService:GetMouseLocation(), false)
@@ -496,7 +511,7 @@ local function updateHighlight()
 			candidates(plantsOnly),
 			point(root.Position),
 			range or 0,
-			myReach(root, range)
+			myReach(root, range, plantsOnly)
 		)
 		target = if best then best.key else nil
 	end

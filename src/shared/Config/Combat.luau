@@ -42,6 +42,9 @@ Combat.biteAreas = table.freeze({
 	table.freeze({ ahead = 6, front = 18, side = 14, behind = 9 }),
 	table.freeze({ ahead = 6.7, front = 20, side = 15, behind = 10 }),
 })
+-- Melee power ups reach this many times as far as bites, all round (build
+-- 46, Wylie). Shots don't: their teardrop comes from the bite's `front`.
+Combat.meleePowerUpReach = 1.25
 -- How far over and under the plant's edge they reach.
 Combat.biteHeightStuds = 9
 

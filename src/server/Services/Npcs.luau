@@ -149,10 +149,11 @@ local REACH_EXTRA = PlantsConfig.hitTolerance / 2
 -- Whether an NPC's prey is in reach of a bite, or of a power up slot's attack.
 local function reaches(me: Plants.Plant, prey: Plants.Plant, slot: number?): boolean
 	local id = if slot then me.slots.attack[slot].id else nil
-	if id and PowerUps.kindOf(PowerUpsConfig, id) == "range" then
+	local kind = if id then PowerUps.kindOf(PowerUpsConfig, id) else nil
+	if kind == "range" then
 		return Combat.dropHoldsPlant(me, prey, 0)
 	end
-	return Combat.areaHoldsPlant(me, prey, REACH_EXTRA)
+	return Combat.areaHoldsPlant(me, prey, REACH_EXTRA, kind == "melee")
 end
 
 -- Runs every `fightCheckSeconds` for an NPC hunting a plant: starts the
