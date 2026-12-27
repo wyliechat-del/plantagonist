@@ -131,10 +131,45 @@ window.balls = (list) => {
 
 const leaves = new THREE.Group(), leafShape = new THREE.SphereGeometry(0.5, 10, 8);
 scene.add(leaves);
+function stand(model, place) {
+  if (!place) return;
+  model.position.set(place[0], 0, place[1]);
+  model.rotation.y = place[2] ? Math.PI : 0;
+}
+// An attack's look (Rules/VenomLook): balls and rods, [kind, x, y, z, size x, y,
+// z, along x, y, z, r, g, b, see-through].
+const pieces = new THREE.Group();
+scene.add(pieces);
+const round = new THREE.SphereGeometry(0.5, 24, 16), rod = new THREE.CylinderGeometry(0.5, 0.5, 1, 16).rotateX(Math.PI / 2);
+const ahead = new THREE.Vector3(0, 0, 1);
+function drawPieces(list) {
+  for (const o of pieces.children) o.material.dispose();
+  pieces.clear();
+  for (const [kind, x, y, z, sx, sy, sz, ax, ay, az, r, g, b, see] of list) {
+    const shield = kind === "shield";
+    const mesh = new THREE.Mesh(kind === "rod" ? rod : round, shield ? shieldLook(r, g, b, see)
+      : new THREE.MeshStandardMaterial({ color: new THREE.Color(`rgb(${r},${g},${b})`), roughness: kind === "puff" ? 1 : 0.3, transparent: see > 0, opacity: 1 - see, depthWrite: see < 0.6 }));
+    mesh.position.set(x, y, z);
+    mesh.scale.set(sx, sy, sz);
+    if (ax || ay || az) mesh.quaternion.setFromUnitVectors(ahead, new THREE.Vector3(ax, ay, az));
+    mesh.castShadow = !shield && see < 0.6;
+    pieces.add(mesh);
+  }
+}
+// Like Roblox's ForceField material: clear in the middle, bright at the rim.
+const shieldLook = (r, g, b, see) => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: { tint: { value: new THREE.Vector3(r / 255, g / 255, b / 255) }, full: { value: 1 - see } },
+  vertexShader: "varying vec3 n, v; void main() { vec4 p = modelViewMatrix * vec4(position, 1.); n = normalize(normalMatrix * normal); v = normalize(-p.xyz); gl_Position = projectionMatrix * p; }",
+  fragmentShader: "varying vec3 n, v; uniform vec3 tint; uniform float full; void main() { float rim = pow(1. - abs(dot(normalize(n), normalize(v))), 2.); gl_FragColor = vec4(tint + rim * .25, full * (.28 + .72 * rim)); }",
+});
 window.frame = (pose, view) => {
   for (const ball of bitten) ball.visible = !pose.noBalls;
   main.scene.visible = !pose.hidden;
   main.scene.scale.setScalar(pose.scale ?? 1);
+  // Where each plant stands in an attack film: [x, z, turned round].
+  stand(main.scene, pose.place);
+  drawPieces(pose.pieces?.length ? pose.pieces : []);
   // The colours of the plant before, over its own, fading out.
   if (meshes.Young) {
     const young = pose.young ?? 0, skin = meshes.Young.material;
@@ -146,6 +181,7 @@ window.frame = (pose, view) => {
     other.scene.visible = !!pose.other;
     if (pose.other) {
       other.scene.scale.setScalar(pose.other.scale);
+      stand(other.scene, pose.other.place);
       for (const [name, m] of Object.entries(pose.other.bones)) other.bones[name].matrix.fromArray(m);
       for (const [name, m] of Object.entries(other.meshes)) m.visible = pose.other.show[name.replace(/Line$/, "")] ?? true;
     }
