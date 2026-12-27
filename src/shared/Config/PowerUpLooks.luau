@@ -5,31 +5,6 @@
 
 local PowerUpLooks = {}
 
--- Bee boost: a sting `length` long sticks out of the target's head towards
--- the attacker (`sunk` of it inside the head), with a venom ball on the end.
-PowerUpLooks.sting = table.freeze({
-	length = 2,
-	thickness = 0.15,
-	sunk = 0.3,
-	ballSize = 0.6,
-	colour = table.freeze({ 40, 30, 20 }),
-	ballColour = table.freeze({ 150, 70, 200 }),
-})
-
--- Wasp: a purple squirt `length` long, a blob at the front (`blobSize`
--- across) and drops getting smaller behind it, so it looks like a
--- teardrop. A miss leaves a flat splat `splatSize` across on what it hits
--- (or the ground under where it ran out) for `splatSeconds`.
-PowerUpLooks.squirt = table.freeze({
-	ids = table.freeze({ "wasp" }),
-	length = 2,
-	blobSize = 0.9,
-	tailSizes = table.freeze({ 0.65, 0.4 }),
-	colour = table.freeze({ 150, 70, 200 }),
-	splatSize = 2.5,
-	splatSeconds = 0.5,
-})
-
 -- Snake and chameleon: instead of a ball, `count` strands stretch from the
 -- plant's mouth to the shot as it flies (`spread` apart at the mouth per
 -- unit of the plant's scale), then pull back over `retractSeconds`. The
@@ -56,12 +31,15 @@ PowerUpLooks.retractSeconds = 0.25
 -- moving plant).
 PowerUpLooks.strandTag = "StrandShot"
 
--- The balls round a plant, `size` studs across at scale 1: the Blowfish's, and
--- a defence's shield in its family's colour.
+-- The Blowfish's ball, `size` studs across at scale 1.
 PowerUpLooks.ball = table.freeze({ size = 7, up = 1, transparency = 0.5 })
 
--- A defence's shield ball popping up round the whole plant, and going.
+-- A defence's shield ball popping up round the whole plant, and going: at
+-- least `least` times the plant's height across, and `margin` times what its
+-- body needs.
 PowerUpLooks.shield = table.freeze({
+	least = 1.25,
+	margin = 1.15,
 	see = 0.25,
 	popSeconds = 0.18,
 	pop = 0.18,
@@ -69,7 +47,7 @@ PowerUpLooks.shield = table.freeze({
 	fadeSeconds = 0.35,
 })
 
--- The Venom family (build 40, Wylie's chart), drawn by Rules/VenomLook. Sizes
+-- The Venom family (build 41, Wylie's chart), drawn by Rules/VenomLook. Sizes
 -- are studs for a plant of scale 1: the stream grows with the plant that
 -- spits (but never smaller than `leastScale`), the rest with its victim.
 PowerUpLooks.venom = table.freeze({
@@ -77,6 +55,21 @@ PowerUpLooks.venom = table.freeze({
 	dark = table.freeze({ 104, 38, 156 }),
 	light = table.freeze({ 206, 150, 242 }),
 	leastScale = 0.9,
+	-- A venom shot carries this tag; each player's screen draws the stream
+	-- from the plant's mouth (client VenomLooks).
+	tag = "VenomShot",
+
+	-- The mouth of a plant that spits: open for this long, the head toward a
+	-- place this far from where it rests (units); on a look whose jaw does it,
+	-- the jaw at `jaw` degrees. The stream stays with the mouth until it is open.
+	spit = table.freeze({
+		hold = 0.3,
+		toward = table.freeze({ 0, -1.8, -2.2 }),
+		jaw = 42,
+		openSeconds = 0.12,
+	}),
+	-- A melee bite's jaws shut this long after it starts.
+	landSeconds = 0.2,
 
 	-- Ranged: a big blob with a comet tail of `beads` getting smaller over
 	-- `tailLength`, which sways by `sway`, and drops coming off it.
@@ -101,6 +94,25 @@ PowerUpLooks.venom = table.freeze({
 		spread = 2.6,
 		lobeSeconds = 0.35,
 	}),
+	-- What sticks to the plant it hit, for as long as the venom lasts (Wylie):
+	-- a blob `size` across with `arms` of smaller ones (`blobs` in all), `flat`
+	-- as thick as they are wide, over `spreadDegrees` to each side of the hit.
+	-- They run down by `slide` studs in all, and `drips` drop off, each every
+	-- `dripSeconds`.
+	stuck = table.freeze({
+		blobs = 28,
+		arms = 9,
+		size = 1.7,
+		flat = 0.32,
+		spreadDegrees = 105,
+		growSeconds = 0.18,
+		fadeSeconds = 0.6,
+		slide = 0.5,
+		drips = 3,
+		dripSeconds = 1.1,
+		dripSize = 0.32,
+		gravity = 30,
+	}),
 	-- Melee: a cloud of `puffs` round the victim's head for as long as the
 	-- venom lasts, coming in over `growSeconds` and going over `fadeSeconds`.
 	cloud = table.freeze({
@@ -119,6 +131,8 @@ PowerUpLooks.venom = table.freeze({
 	-- on its end, which pumps every `pumpSeconds`.
 	sting = table.freeze({
 		length = 3.6,
+		-- Its point is this far behind the head's middle, and as far over it.
+		fromHead = 0.9,
 		sunk = 0.5,
 		thin = 0.12,
 		thick = 0.42,

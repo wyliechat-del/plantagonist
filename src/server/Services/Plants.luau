@@ -630,8 +630,7 @@ function Plants.respawn(plant: Plant, reason: string, position: Vector3?)
 	applyScale(plant)
 	PlantModel.setInvisible(plant.model, false)
 	PlantModel.setBall(plant.model, false)
-	PlantModel.setShield(plant.model, nil)
-	PlantModel.setSting(plant.model, false)
+	PlantModel.clearLooks(plant.model)
 	if position then
 		Plants.teleport(plant, position)
 	else

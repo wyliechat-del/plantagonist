@@ -473,9 +473,6 @@ function PlantModel.setLook(character: Model, level: number)
 		return
 	end
 	character:SetAttribute("LookWanted", wanted)
-	-- A sting stuck in the head goes into the new one.
-	local sting = character:FindFirstChild("StingBall", true)
-	local stingAt = if sting and sting:IsA("BasePart") then sting.Position else nil
 	local scale = character:GetScale()
 	character:ScaleTo(1)
 	if old then
@@ -498,9 +495,6 @@ function PlantModel.setLook(character: Model, level: number)
 	end
 	character:ScaleTo(scale)
 	PlantModel.refreshVisible(character)
-	if stingAt then
-		PlantModel.setSting(character, true, stingAt)
-	end
 end
 
 -- The attachment called `name` in the look (parts can share its name).
@@ -637,69 +631,27 @@ function PlantModel.setBall(character: Model, on: boolean)
 	setRoundBall(character, "BlowfishBall", if on then colour else nil)
 end
 
--- A defence's shield ball in the colour of `family`, or none.
-function PlantModel.setShield(character: Model, family: string?)
-	local colour = if family then PowerUps.families[family].colour else nil
-	setRoundBall(character, "ShieldBall", colour)
+-- Looks that every player's screen draws on a plant (client VenomLooks), told
+-- to it with attributes: from `start` (server time) for `seconds`. `value` is
+-- the shield's family, or where a splash hit (from the root part).
+local LOOKS = { "Cloud", "Splash", "Sting", "Shield" }
+
+function PlantModel.startLook(
+	character: Model,
+	name: string,
+	start: number,
+	seconds: number,
+	value: any?
+)
+	character:SetAttribute(`{name}Value`, value)
+	character:SetAttribute(`{name}For`, seconds)
+	character:SetAttribute(`{name}At`, start)
 end
 
--- Bee: a sting stuck in the plant's head, sticking out towards `from`
--- (where the attacker was), with a venom ball on the end
--- (Config/PowerUpLooks.sting).
-function PlantModel.setSting(character: Model, on: boolean, from: Vector3?)
-	for _, name in { "Sting", "StingBall" } do
-		local existing = character:FindFirstChild(name, true)
-		while existing do
-			existing:Destroy()
-			existing = character:FindFirstChild(name, true)
-		end
+function PlantModel.clearLooks(character: Model)
+	for _, name in LOOKS do
+		character:SetAttribute(`{name}At`, nil)
 	end
-	if not on then
-		return
-	end
-	local visual = character:FindFirstChild(VISUAL)
-	local head = visual and visual:FindFirstChild("PlantHead") :: BasePart?
-	if head == nil then
-		return
-	end
-	local look = PowerUpLooks.sting
-	local centre = head.Position
-	local out = if from then Vector3.new(from.X - centre.X, 0, from.Z - centre.Z) else Vector3.zero
-	out = if out.Magnitude > 0.01 then out.Unit else head.CFrame.LookVector
-	-- Slightly upward, like it went in from a flying bee.
-	out = (out + Vector3.yAxis * 0.3).Unit
-	local surface = math.min(head.Size.X, head.Size.Z) / 2
-	local base = centre + out * (surface - look.sunk)
-	local tip = base + out * look.length
-	local sting = Util.part({
-		Name = "Sting",
-		Size = Vector3.new(look.thickness, look.thickness, look.length),
-		CFrame = CFrame.lookAt((base + tip) / 2, tip),
-		Color = Util.colour(look.colour),
-		Material = Enum.Material.SmoothPlastic,
-		Anchored = false,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		Massless = true,
-		Parent = visual,
-	})
-	weldTo(sting, head)
-	local ball = Util.part({
-		Name = "StingBall",
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.one * look.ballSize,
-		Position = tip,
-		Color = Util.colour(look.ballColour),
-		Material = Enum.Material.Neon,
-		Anchored = false,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		Massless = true,
-		Parent = visual,
-	})
-	weldTo(ball, head)
 end
 
 -- Name and level label above the plant.

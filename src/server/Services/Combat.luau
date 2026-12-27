@@ -5,7 +5,6 @@
 ]]
 
 local CollectionService = game:GetService("CollectionService")
-local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -518,21 +517,41 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 	return false
 end
 
-local effectsFolder: Folder
-
 -- A part only for looks: no collisions, clicks or touches.
 local function lookPart(props: { [string]: any }): Part
 	props.CanCollide = false
 	props.CanQuery = false
 	props.CanTouch = false
 	props.CastShadow = false
-	props.Parent = props.Parent or effectsFolder
 	return Util.part(props)
+end
+
+-- What a venom attack leaves on its victim (client VenomLooks): the sting of a
+-- boost, the splash of a shot where it hit, or else a cloud.
+local function showVenom(victim: Plant, effect: any, now: number, hitAt: Vector3?)
+	local model = victim.model
+	local start = if hitAt then now else now + PowerUpLooks.venom.landSeconds
+	if effect.sticky then
+		PlantModel.startLook(model, "Sting", start, effect.stingSeconds)
+	end
+	if hitAt then
+		local place = victim.root.CFrame:PointToObjectSpace(hitAt)
+		PlantModel.startLook(model, "Splash", start, effect.lockoutSeconds, place)
+	elseif not effect.sticky then
+		PlantModel.startLook(model, "Cloud", start, effect.lockoutSeconds)
+	end
 end
 
 -- A power up attack lands on a victim. Defences and the Blowfish ball can
 -- stop it. Returns true if it hit at all.
-function Combat.powerUpHit(attacker: Plant, victim: Plant, id: string, boost: string?): boolean
+-- `hitAt` is where a shot hit it.
+function Combat.powerUpHit(
+	attacker: Plant,
+	victim: Plant,
+	id: string,
+	boost: string?,
+	hitAt: Vector3?
+): boolean
 	local now = Plants.now()
 	if not victim.alive or victim == attacker or isUnseen(victim) then
 		return false
@@ -556,7 +575,7 @@ function Combat.powerUpHit(attacker: Plant, victim: Plant, id: string, boost: st
 			shielded = true
 			victim.shieldFamily = family
 			victim.shieldUntil = now + PowerUpsConfig.shieldSeconds
-			PlantModel.setShield(victim.model, family)
+			PlantModel.startLook(victim.model, "Shield", now, PowerUpsConfig.shieldSeconds, family)
 			local defenceName = PowerUpsConfig.creatures[defenceId].name
 			Effects.notify(victim.player, `Your {defenceName} blocked a {name}!`, "good")
 			Plants.sync(victim)
@@ -571,8 +590,8 @@ function Combat.powerUpHit(attacker: Plant, victim: Plant, id: string, boost: st
 		Effects.notify(victim.player, `Venom! No power ups for {effect.lockoutSeconds} s.`, "bad")
 		if effect.sticky then
 			victim.stickyUntil = now + effect.stingSeconds
-			PlantModel.setSting(victim.model, true, attacker.root.Position)
 		end
+		showVenom(victim, effect, now, hitAt)
 	end
 	if effect.holdSeconds > 0 then
 		victim.holdUntil = math.max(victim.holdUntil, now + effect.holdSeconds)
@@ -613,64 +632,6 @@ type Shot = {
 }
 local projectiles: { Shot } = {}
 local projectileFolder: Folder
-local function isSquirt(id: string): boolean
-	return table.find(PowerUpLooks.squirt.ids, id) ~= nil
-end
-
--- The Wasp's squirt: a blob at the front and smaller drops behind, welded
--- to the blob (the part that moves), `length` long in all.
-local function squirtPart(start: Vector3, direction: Vector3): BasePart
-	local look = PowerUpLooks.squirt
-	local colour = Util.colour(look.colour)
-	local blob = lookPart({
-		Name = "Projectile_squirt",
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.one * look.blobSize,
-		CFrame = CFrame.lookAt(start, start + direction),
-		Color = colour,
-		Material = Enum.Material.SmoothPlastic,
-		Parent = projectileFolder,
-	})
-	local count = #look.tailSizes
-	local last = look.tailSizes[count] or 0
-	local reach = look.length - look.blobSize / 2 - last / 2
-	for i, size in look.tailSizes do
-		local drop = lookPart({
-			Name = "SquirtDrop",
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.one * size,
-			CFrame = blob.CFrame * CFrame.new(0, 0, reach * i / count),
-			Color = colour,
-			Material = Enum.Material.SmoothPlastic,
-			Anchored = false,
-			Massless = true,
-			Parent = blob,
-		})
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = blob
-		weld.Part1 = drop
-		weld.Parent = drop
-	end
-	return blob
-end
-
--- A missed squirt's purple splat, flat on the surface at `position` facing
--- `normal`, for a moment.
-local function splat(position: Vector3, normal: Vector3)
-	local look = PowerUpLooks.squirt
-	local part = lookPart({
-		Name = "Splat",
-		Size = Vector3.new(0.1, look.splatSize, look.splatSize),
-		CFrame = CFrame.lookAt(position + normal * 0.06, position + normal * 2)
-			* CFrame.Angles(0, math.rad(90), 0),
-		Color = Util.colour(look.colour),
-		Material = Enum.Material.SmoothPlastic,
-	})
-	local mesh = Instance.new("SpecialMesh")
-	mesh.MeshType = Enum.MeshType.Cylinder
-	mesh.Parent = part
-	Debris:AddItem(part, look.splatSeconds)
-end
 
 -- Fires at `target`, or flat toward `point` (where the player clicked) as far
 -- as the teardrop goes that way, or straight ahead.
@@ -721,28 +682,30 @@ local function fireProjectile(
 		else attacker.root.CFrame.LookVector
 	local creature = PowerUpsConfig.creatures[id]
 	local strandLook = PowerUpLooks.strands[id]
-	local part = if isSquirt(id)
-		then squirtPart(start, direction)
-		else lookPart({
-			Name = `Projectile_{id}`,
-			Shape = Enum.PartType.Ball,
-			Size = Vector3.one * 1.2,
-			Position = start,
-			Color = Util.colour(PowerUpsConfig.families[creature.family].colour),
-			Material = Enum.Material.Neon,
-			-- Tongues and tendrils show instead of the ball.
-			Transparency = if strandLook then 1 else 0,
-			Parent = projectileFolder,
-		})
-	if strandLook then
-		-- Each player's screen draws the tongue or tendrils from the
-		-- plant's mouth to this part (client Strands controller).
+	local isVenom = creature.family == "Venom"
+	local part = lookPart({
+		Name = `Projectile_{id}`,
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.one * 1.2,
+		CFrame = CFrame.lookAt(start, start + direction),
+		Color = Util.colour(PowerUpsConfig.families[creature.family].colour),
+		Material = Enum.Material.Neon,
+		-- Tongues, tendrils and venom show instead of the ball.
+		Transparency = if strandLook or isVenom then 1 else 0,
+		Parent = projectileFolder,
+	})
+	if strandLook or isVenom then
+		-- Each player's screen draws the tongue, tendrils or venom from the
+		-- plant's mouth to this part (client Strands and VenomLooks).
 		part:SetAttribute("StrandKind", id)
 		local owner = Instance.new("ObjectValue")
 		owner.Name = "Owner"
 		owner.Value = attacker.model
 		owner.Parent = part
-		CollectionService:AddTag(part, PowerUpLooks.strandTag)
+		CollectionService:AddTag(
+			part,
+			if isVenom then PowerUpLooks.venom.tag else PowerUpLooks.strandTag
+		)
 	end
 	table.insert(projectiles, {
 		part = part,
@@ -801,21 +764,7 @@ local function stepProjectiles(dt: number)
 		end
 		if intoRock or hit or shot.travelled >= shot.range or not shot.owner.alive then
 			if hit and shot.owner.alive then
-				Combat.powerUpHit(shot.owner, hit, shot.id, shot.boost)
-			elseif isSquirt(shot.id) then
-				-- A miss: splat on the rock, or on the ground under it.
-				if rock then
-					splat(rock.Position, rock.Normal)
-				else
-					local ground = workspace:Raycast(
-						position,
-						Vector3.new(0, -100, 0),
-						MapBuilder.raycastParams()
-					)
-					if ground then
-						splat(ground.Position, ground.Normal)
-					end
-				end
+				Combat.powerUpHit(shot.owner, hit, shot.id, shot.boost, position)
 			end
 			shot.part:Destroy()
 			table.remove(projectiles, index)
@@ -895,6 +844,12 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 			return false
 		end
 		local struck = victim :: Plant
+		if PowerUps.familyOf(PowerUpsConfig, id) == "Venom" then
+			Effects.sendAll(
+				"bite",
+				{ model = plant.model, target = struck.model, point = struck.root.Position }
+			)
+		end
 		if Bite.roars(CombatConfig, plant.level) then
 			-- Like a ranged shot, a melee hit dodged during the roar is spent.
 			afterRoar(plant, struck, function()
@@ -910,6 +865,9 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 			else nil
 		if victim and plantOutOfReach(plant, victim, true, range) ~= nil then
 			victim = nil
+		end
+		if PowerUps.familyOf(PowerUpsConfig, id) == "Venom" then
+			Effects.sendAll("spit", { model = plant.model })
 		end
 		fireProjectile(plant, id, victim, boost, point)
 	elseif kind == "special" then
@@ -939,7 +897,6 @@ end
 
 function Combat.start()
 	projectileFolder = Util.folder("Projectiles")
-	effectsFolder = Util.folder("AttackLooks")
 	local function asPoint(value: any): Vector3?
 		return if typeof(value) == "Vector3" then value else nil
 	end

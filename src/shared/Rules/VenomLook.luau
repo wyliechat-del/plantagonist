@@ -181,6 +181,88 @@ function VenomLook.splash(
 	return pieces
 end
 
+-- What sticks to the plant that a stream hit, `t` seconds into the `lasts` the
+-- venom lasts: on the ball of its body round `middle`, `radius` across half, on
+-- the side toward `out` (a unit direction).
+function VenomLook.stuck(
+	look: any,
+	scale: number,
+	middle: vector,
+	radius: number,
+	out: vector,
+	t: number,
+	lasts: number
+): { Piece }
+	local S = look.stuck
+	local pieces: { Piece } = {}
+	if t < 0 or t >= lasts then
+		return pieces
+	end
+	local right, up = across(out)
+	local left = 1 - smooth((t - (lasts - S.fadeSeconds)) / S.fadeSeconds)
+	-- Where the skin is, `turn` round the hit and `open` away from it, and the
+	-- way out of it there. It runs down as the time goes.
+	local function skin(turn: number, open: number, down: number): (vector, vector)
+		local way = out * math.cos(open)
+			+ (right * math.cos(turn) + up * math.sin(turn)) * math.sin(open)
+		way = vector.normalize(way - UP * (down / radius))
+		return middle + way * radius, way
+	end
+	for i = 0, S.blobs - 1 do
+		-- One big blob, and arms of ever smaller ones that reach out of it.
+		local arm, step = (i - 1) % S.arms, math.floor((i - 1) / S.arms) + 1
+		local share = if i == 0 then 0 else step / math.ceil((S.blobs - 1) / S.arms)
+		local open = math.rad(S.spreadDegrees) * share * (0.6 + 0.4 * chance(arm, 16))
+		local turn = (arm + 0.5 * chance(arm, 17)) / S.arms * math.pi * 2
+		local grown = smooth((t - 0.06 * share) / S.growSeconds)
+		local size = S.size * (if i == 0 then 1 else 0.62 - 0.36 * share) * grown * left
+		size *= 0.85 + 0.3 * chance(i, 14)
+		if size <= 0.01 then
+			continue
+		end
+		local slid = S.slide * (0.4 + 0.6 * chance(i, 15)) * smooth(t / lasts)
+		local at, way = skin(turn, open, slid)
+		local wide = size * scale
+		table.insert(
+			pieces,
+			{
+				kind = "ball",
+				p = at,
+				size = vector.create(wide, wide, wide * S.flat),
+				along = way,
+				colour = if arm % 3 == 1 then look.dark else look.colour,
+				see = 0,
+			} :: Piece
+		)
+		-- A shine on some.
+		if i % 5 == 0 then
+			table.insert(
+				pieces,
+				ball(at + way * (wide * S.flat * 0.42) + UP * (wide * 0.2), wide * 0.2, look.light)
+			)
+		end
+	end
+	for i = 1, S.drips do
+		local since = t - S.dripSeconds * (0.4 + i / S.drips)
+		if since > 0 and t < lasts - S.fadeSeconds then
+			local fall = since % S.dripSeconds
+			-- From under the splash, on one side or the other.
+			local at = skin(-math.pi / 2 + (i - (S.drips + 1) / 2) * 0.6, 0.9, 0)
+			local p = at - UP * (0.5 * S.gravity * fall * fall)
+			if p.y > middle.y - radius * 6 then
+				table.insert(pieces, ball(p, S.dripSize * scale, look.colour))
+			end
+		end
+	end
+	return pieces
+end
+
+-- How far into its bite a plant is, `t` seconds after it starts to spit: the
+-- mouth stays open for `hold` seconds from `open` on.
+function VenomLook.spitTime(t: number, open: number, hold: number): number
+	return if t < open then t elseif t < open + hold then open else t - hold
+end
+
 -- The cloud round a victim's head at `head`, `t` seconds into the `lasts`
 -- seconds that the venom lasts.
 function VenomLook.cloud(
@@ -291,6 +373,36 @@ function VenomLook.sting(
 	local shine = sack + (UP * 0.36 + side * 0.18) * (S.sack * pump * k)
 	table.insert(pieces, ball(shine, S.sack * 0.32 * k, look.light))
 	return pieces
+end
+
+-- A ball round a whole body ({ x, y, z, radius } each): its middle, and how
+-- far across it is, at least `least`.
+function VenomLook.round(body: { any }, margin: number, least: number): (vector, number)
+	local low = vector.one * math.huge
+	local high = -low
+	for _, part in body do
+		local at, out = vector.create(part.x, part.y, part.z), vector.one * part.radius
+		low, high = vector.min(low, at - out), vector.max(high, at + out)
+	end
+	local middle = (low + high) / 2
+	local far = 0
+	for _, part in body do
+		local at = vector.create(part.x, part.y, part.z)
+		far = math.max(far, vector.magnitude(at - middle) + part.radius)
+	end
+	return middle, math.max(least, far * 2 * margin)
+end
+
+-- How far from `from`, going `along` (a unit direction), a ball round `middle` is
+-- first met, or nil if it isn't in the way (or `from` is inside it).
+function VenomLook.meets(from: vector, along: vector, middle: vector, radius: number): number?
+	local near = vector.dot(middle - from, along)
+	local off = vector.magnitude(from + along * near - middle)
+	if off >= radius then
+		return nil
+	end
+	local reach = near - math.sqrt(radius * radius - off * off)
+	return if reach > 0 then reach else nil
 end
 
 -- A defence's ball (any family's `colour`) round a plant whose middle is

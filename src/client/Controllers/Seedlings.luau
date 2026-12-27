@@ -33,6 +33,7 @@ local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local Evolution = require(ReplicatedStorage.Shared.Config.Evolution)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
+local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local Saplodocus = require(ReplicatedStorage.Shared.Config.Saplodocus)
 local SaplodocusModel = require(ReplicatedStorage.Shared.Config.SaplodocusModel)
 local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
@@ -52,6 +53,7 @@ local SaplodocusMotion = require(ReplicatedStorage.Shared.Rules.SaplodocusMotion
 local SeedlingMotion = require(ReplicatedStorage.Shared.Rules.SeedlingMotion)
 local ShrubosaurusMotion = require(ReplicatedStorage.Shared.Rules.ShrubosaurusMotion)
 local SnaposaurusMotion = require(ReplicatedStorage.Shared.Rules.SnaposaurusMotion)
+local VenomLook = require(ReplicatedStorage.Shared.Rules.VenomLook)
 
 local PlantSounds = require(script.Parent.PlantSounds)
 
@@ -59,6 +61,7 @@ local Seedlings = {}
 
 local player = Players.LocalPlayer
 local WAKE = Seedling.wake
+local SPIT = PowerUpLooks.venom.spit
 -- A longer move than this in one frame (units) is a teleport, not a step.
 local TELEPORT = 12
 
@@ -86,6 +89,7 @@ type Shown = { [string]: boolean | number }
 -- state, controls, seconds asleep and, if waking, seconds since then); it
 -- returns nil once it is up.
 -- `closest` is for one with several mouths: which of them is nearest to a place.
+-- `jawSpits` is for one that spits with the jaw of its main head.
 -- `lands` is for one without just two feet: where in its walk each one lands.
 type Look = {
 	name: string,
@@ -104,6 +108,7 @@ type Look = {
 	leaveFor: number?,
 	closest: ((any, any) -> number)?,
 	lands: ((any) -> { number })?,
+	jawSpits: boolean?,
 }
 type State = {
 	character: Model,
@@ -125,7 +130,14 @@ type State = {
 	-- Waiting for its starting animation: held in the first pose.
 	waiting: boolean,
 	wake: Wake?,
-	bite: { start: number, target: Instance?, point: Vector3, radius: number, mouth: number? }?,
+	bite: {
+		start: number,
+		target: Instance?,
+		point: Vector3,
+		radius: number,
+		mouth: number?,
+		spit: boolean?,
+	}?,
 	last: CFrame?,
 	speed: Vector3,
 	airUntil: number,
@@ -408,6 +420,7 @@ local LOOKS: { [string]: Look } = {
 		end,
 		leaveFor = Snaposaurus.levels[1],
 		closest = BushiraptorMotion.closest,
+		jawSpits = true,
 	},
 	Snaposaurus = {
 		name = "Snaposaurus",
@@ -451,6 +464,7 @@ local LOOKS: { [string]: Look } = {
 		grow = function(controls, t)
 			return SnaposaurusMotion.grow(SeedlingMotion, Snaposaurus.grow, controls, t)
 		end,
+		jawSpits = true,
 	},
 }
 
@@ -836,6 +850,12 @@ local function fitLog(state: State, poses: any, feet: CFrame, units: number)
 	end
 end
 
+-- The foot of a look's neck.
+local function soilOf(look: Look): vector
+	local soil = if look.model.size then look.model.size.soilY or 0 else 0
+	return vector.create(0, look.config.stand + soil, 0)
+end
+
 local function animate(state: State, dt: number, isMine: boolean)
 	local root, frameAt = state.root, state.frame
 	if root == nil or frameAt == nil or #state.bones == 0 then
@@ -996,7 +1016,29 @@ local function animate(state: State, dt: number, isMine: boolean)
 
 	local bite = nil
 	local biting = state.bite
-	if biting then
+	if biting and biting.spit then
+		local spat = os.clock() - biting.start
+		if look.jawSpits then
+			if spat < SPIT.openSeconds + SPIT.hold then
+				controls.jaw = SPIT.jaw
+			else
+				state.bite = nil
+			end
+		else
+			local head = look.model.rest.Head
+			local to = SPIT.toward
+			bite = look.bite(
+				config.bite,
+				soilOf(look),
+				vector.create(head[1] + to[1], head[2] + to[2], head[3] + to[3]),
+				0,
+				VenomLook.spitTime(spat, config.bite.out, SPIT.hold)
+			)
+			if bite == nil then
+				state.bite = nil
+			end
+		end
+	elseif biting then
 		local target = biting.target
 		if target and target:IsDescendantOf(workspace) then
 			local body = if target:IsA("Model")
@@ -1020,11 +1062,7 @@ local function animate(state: State, dt: number, isMine: boolean)
 		local place = (feet:PointToObjectSpace(biting.point) / units) :: any
 		bite = look.bite(
 			config.bite,
-			vector.create(
-				0,
-				config.stand + (if look.model.size then look.model.size.soilY or 0 else 0),
-				0
-			),
+			soilOf(look),
 			place,
 			biting.radius / units,
 			os.clock() - biting.start
@@ -1243,7 +1281,14 @@ function Seedlings.bite(model: Instance?, target: Instance?, point: Vector3?): b
 	local state = stateOf(model)
 	local root = state.root
 	local now = os.clock()
-	if root == nil or (state.bite and now - state.bite.start < state.look.config.bite.stop) then
+	if
+		root == nil
+		or (
+			state.bite
+			and not state.bite.spit
+			and now - state.bite.start < state.look.config.bite.stop
+		)
+	then
 		return false
 	end
 	local radius = 0
@@ -1266,6 +1311,27 @@ function Seedlings.bite(model: Instance?, target: Instance?, point: Vector3?): b
 	end
 	state.bite = { start = now, target = target, point = at, radius = radius }
 	return true
+end
+
+-- A plant spits: its main mouth opens and stays open while the stream leaves.
+function Seedlings.spit(model: Instance?)
+	if
+		model == nil
+		or not model:IsA("Model")
+		or not CollectionService:HasTag(model, Seedling.tag)
+	then
+		return
+	end
+	local state = stateOf(model)
+	state.still = 0
+	state.bite = {
+		start = os.clock(),
+		target = nil,
+		point = Vector3.zero,
+		radius = 0,
+		mouth = nil,
+		spit = true,
+	}
 end
 
 -- The plant starts to grow up a level (Controllers/Evolutions).

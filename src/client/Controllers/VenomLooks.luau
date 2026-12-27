@@ -1,0 +1,335 @@
+--[[
+	Draws the Venom family and every defence's shield (Rules/VenomLook, the
+	same code that films the previews), on every player's own screen.
+
+	- The server flies an unseen shot tagged PowerUpLooks.venom.tag, with the
+	  plant that fired it in its `Owner` value. The stream leaves that plant's
+	  mouth, as this screen shows it, and ends in a splash where the shot ended.
+	- What sits on a plant (cloud, splash that sticks, sting, shield) comes from
+	  the attributes of its model: `CloudAt`, `CloudFor` and so on (server
+	  PlantModel.startLook).
+]]
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
+local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
+local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
+local PowerUps = require(ReplicatedStorage.Shared.Config.PowerUps)
+local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
+local VenomLook = require(ReplicatedStorage.Shared.Rules.VenomLook)
+
+local Seedlings = require(script.Parent.Seedlings)
+
+local VenomLooks = {}
+
+local LOOK = PowerUpLooks.venom
+local SHIELD = PowerUpLooks.shield
+local player = Players.LocalPlayer
+
+type Stream = {
+	owner: Model,
+	scale: number,
+	start: number,
+	mouth: Vector3,
+	along: Vector3,
+	-- Where the shot was last seen, and how far the stream goes once it ended.
+	last: Vector3,
+	endedAt: number?,
+	reach: number,
+}
+
+local streams: { [Instance]: Stream } = {}
+
+-- Parts to draw with, kept from frame to frame: a list for each kind, and how
+-- many of it are in use this frame and were in the last.
+type Pool = { parts: { BasePart }, used: number, shown: number }
+local pools: { [string]: Pool } = {}
+
+local function newPart(kind: string): BasePart
+	local part = Instance.new("Part")
+	part.Name = "VenomLook"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	if kind == "shield" then
+		part.Shape = Enum.PartType.Ball
+		part.Material = Enum.Material.ForceField
+	else
+		part.Material = Enum.Material.SmoothPlastic
+		-- Meshes, as a ball part can't be flat.
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = if kind == "rod" then Enum.MeshType.Cylinder else Enum.MeshType.Sphere
+		mesh.Parent = part
+	end
+	part.Parent = workspace.CurrentCamera
+	return part
+end
+
+local function draw(piece: VenomLook.Piece)
+	local kind = piece.kind
+	local pool = pools[kind]
+	if pool == nil then
+		pool = { parts = {}, used = 0, shown = 0 }
+		pools[kind] = pool
+	end
+	pool.used += 1
+	local part = pool.parts[pool.used]
+	if part == nil or part.Parent == nil then
+		part = newPart(kind)
+		pool.parts[pool.used] = part
+	end
+	local size = piece.size
+	local at = piece.p :: any
+	local along = piece.along :: any
+	local frame = CFrame.new(at)
+	if along then
+		local up = if math.abs(along.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
+		frame = CFrame.lookAt(at, at + along, up)
+	end
+	if kind == "rod" then
+		-- A cylinder lies along its x.
+		part.Size = Vector3.new(size.z, size.y, size.x)
+		part.CFrame = frame * CFrame.Angles(0, math.rad(90), 0)
+	else
+		part.Size = if kind == "shield" then Vector3.one * size.y else size :: any
+		part.CFrame = frame
+	end
+	part.Color = Color3.fromRGB(piece.colour[1], piece.colour[2], piece.colour[3])
+	part.Transparency = piece.see
+end
+
+local function drawAll(pieces: { VenomLook.Piece })
+	for _, piece in pieces do
+		draw(piece)
+	end
+end
+
+local function rootOf(model: Model): BasePart?
+	local root = model:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+-- The middle of a plant's main head, as this screen shows it.
+local function headOf(model: Model): BasePart?
+	local head = model:FindFirstChild("PlantHead", true)
+	return if head and head:IsA("BasePart") then head else nil
+end
+
+local function mouthOf(model: Model): Vector3?
+	local head = headOf(model)
+	local jaw = head and head:FindFirstChild("Jaw")
+	if jaw and jaw:IsA("Attachment") then
+		return jaw.WorldPosition
+	end
+	local root = rootOf(model)
+	return if head
+		then head.Position
+		elseif root then root.Position + Vector3.new(0, 2 * model:GetScale(), 0)
+		else nil
+end
+
+local function levelOf(model: Model): number
+	local level = model:GetAttribute("PlantLevel")
+	return if type(level) == "number" then level else 1
+end
+
+-- Seconds into a look of a plant, and how long it lasts; nil if it isn't on.
+local function timesOf(model: Model, name: string, now: number): (number?, number)
+	local start, lasts = model:GetAttribute(`{name}At`), model:GetAttribute(`{name}For`)
+	if type(start) ~= "number" or type(lasts) ~= "number" then
+		return nil, 0
+	end
+	local t = now - start
+	return if t >= 0 and t < lasts then t else nil, lasts
+end
+
+-- The shield ball round a plant: its middle, and how far across it is.
+local function shieldOf(root: BasePart, level: number): (vector, number)
+	local tall = PlantsConfig.heightAtScale1 * PlantsConfig.scaleByLevel[level]
+	return VenomLook.round(Seedlings.body(root, level), SHIELD.margin, tall * SHIELD.least)
+end
+
+local function plantModels(): { Model }
+	local list = {}
+	for _, other in Players:GetPlayers() do
+		if other.Character then
+			table.insert(list, other.Character)
+		end
+	end
+	local folder = workspace:FindFirstChild("NPCs")
+	for _, model in if folder then folder:GetChildren() else {} do
+		if model:IsA("Model") then
+			table.insert(list, model)
+		end
+	end
+	return list
+end
+
+-- What sits on one plant.
+local function drawPlant(model: Model, now: number)
+	local root = rootOf(model)
+	if root == nil then
+		return
+	end
+	-- It would give an unseen plant away.
+	local unseen = model:GetAttribute("Invisible") == true or model:GetAttribute("InGrass") == true
+	if unseen and model ~= player.Character then
+		return
+	end
+	local level = levelOf(model)
+	local scale = model:GetScale()
+	local cloud, cloudFor = timesOf(model, "Cloud", now)
+	local sting, stingFor = timesOf(model, "Sting", now)
+	local head = if cloud or sting then headOf(model) else nil
+	if head and cloud then
+		drawAll(VenomLook.cloud(LOOK, scale, head.Position :: any, cloud, cloudFor))
+	end
+	if head and sting then
+		-- Out of the back of the head, clear of the face.
+		local back = -root.CFrame.LookVector
+		back = Vector3.new(back.X, 0, back.Z)
+		back = if back.Magnitude > 0.01 then back.Unit else Vector3.zAxis
+		local at = head.Position + (back + Vector3.yAxis) * (LOOK.sting.fromHead * scale)
+		drawAll(VenomLook.sting(LOOK, scale, at :: any, back :: any, sting, stingFor))
+	end
+	local splash, splashFor = timesOf(model, "Splash", now)
+	local place = model:GetAttribute("SplashValue")
+	if splash and typeof(place) == "Vector3" then
+		local hit = root.CFrame:PointToWorldSpace(place)
+		local ball =
+			Aim.nearestBall(Seedlings.body(root, level), { x = hit.X, y = hit.Y, z = hit.Z })
+		local middle = Vector3.new(ball.x, ball.y, ball.z)
+		local out = hit - middle
+		out = if out.Magnitude > 0.01 then out.Unit else root.CFrame.LookVector
+		drawAll(
+			VenomLook.stuck(LOOK, scale, middle :: any, ball.radius, out :: any, splash, splashFor)
+		)
+	end
+	local shield, shieldFor = timesOf(model, "Shield", now)
+	local family = PowerUps.families[model:GetAttribute("ShieldValue") :: any]
+	if shield and family then
+		local middle, size = shieldOf(root, level)
+		drawAll(VenomLook.shield(SHIELD, family.colour, middle, size, shield, shieldFor))
+	end
+end
+
+local function startStream(shot: Instance)
+	if streams[shot] or not shot:IsA("BasePart") then
+		return
+	end
+	local value = shot:FindFirstChild("Owner")
+	local owner = if value and value:IsA("ObjectValue") then value.Value else nil
+	if owner == nil or not owner:IsA("Model") then
+		return
+	end
+	local mouth = mouthOf(owner)
+	if mouth == nil then
+		return
+	end
+	streams[shot] = {
+		owner = owner,
+		scale = owner:GetScale(),
+		start = os.clock(),
+		mouth = mouth,
+		along = shot.CFrame.LookVector,
+		last = shot.Position,
+		endedAt = nil,
+		reach = 0,
+	}
+end
+
+-- How far along a stream the ball of a shield is, if one is in its way.
+local function shieldInWay(stream: Stream, models: { Model }, now: number): number?
+	for _, model in models do
+		local root = rootOf(model)
+		if model == stream.owner or root == nil or timesOf(model, "Shield", now) == nil then
+			continue
+		end
+		local middle, size = shieldOf(root, levelOf(model))
+		local reach = VenomLook.meets(stream.mouth :: any, stream.along :: any, middle, size / 2)
+		if reach and reach < stream.reach then
+			return reach
+		end
+	end
+	return nil
+end
+
+local function drawStream(shot: Instance, stream: Stream, models: { Model }, now: number)
+	local t = os.clock() - stream.start
+	local flown = t * CombatConfig.projectileStudsPerSecond
+	if stream.endedAt == nil then
+		local gone = shot.Parent == nil
+		if not gone then
+			stream.last = (shot :: BasePart).Position
+			if t < LOOK.spit.openSeconds then
+				stream.mouth = mouthOf(stream.owner) or stream.mouth
+			end
+		end
+		local way = stream.last - stream.mouth
+		if way.Magnitude > LOOK.stream.blob then
+			stream.along = way.Unit
+		end
+		-- Shots fired in flight go faster: no further back than the shot is.
+		flown = math.max(flown, way:Dot(stream.along))
+		if gone then
+			stream.endedAt = os.clock()
+			stream.reach = math.max(0, way:Dot(stream.along))
+		end
+	end
+	local mouth, along = stream.mouth :: any, stream.along :: any
+	local pieces = VenomLook.stream(LOOK, stream.scale, mouth, along, flown)
+	if stream.endedAt == nil then
+		drawAll(pieces)
+		return
+	end
+	-- The tail runs on into the splash.
+	local reach = shieldInWay(stream, models, now) or stream.reach
+	for _, piece in pieces do
+		if vector.dot(piece.p - mouth, along) < reach then
+			draw(piece)
+		end
+	end
+	local late = os.clock() - stream.endedAt
+	drawAll(VenomLook.splash(LOOK, stream.scale, mouth + along * reach, along, late))
+	local tail = LOOK.stream.tailLength * math.max(stream.scale, LOOK.leastScale)
+	if late > LOOK.splash.seconds and flown > reach + tail then
+		streams[shot] = nil
+	end
+end
+
+local function step()
+	for _, shot in CollectionService:GetTagged(LOOK.tag) do
+		startStream(shot)
+	end
+	for _, pool in pools do
+		pool.used = 0
+	end
+	local now = workspace:GetServerTimeNow()
+	local models = plantModels()
+	for shot, stream in streams do
+		drawStream(shot, stream, models, now)
+	end
+	for _, model in models do
+		drawPlant(model, now)
+	end
+	for _, pool in pools do
+		for index = pool.used + 1, pool.shown do
+			pool.parts[index].Transparency = 1
+		end
+		pool.shown = pool.used
+	end
+end
+
+function VenomLooks.start()
+	RunService.RenderStepped:Connect(step)
+end
+
+return VenomLooks

@@ -493,6 +493,8 @@ function Effects.start()
 				if typeof(info.target) == "Instance" then info.target else nil,
 				if typeof(info.point) == "Vector3" then info.point else nil
 			)
+		elseif kind == "spit" and typeof(info.model) == "Instance" then
+			Seedlings.spit(info.model)
 		elseif kind == "spin" and type(info.seconds) == "number" then
 			task.spawn(
 				spin,

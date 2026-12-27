@@ -35,19 +35,18 @@ local soil = vector.create(0, SeedlingConfig.stand + SeedlingModel.size.soilY, 0
 -- scene is.
 local AT = 0.5
 local SCENES = {
-	{ name = "Venom Ranged", kind = "range", gap = 22, length = 2.4 },
+	{ name = "Venom Ranged", kind = "range", gap = 22, length = 5.6 },
 	{ name = "Venom Melee", kind = "melee", gap = 9, length = 5.6 },
 	{ name = "Venom Boost", kind = "boost", gap = 9, length = 4.2 },
 	{ name = "Venom Defense", kind = "defence", gap = 22, length = 3.6 },
 }
 -- A spit: the bite's mouth, held open while the stream leaves.
-local HOLD, SPIT = 0.3, 0.12
+local HOLD, SPIT = Looks.venom.spit.hold, Looks.venom.spit.openSeconds
 local function biteTime(kind: string, t: number): number
 	if kind == "melee" or kind == "boost" then
 		return t
 	end
-	local open = SeedlingConfig.bite.out
-	return if t < open then t elseif t < open + HOLD then open else t - HOLD
+	return Venom.spitTime(t, SeedlingConfig.bite.out, HOLD)
 end
 
 local function pack(f: any): { number }
@@ -85,8 +84,17 @@ for index, scene in SCENES do
 	local face = vector.create(0, 0, -scene.gap)
 	local body = face + vector.create(0, Plants.bodies[3][1].up * VICTIM, 0)
 	local tall = Plants.heightAtScale1 * VICTIM
-	local middle = face + vector.create(0, tall * 0.5, 0)
-	local around = tall * 1.25
+	local balls = {}
+	for _, ball in Plants.bodies[3] do
+		-- It faces the attacker.
+		table.insert(balls, {
+			x = face.x,
+			y = ball.up * VICTIM,
+			z = face.z + ball.ahead * VICTIM,
+			radius = ball.radius * VICTIM,
+		})
+	end
+	local middle, around = Venom.round(balls, Looks.shield.margin, tall * Looks.shield.least)
 	for i = -300, math.round(scene.length * 200) - 1 do
 		local t = i * DT
 		local draw = i >= 0 and i % every == 0
@@ -134,9 +142,7 @@ for index, scene in SCENES do
 			local reach = vector.magnitude(way) - 1.4
 			if scene.kind == "defence" then
 				-- Where the way there meets the shield.
-				local near = vector.dot(middle - mouth, along)
-				local off = vector.magnitude(mouth + along * near - middle)
-				reach = near - math.sqrt((around / 2) ^ 2 - off * off)
+				reach = Venom.meets(mouth, along, middle, around / 2) or reach
 			end
 			local flown = (since - SPIT) * Combat.projectileStudsPerSecond
 			local hitAt = reach / Combat.projectileStudsPerSecond
@@ -150,7 +156,22 @@ for index, scene in SCENES do
 						table.insert(pieces, piece)
 					end
 				end
-				add(Venom.splash(V, 1, mouth + along * reach, along, late))
+				add(Venom.splash(V, ATTACKER, mouth + along * reach, along, late))
+				if scene.kind == "range" then
+					-- What sticks, on the ball of its body that was hit.
+					local at = Plants.bodies[3][1]
+					add(
+						Venom.stuck(
+							V,
+							VICTIM,
+							body,
+							at.radius * VICTIM,
+							-along,
+							late,
+							PowerUps.families.Venom.effect.lockoutSeconds
+						)
+					)
+				end
 			end
 			if scene.kind == "defence" then
 				local colour = PowerUps.families.Venom.colour
@@ -164,7 +185,7 @@ for index, scene in SCENES do
 		elseif scene.kind == "boost" then
 			local lasts = PowerUps.creatures.bee.effect.stingSeconds
 			local back = vector.create(0, 0, -1)
-			local at = head + (back * 0.9 + vector.create(0, 0.9, 0)) * VICTIM
+			local at = head + (back + vector.create(0, 1, 0)) * (V.sting.fromHead * VICTIM)
 			add(Venom.sting(V, VICTIM, at, back, since - SeedlingConfig.bite.shut, lasts))
 		end
 		local list = {}
