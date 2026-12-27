@@ -119,11 +119,12 @@ Sounds.pitchBy = table.freeze({})
 -- Volume share by sound name (1 is `volume`), wherever it plays
 -- (build 26C, Wylie).
 Sounds.volumeBy = table.freeze({
-	-- Steps at half volume and misses at 75% (Wylie, build 27H).
-	step = 0.5,
-	-- 30% softer again (Wylie, build 27I: grass should be quite soft).
-	stepGrass = 0.35,
-	stepMarsh = 0.5,
+	-- Steps (Wylie, build 48): the path at 130% of its 0.5 before, and grass
+	-- and marsh at 75% of their 0.35 and 0.5.
+	step = 0.65,
+	stepGrass = 0.2625,
+	stepMarsh = 0.375,
+	-- 75% (Wylie, build 27H).
 	miss = 0.75,
 	-- Three times as loud (build 29B, Wylie: too soft).
 	lipSmack = 3,
