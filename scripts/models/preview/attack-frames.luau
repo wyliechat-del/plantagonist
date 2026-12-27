@@ -3,7 +3,7 @@
 	plants, for attack-clip.mjs: prints the frames as JSON. A Seedling
 	attacks a Saplodocus. Places are in studs.
 
-	Usage: lune run scripts/models/preview/attack-frames.luau FPS [Venom|Slash|Strangle] [LEVEL]
+	Usage: lune run scripts/models/preview/attack-frames.luau FPS [Venom|Slash|Strangle|Special] [LEVEL]
 	With a LEVEL from 2 to 6, that plant throws the Slash blades or Strangle
 	vines instead, and then has vines round its own head to show how they fit.
 ]]
@@ -16,11 +16,13 @@ local SeedlingModel = require("../../../src/shared/Config/SeedlingModel")
 local SapConfig = require("../../../src/shared/Config/Saplodocus")
 local SapModel = require("../../../src/shared/Config/SaplodocusModel")
 local Combat = require("../../../src/shared/Config/Combat")
+local Levels = require("../../../src/shared/Config/Levels")
 local Looks = require("../../../src/shared/Config/PowerUpLooks")
 local Plants = require("../../../src/shared/Config/Plants")
 local PowerUps = require("../../../src/shared/Config/PowerUps")
 local Saplodocus = require("../../../src/shared/Rules/SaplodocusMotion")
 local Motion = require("../../../src/shared/Rules/SeedlingMotion")
+local Dash = require("../../../src/shared/Rules/DashLook")
 local Slash = require("../../../src/shared/Rules/SlashLook")
 local Strangle = require("../../../src/shared/Rules/StrangleLook")
 local Venom = require("../../../src/shared/Rules/VenomLook")
@@ -49,6 +51,9 @@ local soil = vector.create(0, SeedlingConfig.stand + SeedlingModel.size.soilY, 0
 -- When it attacks in each scene, how far apart they stand, and how long the
 -- scene is.
 local AT = 0.5
+-- When the shot at the Blowfish's ball starts, Roblox's gravity, and how often
+-- the preview's floor repeats.
+local SHOT, GRAVITY, SLIDE = 1.9, 196.2, 4
 local SCENES = if FAMILY == "Slash"
 	then {
 		{ name = "Slash Ranged", kind = "range", gap = 22, length = 2.2 },
@@ -61,6 +66,10 @@ local SCENES = if FAMILY == "Slash"
 		{ name = "Strangle Melee", kind = "melee", gap = 9, length = 5.4 },
 		{ name = "Strangle Ranged + Boost", kind = "boost", gap = 22, length = 5.8 },
 		{ name = "Strangle Defense", kind = "defence", gap = 22, length = 3.6 },
+	}
+	elseif FAMILY == "Special" then {
+		{ name = "Blowfish Ball", kind = "puff", gap = 23, length = 5.2 },
+		{ name = "Centipede Dash", kind = "dash", gap = 0, length = 5 },
 	}
 	else {
 		{ name = "Venom Ranged", kind = "range", gap = 22, length = 5.6 },
@@ -114,6 +123,9 @@ local frames = {}
 local every = math.round(200 / fps)
 for index, scene in SCENES do
 	local mouth: vector?
+	local puff, dash = scene.kind == "puff", scene.kind == "dash"
+	-- How far the dash has run.
+	local ran = 0
 	local face = vector.create(0, 0, -scene.gap)
 	local body = face + vector.create(0, Plants.bodies[3][1].up * VICTIM, 0)
 	local tall = Plants.heightAtScale1 * VICTIM
@@ -131,9 +143,17 @@ for index, scene in SCENES do
 	for i = -300, math.round(scene.length * 200) - 1 do
 		local t = i * DT
 		local draw = i >= 0 and i % every == 0
-		local since = t - AT
+		local since = t - (if puff then SHOT else AT)
+		local speed = 0
+		if dash then
+			local burst = PowerUps.creatures.centipede.effect
+			local on = since >= 0 and since < burst.speedBurstSeconds
+			local units = if on then burst.speedBurst else Levels.list[LEVEL].speed
+			speed = units * Levels.studsPerSpeedUnit
+			ran += speed * DT
+		end
 		local bite
-		if since >= 0 and (FAMILY == "Venom" or scene.kind == "melee") then
+		if since >= 0 and not dash and (FAMILY == "Venom" or puff or scene.kind == "melee") then
 			local near = scene.kind == "melee" or scene.kind == "boost"
 			local target = if near
 				then vector.create(0, 5.6 / MINE, -(scene.gap - 1.6) / MINE)
@@ -142,7 +162,7 @@ for index, scene in SCENES do
 		end
 		local pose = if Attacker
 			then Attacker.game(Motion, AttackerConfig, mineState, DT, 0, 1, false, 0, nil, 0)
-			else Motion.game(SeedlingConfig, mineState, DT, 0, 1, false, 0)
+			else Motion.game(SeedlingConfig, mineState, DT, speed / MINE, 1, false, 0)
 		if FAMILY == "Slash" and scene.kind ~= "melee" then
 			pose.throwR, pose.throwOpenR = Slash.throw(Looks.slash, LEVEL, since)
 		end
@@ -169,7 +189,7 @@ for index, scene in SCENES do
 			if since >= Looks.slash.throw.release and mouth == nil and bones then
 				mouth = bones[Looks.slash.throw.arms[LEVEL].from].p * MINE
 			end
-		elseif since >= SPIT and mouth == nil and bones then
+		elseif since >= SPIT and not dash and mouth == nil and bones then
 			local h = bones.Head
 			mouth = (h.p - h.z * 0.9 + h.y * 0.1) * MINE
 		end
@@ -198,7 +218,38 @@ for index, scene in SCENES do
 			local G = Looks.strangle
 			add(Strangle.wrap(G, held, G.heads[3], THEIRS, late, lasts, boosted) :: any)
 		end
-		if FAMILY == "Strangle" then
+		local away = vector.zero
+		if dash then
+			local feet = { bones.LegR14.p * MINE, bones.LegL14.p * MINE }
+			local lasts = PowerUps.creatures.centipede.effect.speedBurstSeconds
+			add(Dash.sparks(Looks.dash, ATTACKER, feet, 0, since, lasts) :: any)
+		elseif puff then
+			if mouth then
+				local way = body - mouth
+				local along = vector.normalize(way)
+				local reach = Venom.meets(mouth, along, middle, around / 2) :: number
+				local flown = (since - SPIT) * Combat.projectileStudsPerSecond
+				local late = (flown - reach) / Combat.projectileStudsPerSecond
+				for _, piece in Venom.stream(V, ATTACKER, mouth, along, flown) do
+					if late < 0 or vector.dot(piece.p - mouth, along) < reach then
+						table.insert(pieces, piece)
+					end
+				end
+				if late >= 0 then
+					add(Venom.splash(V, ATTACKER, mouth + along * reach, along, late))
+					local up = Plants.ballBounceLift
+					local flight = math.min(late, 2 * up / GRAVITY)
+					away = vector.create(
+						0,
+						up * flight - GRAVITY * flight * flight / 2,
+						-Plants.ballBounceSpeed * flight
+					)
+				end
+			end
+			local colour = PowerUps.families.SpecialMove.colour
+			local lasts = PowerUps.creatures.blowfish.effect.ballSeconds
+			add(Venom.shield(Looks.shield, colour, middle + away, around, t - AT, lasts))
+		elseif FAMILY == "Strangle" then
 			local G = Looks.strangle
 			if scene.kind == "melee" then
 				wrap(since - SeedlingConfig.bite.shut, false)
@@ -351,12 +402,15 @@ for index, scene in SCENES do
 			shardFade = 0,
 			scale = MINE,
 			place = { 0, 0, 0 },
-			other = {
-				bones = matrices(other),
-				show = show,
-				scale = THEIRS,
-				place = { 0, -scene.gap, 1 },
-			},
+			slide = ran % SLIDE,
+			other = if dash
+				then nil
+				else {
+					bones = matrices(other),
+					show = show,
+					scale = THEIRS,
+					place = { 0, away.z - scene.gap, 1, away.y },
+				},
 			pieces = list,
 		})
 	end

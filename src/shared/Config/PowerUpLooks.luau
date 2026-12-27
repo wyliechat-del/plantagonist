@@ -21,6 +21,26 @@ PowerUpLooks.shield = table.freeze({
 	fadeSeconds = 0.35,
 })
 
+-- The Centipede's dash, drawn by Rules/DashLook: how many bolts there are at
+-- once, how long each one lives, and the share of that it takes to shoot out.
+-- Sizes are studs for a plant of scale 1: how far a bolt reaches (`long`) in
+-- how many straight pieces, how far it swings to each side, and how high over
+-- the ground it runs (`low`, and up to `high` more).
+PowerUpLooks.dash = table.freeze({
+	colour = table.freeze({ 255, 208, 0 }),
+	light = table.freeze({ 255, 236, 90 }),
+	bolts = 7,
+	boltSeconds = 0.16,
+	shoot = 0.35,
+	fadeSeconds = 0.4,
+	long = 2.6,
+	joints = 4,
+	zigzag = 0.5,
+	thick = 0.27,
+	low = 0.15,
+	high = 0.9,
+})
+
 -- The Venom family (build 41, Wylie's chart), drawn by Rules/VenomLook. Sizes
 -- are studs for a plant of scale 1: the stream grows with the plant that
 -- spits (but never smaller than `leastScale`), the rest with its victim.

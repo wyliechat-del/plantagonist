@@ -1,7 +1,7 @@
 // Films the looks of power up attacks (attack-frames.luau runs the game's own
 // Rules, so Lune must be installed) on a Seedling and a Saplodocus.
 // Usage (from the repo root): node scripts/models/preview/attack-clip.mjs OUT_DIR name
-// Env: FAMILY="Slash" (Venom if not given), LEVEL="5" (who throws the Slash blades), AT="0:0.8,1:2" draws only those scene:seconds as one contact sheet, SIZE="720x480".
+// Env: FAMILY="Slash" (Venom if not given; "Special" is the Blowfish ball and the Centipede dash), LEVEL="5" (who throws the Slash blades), AT="0:0.8,1:2" draws only those scene:seconds as one contact sheet, SIZE="720x480".
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
@@ -45,6 +45,9 @@ const VIEWS = {
   28: { azimuth: 68, elevation: 9, distance: 58, aim: [0, 6, -14], wide: 24, sun: [-5, -9, 17] },
   40: { azimuth: 68, elevation: 9, distance: 80, aim: [0, 9, -17], wide: 32, sun: [-5, -9, 17] },
   22: { azimuth: 68, elevation: 9, distance: 45, aim: [0, 4.6, -13], wide: 16, sun: [-5, -9, 17] },
+  // The specials: hit in the ball and bounced away, and the dash.
+  23: { azimuth: 68, elevation: 9, distance: 60, aim: [0, 5, -20], wide: 26, sun: [-5, -9, 17] },
+  0: { azimuth: 62, elevation: 10, distance: 17, aim: [0, 2.2, 0], wide: 8, sun: [-5, -9, 17] },
   9: { azimuth: 62, elevation: 8, distance: 34, aim: [0, 5.7, -7], wide: 12, sun: [-5, -9, 17] },
 };
 const files = [];

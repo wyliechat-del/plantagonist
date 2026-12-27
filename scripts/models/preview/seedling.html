@@ -133,7 +133,7 @@ const leaves = new THREE.Group(), leafShape = new THREE.SphereGeometry(0.5, 10, 
 scene.add(leaves);
 function stand(model, place) {
   if (!place) return;
-  model.position.set(place[0], 0, place[1]);
+  model.position.set(place[0], place[3] ?? 0, place[1]);
   model.rotation.y = place[2] ? Math.PI : 0;
 }
 // An attack's look (Rules/VenomLook): balls and rods, [kind, x, y, z, size x, y,
@@ -148,7 +148,7 @@ function drawPieces(list) {
   pieces.clear();
   for (const [kind, x, y, z, sx, sy, sz, ax, ay, az, r, g, b, see, ux, uy, uz] of list) {
     const shield = kind === "shield";
-    const mesh = new THREE.Mesh(kind === "rod" ? rod : round, shield ? shieldLook(r, g, b, see)
+    const mesh = new THREE.Mesh(kind === "rod" || kind === "bolt" ? rod : round, kind === "bolt" ? new THREE.MeshBasicMaterial({ color: new THREE.Color(`rgb(${r},${g},${b})`), fog: false }) : shield ? shieldLook(r, g, b, see)
       : new THREE.MeshStandardMaterial({ color: new THREE.Color(`rgb(${r},${g},${b})`), roughness: kind === "puff" ? 1 : 0.3, transparent: see > 0, opacity: 1 - see, depthWrite: see < 0.6 }));
     mesh.position.set(x, y, z);
     mesh.scale.set(sx, sy, sz);
@@ -156,7 +156,7 @@ function drawPieces(list) {
       const z1 = new THREE.Vector3(ax, ay, az), y1 = new THREE.Vector3(ux, uy, uz);
       mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y1, z1), y1, z1));
     } else if (ax || ay || az) mesh.quaternion.setFromUnitVectors(ahead, new THREE.Vector3(ax, ay, az));
-    mesh.castShadow = !shield && see < 0.6;
+    mesh.castShadow = !shield && kind !== "bolt" && see < 0.6;
     pieces.add(mesh);
   }
 }
@@ -173,6 +173,8 @@ window.frame = (pose, view) => {
   main.scene.scale.setScalar(pose.scale ?? 1);
   // Where each plant stands in an attack film: [x, z, turned round].
   stand(main.scene, pose.place);
+  // The ground running by under a plant that is filmed as it goes.
+  floor.position.z = pose.slide ?? 0;
   drawPieces(pose.pieces?.length ? pose.pieces : []);
   // The colours of the plant before, over its own, fading out.
   if (meshes.Young) {
