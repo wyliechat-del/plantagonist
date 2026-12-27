@@ -18,6 +18,7 @@ local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local Evolution = require(ReplicatedStorage.Shared.Config.Evolution)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Npc = require(ReplicatedStorage.Shared.Config.Npc)
+local TestArenaConfig = require(ReplicatedStorage.Shared.Config.TestArena)
 local EvolutionRules = require(ReplicatedStorage.Shared.Rules.Evolution)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
 local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
@@ -78,6 +79,10 @@ export type Plant = {
 	inField: boolean,
 	droppedSinceSpawn: boolean,
 	fightStartLevels: { [number]: number },
+	-- A plant of the test arena (Services/TestArena): where its feet stay,
+	-- and what is written under its name.
+	home: CFrame?,
+	note: string?,
 }
 
 -- Fired as (plant, oldLevel, newLevel, poppedPowerUpIds, cause).
@@ -130,6 +135,9 @@ end
 
 -- The most rings this plant may hold (NPCs stop below rooting).
 function Plants.maxRings(plant: Plant): number
+	if plant.home then
+		return Levels.rootRings - 1
+	end
 	if plant.isNpc then
 		local next = Levels.list[Npc.maxLevel + 1]
 		return if next then next.minRings - 1 else Levels.rootRings - 1
@@ -175,7 +183,12 @@ function Plants.sync(plant: Plant)
 	model:SetAttribute("PlantId", plant.id)
 	model:SetAttribute("PlantLevel", plant.level)
 	model:SetAttribute("Protected", Plants.isUntouchable(plant))
-	PlantModel.setLabel(model, `{plant.name}\n{info.name}`)
+	if plant.note then
+		local text = `Level {plant.level} {info.name}\n{plant.note}`
+		PlantModel.setLabel(model, text, TestArenaConfig.label)
+	else
+		PlantModel.setLabel(model, `{plant.name}\n{info.name}`)
+	end
 	PlantModel.showPowerUps(model, slotIds(plant))
 	local player = plant.player
 	if player == nil then
@@ -213,6 +226,19 @@ local function applyCollision(plant: Plant)
 	end
 end
 
+-- Puts a plant that can't move back on its spot, its feet on the ground, and
+-- keeps it there.
+function Plants.pin(plant: Plant)
+	local home = plant.home
+	if home == nil then
+		return
+	end
+	local root, model = plant.root, plant.model
+	root.Anchored = true
+	local place = home * CFrame.new(0, PlantsConfig.rootHeight * Plants.scale(plant), 0)
+	model:PivotTo(place * root.CFrame:ToObjectSpace(model:GetPivot()))
+end
+
 local function applyScale(plant: Plant)
 	-- Any change still to come has been overtaken.
 	plant.evolveToken = nil
@@ -222,6 +248,7 @@ local function applyScale(plant: Plant)
 		plant.model:ScaleTo(scale)
 	end
 	applyCollision(plant)
+	Plants.pin(plant)
 end
 
 -- Growing up (Config/Evolution): every player's game plays the leaves, and
@@ -273,7 +300,11 @@ function Plants.setRings(plant: Plant, rings: number, cause: string): { string }
 		plant.level = newLevel
 		local info = Levels.list[newLevel]
 		popped = Slots.resize(plant.slots, info.attackSlots, info.defenceSlots)
-		if newLevel > oldLevel then
+		if plant.home and newLevel > oldLevel then
+			-- A test plant changes at once, ready to be attacked again.
+			plant.evolvingUntil = 0
+			applyScale(plant)
+		elseif newLevel > oldLevel then
 			-- Behind the leaves, a moment later.
 			evolve(plant, now)
 		else
@@ -329,6 +360,10 @@ end
 local toldPlantRingsOnly: { [Plant]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 function Plants.addRings(plant: Plant, amount: number, cause: string)
+	-- A test plant keeps its level.
+	if plant.home then
+		return
+	end
 	-- With the bots off (test mode) there may be no plant to bite, so
 	-- everything counts.
 	local allowed = if Npc.botsOn
@@ -424,6 +459,10 @@ local hasWoken: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: an
 -- instead (Map.Conservatory.spawn): a player's own client spins their
 -- character; the server spins a bot.
 function Plants.arrive(plant: Plant)
+	if plant.home then
+		Plants.pin(plant)
+		return
+	end
 	local frame = MapBuilder.spawnFrame()
 	plant.model:PivotTo(frame)
 	if PlantModel.isSeedling(plant.model) then
@@ -477,7 +516,9 @@ end
 -- Pushes a plant with a velocity. Player characters are moved by their own
 -- client, so the push is sent there.
 function Plants.push(plant: Plant, velocity: Vector3)
-	if plant.player then
+	if plant.home then
+		return
+	elseif plant.player then
 		Effects.send(plant.player, "push", { velocity = velocity })
 	else
 		plant.root.AssemblyLinearVelocity = velocity
@@ -487,12 +528,17 @@ end
 -- Says that a plant was tossed or took off just now, so every player's game
 -- can play its flaps and its landing (client Controllers/PlantSounds).
 function Plants.leftGround(plant: Plant, how: "TossedAt" | "FlewAt")
+	if plant.home then
+		return
+	end
 	plant.model:SetAttribute(how, Plants.now())
 end
 
 -- A small shove that doesn't knock the plant over (a step back).
 function Plants.nudge(plant: Plant, velocity: Vector3)
-	if plant.player then
+	if plant.home then
+		return
+	elseif plant.player then
 		Effects.send(plant.player, "nudge", { velocity = velocity })
 	else
 		plant.root.AssemblyLinearVelocity += velocity
@@ -534,6 +580,7 @@ function Plants.hold(
 			victim.heldToken = nil
 			if root.Parent then
 				root.Anchored = false
+				Plants.pin(victim)
 			end
 		end
 		if stillHeld and victim.alive and holder.alive then
@@ -640,6 +687,8 @@ function Plants.register(model: Model, player: Player?, name: string): Plant?
 		inField = false,
 		droppedSinceSpawn = false,
 		fightStartLevels = {},
+		home = nil,
+		note = nil,
 	}
 	nextId += 1
 	resetTimers(plant, Plants.now())

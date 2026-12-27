@@ -54,9 +54,8 @@ local function territoryNames(): { string }
 	return names
 end
 
-local function spawnNpc()
-	nameIndex += 1
-	local name = NpcConfig.names[(nameIndex - 1) % #NpcConfig.names + 1]
+-- Makes a plant without a player, its root at `frame`. Nil if it can't.
+function Npcs.make(name: string, frame: CFrame): Plants.Plant?
 	local ok, model = pcall(function()
 		return Players:CreateHumanoidModelFromDescription(
 			Instance.new("HumanoidDescription"),
@@ -65,11 +64,10 @@ local function spawnNpc()
 	end)
 	if not ok or model == nil then
 		warn(`[Npcs] couldn't make an NPC: {model}`)
-		return
+		return nil
 	end
 	model.Name = name
-	local x, z = MapRules.randomPointIn(Map, Util.pick(territoryNames()), Util.random)
-	model:PivotTo(CFrame.new(x, MapBuilder.groundY(x, z) + 4, z))
+	model:PivotTo(frame)
 	model.Parent = folder
 	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
@@ -80,9 +78,19 @@ local function spawnNpc()
 	local plant = Plants.register(model, nil, name)
 	if plant then
 		Plants.sync(plant)
-		table.insert(brains, { plant = plant })
 	else
 		model:Destroy()
+	end
+	return plant
+end
+
+local function spawnNpc()
+	nameIndex += 1
+	local name = NpcConfig.names[(nameIndex - 1) % #NpcConfig.names + 1]
+	local x, z = MapRules.randomPointIn(Map, Util.pick(territoryNames()), Util.random)
+	local plant = Npcs.make(name, CFrame.new(x, MapBuilder.groundY(x, z) + 4, z))
+	if plant then
+		table.insert(brains, { plant = plant })
 	end
 end
 

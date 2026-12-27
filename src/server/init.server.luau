@@ -21,6 +21,7 @@ local order = {
 	"Rain",
 	"Rooting",
 	"Npcs",
+	"TestArena",
 }
 
 for _, name in order do

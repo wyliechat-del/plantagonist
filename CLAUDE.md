@@ -92,6 +92,10 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
 - Climbing the forest's decks is one jump each: `MapRules.deckHop`,
   `Map.Forest.deckHop` and the client's `Controllers/DeckHop`. Jumps that
   aren't near the next deck, facing it, stay normal.
+- The power up test arena (build 40) is `Config/TestArena` (`on`, spots,
+  timings), `Rules/TestArena` and `Services/TestArena`: one plant per level
+  round the safe field that can't move (`plant.home`). For normal play turn
+  it off and `Npc.botsOn` on; the Golden Apple is there while the bots are off.
 - What can be aimed at on a plant is `Plants.bodies` (balls per level over its
   look's body, neck and head); change it when a look changes shape. Bites
   and melee power ups reach an oval on the ground per level that turns with

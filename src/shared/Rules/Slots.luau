@@ -163,6 +163,23 @@ function Slots.findDefence(slots: Slots, matches: (string) -> boolean): number?
 	return bestIndex
 end
 
+-- Makes the slots hold `attacks` and `defences`, in that order, as far as there
+-- are slots. Returns whether any of them changed.
+function Slots.fill(slots: Slots, attacks: { string }, defences: { string }): boolean
+	local changed = false
+	for _, pair in { { slots.attack, attacks }, { slots.defence, defences } } do
+		local list: { Slot }, ids: { string } = pair[1], pair[2]
+		for index, slot in list do
+			if ids[index] and slot.id ~= ids[index] then
+				list[index] = { id = ids[index], order = slots.nextOrder }
+				slots.nextOrder += 1
+				changed = true
+			end
+		end
+	end
+	return changed
+end
+
 -- Changes the number of slots after a level change. Slots lost from the end
 -- of each list pop their power ups out; they are returned (attack first) so
 -- the game can drop them as fruit.

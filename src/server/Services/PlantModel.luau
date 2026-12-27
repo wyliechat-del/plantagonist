@@ -703,7 +703,9 @@ function PlantModel.setSting(character: Model, on: boolean, from: Vector3?)
 end
 
 -- Name and level label above the plant.
-function PlantModel.setLabel(character: Model, text: string)
+-- Writes `text` above a plant. `size` is for a longer text: { width, height,
+-- farStuds }.
+function PlantModel.setLabel(character: Model, text: string, size: any?)
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root == nil then
 		return
@@ -715,6 +717,10 @@ function PlantModel.setLabel(character: Model, text: string)
 	end
 	if gui then
 		gui.StudsOffset = Vector3.new(0, 4.5 * character:GetScale(), 0)
+		if size then
+			gui.Size = UDim2.fromOffset(size.width, size.height)
+			gui.MaxDistance = size.farStuds
+		end
 		local textLabel = gui:FindFirstChildOfClass("TextLabel")
 		if textLabel then
 			textLabel.Text = text

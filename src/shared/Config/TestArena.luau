@@ -1,0 +1,50 @@
+--[[
+	The power up test arena (build 40, Wylie): one plant of each level stands
+	round the safe field, rooted to its spot, with a random set of attack and
+	defence power ups that come back as soon as they are used. What each one
+	holds is written above it.
+
+	For normal play set `on` to false here and `botsOn` to true in Config/Npc.
+	While the bots are off, the Golden Apple is there too.
+]]
+
+local TestArena = {}
+
+TestArena.on = true
+
+-- One plant each: its level, where it stands round the safe field (degrees,
+-- 0 = +X, towards +Z) and how many studs outside the field's edge. It looks
+-- straight out, so its back can be reached from the field's side. The spots
+-- keep off the 12 ways into the field and the Golden Apple; the two big ones
+-- have the widest gaps between ways in.
+TestArena.posts = table.freeze({
+	table.freeze({ level = 1, angle = 56.25, out = 12 }),
+	table.freeze({ level = 2, angle = 101.25, out = 12 }),
+	table.freeze({ level = 3, angle = 236.25, out = 13 }),
+	table.freeze({ level = 4, angle = 303.75, out = 14 }),
+	table.freeze({ level = 5, angle = 0, out = 18 }),
+	table.freeze({ level = 6, angle = 180, out = 24 }),
+})
+
+-- No tree or cactus grows within this many studs of a spot.
+TestArena.clear = 14
+
+-- Seconds between looks at each plant: its slots are filled again, and it
+-- attacks a player in reach.
+TestArena.checkSeconds = 0.1
+-- Seconds from one of its attacks to the next. Longer than a Strangle holds,
+-- so there is time to get away.
+TestArena.attackEverySeconds = 6
+-- A player has been in reach this long before the first attack.
+TestArena.firstAttackSeconds = 1.5
+-- Seconds after it last lost rings until it is back at its own level.
+TestArena.regrowSeconds = 5
+
+-- The ground is looked for from this many studs up, so that the plants stand
+-- on the terrain's grass, which can answer late while the map is built.
+TestArena.lookFrom = 10
+
+-- The writing above the plants: pixels, and the studs it is seen from.
+TestArena.label = table.freeze({ width = 340, height = 72, farStuds = 120 })
+
+return table.freeze(TestArena)

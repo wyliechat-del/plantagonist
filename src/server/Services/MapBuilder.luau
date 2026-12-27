@@ -28,7 +28,9 @@ local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PickupsConfig = require(ReplicatedStorage.Shared.Config.Pickups)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
+local TestArenaConfig = require(ReplicatedStorage.Shared.Config.TestArena)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
+local TestArenaRules = require(ReplicatedStorage.Shared.Rules.TestArena)
 
 local Util = require(script.Parent.Util)
 
@@ -3378,7 +3380,11 @@ local function hillsCacti(parent: Instance, caveRocks: { { number } })
 	while placed < hills.cacti and tries < hills.cacti * 20 do
 		tries += 1
 		local x, z = MapRules.randomPointIn(Map, "Hills", Util.random)
-		if isOpen(x, z) and not byPlanted(x, z) then
+		if
+			isOpen(x, z)
+			and not byPlanted(x, z)
+			and TestArenaRules.isClear(Map, TestArenaConfig, x, z, clear)
+		then
 			placeCactus(parent, x, z)
 			placed += 1
 		end
@@ -4504,6 +4510,7 @@ local function buildForest()
 		if
 			MapRules.forestTreeClear(Map, layout, x, z, crown)
 			and fromApple > apple.clear + crown / 2
+			and TestArenaRules.isClear(Map, TestArenaConfig, x, z, crown / 2)
 		then
 			tree(forest, x, z, height, crown, height * config.treeTrunkShare)
 			groundStain(

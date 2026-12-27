@@ -59,10 +59,10 @@ Pickups.goldenApple = table.freeze({
 	name = "Golden Apple",
 	x = -70,
 	z = 70,
-	size = 4,
+	size = 2,
 	colour = table.freeze({ 255, 205, 40 }),
 	rings = 10,
-	refillSeconds = 1,
+	refillSeconds = 3,
 	clear = 20,
 	-- The ground is looked for from `lookFrom` studs up, every `lookSeconds`
 	-- until the terrain grass answers, `lookTries` times at most.

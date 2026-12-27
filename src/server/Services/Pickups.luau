@@ -575,6 +575,8 @@ local function step()
 				if
 					not outOfReach
 					and not changing
+					-- The test arena's plants leave the food to the players.
+					and plant.home == nil
 					-- Someone who is a tree now leaves its fruit to others.
 					and not plant.watchingTree
 					and Util.flatDistance(plant.root.Position, position) <= reach
