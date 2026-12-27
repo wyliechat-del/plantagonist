@@ -23,6 +23,9 @@ Sounds.ids = table.freeze({
 	miss = "rbxassetid://147722227",
 	-- Hitting the ground after a flight or being tossed (build 29).
 	land = "rbxassetid://94310729742353",
+	-- A fruit landing on the ground or a deck: the same sound, lower
+	-- (Wylie, build 50).
+	fruitLand = "rbxassetid://94310729742353",
 	-- The Seedling smacking its lips when it's bored (build 29).
 	lipSmack = "rbxassetid://9116313418",
 	-- Saplodocus yawning when it's bored (build 32, Wylie's pick), and each
@@ -119,11 +122,13 @@ Sounds.pitchBy = table.freeze({})
 -- Volume share by sound name (1 is `volume`), wherever it plays
 -- (build 26C, Wylie).
 Sounds.volumeBy = table.freeze({
-	-- Steps: the path and grass at 80% of build 48's 0.65 and 0.2625 (Wylie,
-	-- build 49); marsh as in build 48.
-	step = 0.52,
-	stepGrass = 0.21,
-	stepMarsh = 0.375,
+	-- Steps (Wylie, build 50): the path as in build 48, and grass and marsh at
+	-- 70% of build 48's 0.2625 and 0.375.
+	step = 0.65,
+	stepGrass = 0.18375,
+	stepMarsh = 0.2625,
+	-- 40% of `land` (Wylie, build 50).
+	fruitLand = 0.4,
 	-- 75% (Wylie, build 27H).
 	miss = 0.75,
 	-- Three times as loud (build 29B, Wylie: too soft).
@@ -147,6 +152,7 @@ Sounds.volume = 0.6
 -- the rest are heard up to 120 studs.
 Sounds.hearingBy = table.freeze({
 	plantDrop = 40,
+	fruitLand = 40,
 	-- A cow's moo as it stops (build 26R; distance my pick).
 	cow = 40,
 })

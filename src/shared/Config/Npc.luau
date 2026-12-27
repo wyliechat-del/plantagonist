@@ -7,12 +7,13 @@ local Npc = {}
 -- Bot plants on or off. Off from build 26O to 28 while the creatures were
 -- tested; back on in build 29; off again in build 36D for testing (Wylie);
 -- on again in build 39, to try the power ups on; off in build 40, as the
--- test arena's plants stand in for them (Config/TestArena, Wylie).
+-- test arena's plants stood in for them (Config/TestArena, Wylie); on again
+-- in build 50, for playtests with real players.
 -- The chameleon placement test (Creatures.chameleon.everyPerch) also keeps
 -- them off. While they are off, all food counts towards level 6
 -- (Plants.addRings), as there may be no other plant to bite, and the Golden
 -- Apple is there (Config/Pickups.goldenApple).
-Npc.botsOn = false
+Npc.botsOn = true
 
 -- The server adds NPC plants until players plus NPCs reach this number.
 Npc.targetPlants = 8

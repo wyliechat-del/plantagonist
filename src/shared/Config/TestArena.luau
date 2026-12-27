@@ -10,7 +10,8 @@
 
 local TestArena = {}
 
-TestArena.on = true
+-- Off since build 50, for playtests with real players (Wylie).
+TestArena.on = false
 
 -- One plant each: its level, where it stands round the safe field (degrees,
 -- 0 = +X, towards +Z) and how many studs outside the field's edge. It looks

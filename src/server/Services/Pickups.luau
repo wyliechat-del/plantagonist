@@ -257,6 +257,7 @@ function Pickups.dropFruit(origin: Vector3, powerUp: string)
 	end
 	add("fruit", fruit, spot, PickupsConfig.fruitLifetime, powerUp)
 	bounce(fruit)
+	Effects.sound("fruitLand", spot)
 end
 
 -- A forest tree's fruit: pops out of the leaves at height `fromY` over
@@ -320,6 +321,7 @@ function Pickups.dropTreeFruit(
 		if share >= 1 then
 			connection:Disconnect()
 			fruit:SetAttribute("Landed", true)
+			Effects.sound("fruitLand", landing)
 		end
 	end)
 end

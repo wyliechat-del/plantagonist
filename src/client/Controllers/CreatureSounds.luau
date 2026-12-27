@@ -194,6 +194,7 @@ local function preload()
 			"miss",
 			"munch",
 			"land",
+			"fruitLand",
 			"lipSmack",
 			"yawn",
 			"seedlingRoar",

@@ -97,8 +97,8 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   aren't near the next deck, facing it, stay normal.
 - The power up test arena (build 40) is `Config/TestArena` (`on`, spots,
   timings), `Rules/TestArena` and `Services/TestArena`: one plant per level
-  round the safe field that can't move (`plant.home`), and one of every fruit. For normal play turn
-  it off and `Npc.botsOn` on; the Golden Apple is there while the bots are off.
+  round the safe field that can't move (`plant.home`), and one of every fruit. Off since
+  build 50. To test, turn it on and `Npc.botsOn` off; the Golden Apple is there while the bots are off.
 - How power up attacks look: `Rules/VenomLook`, `SlashLook` and `StrangleLook`
   give the pieces to draw from the time alone, the client's `Controllers/AttackLooks`
   draws them, and

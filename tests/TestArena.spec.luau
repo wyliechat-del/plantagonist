@@ -112,8 +112,10 @@ return function(t)
 
 	t.test("test arena: trees keep clear of the spots only while it is on", function()
 		local x, z = Arena.spot(Map, Config.posts[1])
-		t.expect(not Arena.isClear(Map, Config, x, z, 0))
-		t.expect(Arena.isClear(Map, Config, 300, 300, 5))
+		local on = table.clone(Config)
+		on.on = true
+		t.expect(not Arena.isClear(Map, on, x, z, 0))
+		t.expect(Arena.isClear(Map, on, 300, 300, 5))
 		t.expect(Arena.isClear(Map, { on = false }, x, z, 0))
 	end)
 
