@@ -3,7 +3,8 @@
 	players', bots) loops a step sound while it walks, at the creature
 	distances (Config/Sounds). The sound goes by the ground it is on
 	(MapRules.stepGround, build 27H). Sounds in Sounds.footfalls don't loop:
-	Controllers/Seedlings calls `footstep` as each foot lands (build 35).
+	Controllers/Seedlings calls `footstep` as each foot lands (builds 35 and 47),
+	and each plays one step out of the recording (Rules/Footsteps.find).
 	Stepping into the river plays a
 	splash once, and there are no steps in the river. The start sound is the
 	pot breaking in the starting animation (Controllers/Seedlings, build 28).
@@ -15,15 +16,19 @@
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
+local Footsteps = require(ReplicatedStorage.Shared.Config.Footsteps)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local Seedling = require(ReplicatedStorage.Shared.Config.Seedling)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local AirSounds = require(ReplicatedStorage.Shared.Rules.AirSounds)
+local FootstepRules = require(ReplicatedStorage.Shared.Rules.Footsteps)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 
 local PlantSounds = {}
@@ -47,7 +52,12 @@ type State = {
 	-- Its flaps while it flies, and its landing.
 	flaps: Sound?,
 	thud: Sound?,
+	-- Its steps, foot by foot: a few sounds for each ground, played in turn.
+	voices: { [string]: { Voice } },
+	turn: number,
 }
+-- `played` counts its plays, so an old fade doesn't cut off a new step.
+type Voice = { sound: Sound, played: number, fade: Tween? }
 local states: { [BasePart]: State } = {}
 
 -- Down onto the map only: not plants, creatures, water or anything plants
@@ -256,6 +266,8 @@ local function check(dt: number)
 				splashedAt = -math.huge,
 				air = AirSounds.new(),
 				quiet = false,
+				voices = {},
+				turn = 0,
 			}
 			continue
 		end
@@ -290,6 +302,11 @@ local function check(dt: number)
 			if state.flaps then
 				state.flaps:Destroy()
 			end
+			for _, voices in state.voices do
+				for _, voice in voices do
+					voice.sound:Destroy()
+				end
+			end
 			states[root] = nil
 		end
 	end
@@ -314,23 +331,13 @@ local function playOwn(name: string): Sound?
 end
 
 -- Plays a plant's sound once (`name` is in Sounds.ids). With `seconds`, only
--- that much of it plays, and the last `fade` seconds of that fade out. It
--- starts `from` seconds in.
-local function playOnce(
-	root: BasePart,
-	name: string,
-	seconds: number?,
-	fade: number?,
-	from: number?
-): Sound?
+-- that much of it plays, and the last `fade` seconds of that fade out.
+local function playOnce(root: BasePart, name: string, seconds: number?, fade: number?): Sound?
 	local sound = newSound(name, root, false)
 	if sound then
 		sound.Ended:Once(function()
 			sound:Destroy()
 		end)
-		if from and from > 0 then
-			sound.TimePosition = from
-		end
 		sound:Play()
 		if seconds then
 			local out = fade or 0
@@ -372,8 +379,38 @@ function PlantSounds.hush(sound: Sound, fade: number)
 	tween:Play()
 end
 
--- A foot of a plant lands (Controllers/Seedlings): one step, on the grounds
--- whose sound isn't a loop (Sounds.footfalls).
+-- Where the steps start in each recording, once it has been listened to.
+local stepStarts: { [string]: { number } } = {}
+
+-- Plays a step recording once, unheard, to find its steps. A recording that
+-- can't be measured keeps the start in Sounds.footfalls.
+local function listen(name: string)
+	local sound = Instance.new("Sound")
+	sound.SoundId = Sounds.ids[name]
+	sound.Volume = 0
+	sound.Parent = SoundService
+	ContentProvider:PreloadAsync({ sound })
+	local samples = {}
+	sound:Play()
+	local started = os.clock()
+	while
+		sound.IsLoaded
+		and os.clock() - started < Footsteps.find.listenSeconds
+		and (sound.IsPlaying or #samples == 0)
+	do
+		RunService.Heartbeat:Wait()
+		table.insert(samples, { at = sound.TimePosition, loud = sound.PlaybackLoudness })
+	end
+	sound:Destroy()
+	local starts = FootstepRules.find(Footsteps.find, samples)
+	if #starts > 0 then
+		stepStarts[name] = starts
+	end
+	print(`[PlantSounds] {name}: {#starts} steps found in the recording`)
+end
+
+-- A foot of a plant lands (Controllers/Seedlings): one step of the ground's
+-- sound (Sounds.footfalls), each time another one of the recording's.
 function PlantSounds.footstep(root: BasePart)
 	local state = states[root]
 	if state == nil or not state.near or state.quiet then
@@ -381,9 +418,55 @@ function PlantSounds.footstep(root: BasePart)
 	end
 	local name = groundUnder(root.Position)
 	local slice = Sounds.footfalls[name]
-	if slice then
-		playOnce(root, name, slice.seconds, slice.fade, slice.from)
+	if slice == nil then
+		return
 	end
+	local voices = state.voices[name]
+	if voices == nil then
+		voices = {}
+		state.voices[name] = voices
+		for i = 1, Footsteps.voices do
+			local sound = newSound(name, root, false)
+			if sound then
+				voices[i] = { sound = sound, played = 0 }
+			end
+		end
+	end
+	if #voices == 0 then
+		return
+	end
+	state.turn += 1
+	local voice = voices[state.turn % #voices + 1]
+	local sound = voice.sound
+	voice.played += 1
+	local played = voice.played
+	if voice.fade then
+		voice.fade:Cancel()
+		voice.fade = nil
+	end
+	local from, seconds = slice.from, slice.seconds
+	local starts = stepStarts[name]
+	if starts then
+		local i = state.turn % #starts + 1
+		from, seconds = starts[i], FootstepRules.length(starts, i, seconds)
+	end
+	sound:Stop()
+	sound.Volume = Sounds.volume * (Sounds.volumeBy[name] or 1)
+	sound.TimePosition = from
+	sound:Play()
+	task.delay(math.max(0, seconds - slice.fade), function()
+		if voice.played ~= played or sound.Parent == nil then
+			return
+		end
+		local tween = TweenService:Create(sound, TweenInfo.new(slice.fade), { Volume = 0 })
+		voice.fade = tween
+		tween.Completed:Once(function(result)
+			if result == Enum.PlaybackState.Completed and voice.played == played then
+				sound:Stop()
+			end
+		end)
+		tween:Play()
+	end)
 end
 
 -- The pottery smash of your own plant's pot.
@@ -408,6 +491,9 @@ function PlantSounds.playRoar(fade: number): () -> ()
 end
 
 function PlantSounds.start()
+	for name in Sounds.footfalls :: any do
+		task.spawn(listen, name)
+	end
 	local waited = 0
 	RunService.Heartbeat:Connect(function(dt)
 		checkSplashes()

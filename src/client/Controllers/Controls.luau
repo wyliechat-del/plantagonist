@@ -250,11 +250,19 @@ local function clickAt(ray: Ray, isTouch: boolean)
 	end
 	local kind = primedKind()
 	if primedSlot and (kind == "range" or kind == "melee") then
-		local target, _, worldPoint = pickAt(ray, true, primedRange(), slack)
+		-- A melee power up in flight swoops, as a bite does (build 47, Wylie).
+		local dive = if kind == "melee" then swoopRange() else nil
+		local target, _, worldPoint = pickAt(ray, true, primedRange() or dive, slack)
 		-- Ranged attacks fire toward the click even if nothing is there.
 		if kind == "range" or target then
-			Seedlings.stir(player.Character)
-			Remotes.event("UseSlot"):FireServer(primedSlot, target, worldPoint)
+			local slot = primedSlot
+			local function use()
+				Seedlings.stir(player.Character)
+				Remotes.event("UseSlot"):FireServer(slot, target, worldPoint)
+			end
+			if not (dive and Effects.swoop(target, worldPoint, use)) then
+				use()
+			end
 			clearPrimed()
 			return
 		end

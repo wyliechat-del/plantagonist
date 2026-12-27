@@ -33,6 +33,7 @@ local Combat = require(ReplicatedStorage.Shared.Config.Combat)
 local Evolution = require(ReplicatedStorage.Shared.Config.Evolution)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
+local Footsteps = require(ReplicatedStorage.Shared.Config.Footsteps)
 local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local Saplodocus = require(ReplicatedStorage.Shared.Config.Saplodocus)
 local SaplodocusModel = require(ReplicatedStorage.Shared.Config.SaplodocusModel)
@@ -50,6 +51,7 @@ local EvolutionRules = require(ReplicatedStorage.Shared.Rules.Evolution)
 local LogFit = require(ReplicatedStorage.Shared.Rules.LogFit)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local SaplodocusMotion = require(ReplicatedStorage.Shared.Rules.SaplodocusMotion)
+local FootstepRules = require(ReplicatedStorage.Shared.Rules.Footsteps)
 local SeedlingMotion = require(ReplicatedStorage.Shared.Rules.SeedlingMotion)
 local ShrubosaurusMotion = require(ReplicatedStorage.Shared.Rules.ShrubosaurusMotion)
 local SlashLook = require(ReplicatedStorage.Shared.Rules.SlashLook)
@@ -92,7 +94,6 @@ type Shown = { [string]: boolean | number }
 -- returns nil once it is up.
 -- `closest` is for one with several mouths: which of them is nearest to a place.
 -- `jawSpits` is for one that spits with the jaw of its main head.
--- `lands` is for one without just two feet: where in its walk each one lands.
 type Look = {
 	name: string,
 	config: any,
@@ -109,7 +110,6 @@ type Look = {
 	leave: ((any, number, number) -> any)?,
 	leaveFor: number?,
 	closest: ((any, any) -> number)?,
-	lands: ((any) -> { number })?,
 	jawSpits: boolean?,
 }
 type Side = "R" | "L"
@@ -137,6 +137,8 @@ type State = {
 	hands: { [Side]: Vector3 },
 	-- Where its feet are now, and the ground under it, from its root part.
 	feet: { Vector3 },
+	-- What its feet did last (Rules/Footsteps).
+	steps: { FootstepRules.Foot },
 	ground: Vector3,
 	head: CFrame?,
 	-- Waiting for its starting animation: held in the first pose.
@@ -387,9 +389,6 @@ local LOOKS: { [string]: Look } = {
 			return ShrubosaurusMotion.leave(SeedlingMotion, Shrubosaurus.leave, controls, t, stop)
 		end,
 		leaveFor = Bushiraptor.levels[1],
-		lands = function(motion)
-			return ShrubosaurusMotion.lands(motion.run)
-		end,
 	},
 	Bushiraptor = {
 		name = "Bushiraptor",
@@ -600,6 +599,7 @@ local function newState(character: Model): State
 		throwSide = "R",
 		hands = {},
 		feet = {},
+		steps = {},
 		ground = Vector3.zero,
 		head = nil,
 		last = nil,
@@ -907,7 +907,6 @@ local function animate(state: State, dt: number, isMine: boolean)
 	-- What it does now.
 	local steps = math.max(1, math.ceil(dt / Seedling.springStep))
 	local part = dt / steps
-	local phase = state.motion.phase
 	local controls = look.game(
 		state.motion,
 		dt,
@@ -919,12 +918,6 @@ local function animate(state: State, dt: number, isMine: boolean)
 		over
 	)
 	local wake = state.wake
-	if wake == nil and not inAir and speed > gait.still then
-		local lands = if look.lands then look.lands(state.motion) else SeedlingMotion.LANDS
-		if SeedlingMotion.footLanded(phase, state.motion.phase, lands) then
-			PlantSounds.footstep(root)
-		end
-	end
 	local evolve = evolving[state.character]
 	local busy = evolve ~= nil
 		or speed > gait.still
@@ -1134,6 +1127,15 @@ local function animate(state: State, dt: number, isMine: boolean)
 		if hand then
 			state.hands[side] = fromRoot * ((hand.p :: any) * units + lift)
 		end
+	end
+	if wake == nil and not inAir and state.motion.move > 0 then
+		-- One sound, also for two feet at once.
+		local heights = FootstepRules.heights(Footsteps.legs[level], poses)
+		if FootstepRules.landed(Footsteps, state.steps, heights, dt) > 0 then
+			PlantSounds.footstep(root)
+		end
+	else
+		table.clear(state.steps)
 	end
 	table.clear(state.feet)
 	for _, name in PowerUpLooks.dash.feet[level] or {} do

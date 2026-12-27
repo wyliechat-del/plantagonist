@@ -258,7 +258,7 @@ end
 -- gravity doesn't drag the plant down and the move keys steer it.
 local flightToken: {}? = nil
 
--- A normal bite in flight (build 46): the dive at a target, or at a point on
+-- A bite or a melee power up in flight (builds 46 and 47): the dive at a target, or at a point on
 -- the ground, and what to do when it gets there. The flight's loop flies it.
 type Swoop = { target: Instance?, point: Vector3, start: number, land: () -> () }
 local swoop: Swoop? = nil

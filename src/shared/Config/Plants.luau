@@ -68,7 +68,8 @@ Plants.flyLandingStuds = 0.5
 Plants.flyFieldGap = 6
 Plants.flyFieldTurn = 20
 Plants.flyFaceSpeed = 360
--- A normal bite in flight is a swoop (build 46, Wylie): the plant dives at
+-- A bite or a melee power up in flight is a swoop (builds 46 and 47, Wylie;
+-- ranged attacks keep it in the air): the plant dives at
 -- `swoopSpeed` at what was clicked, up to `swoopStuds` away, bites it and has
 -- landed. It turns to it at `swoopTurnSpeed` degrees a second. It stops with
 -- its target up to `swoopFrontShare` of the way into the front of its bite

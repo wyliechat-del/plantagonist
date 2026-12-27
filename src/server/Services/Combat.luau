@@ -544,11 +544,12 @@ local function strike(attacker: Plant, target: Instance?, point: Vector3?, now: 
 	return false
 end
 
--- Whether a bite at `target` would reach it from where the plant is now.
-local function reachesNow(attacker: Plant, target: Instance): boolean
+-- Whether a bite (or a melee power up) at `target` would reach it from where
+-- the plant is now.
+local function reachesNow(attacker: Plant, target: Instance, way: "bite" | "melee"): boolean
 	local victim = Plants.fromModel(target)
 	if victim then
-		return plantOutOfReach(attacker, victim) == nil
+		return plantOutOfReach(attacker, victim, way) == nil
 	end
 	local creature = Creatures.fromInstance(target)
 	if creature then
@@ -560,17 +561,19 @@ local function reachesNow(attacker: Plant, target: Instance): boolean
 	return true
 end
 
--- A bite at a target (a creature part, a cow or a plant model). With no
--- target it is a miss at `point`. A player's bite in flight comes at the end of
--- their swoop (client Effects.swoop) and ends the flight; the plant may take a
--- moment longer to show up there on the server, so the bite waits for it.
-function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boolean
-	local now = Plants.now()
-	if not canBiteNow(attacker, now) then
-		return false
-	end
+-- A player's bite or melee power up in flight comes at the end of their swoop
+-- (client Effects.swoop) and ends the flight; the plant may take a moment longer
+-- to show up there on the server, so `act` waits for it. Returns false if the
+-- plant isn't flying.
+local function afterSwoop(
+	attacker: Plant,
+	target: Instance?,
+	way: "bite" | "melee",
+	now: number,
+	act: () -> ()
+): boolean
 	if attacker.player == nil or now >= attacker.flyUntil then
-		return strike(attacker, target, point, now)
+		return false
 	end
 	attacker.flyUntil = 0
 	task.spawn(function()
@@ -580,16 +583,31 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 			and target.Parent ~= nil
 			and attacker.root.Parent ~= nil
 			and Plants.now() < late
-			and not reachesNow(attacker, target)
+			and not reachesNow(attacker, target, way)
 		do
 			RunService.Heartbeat:Wait()
 		end
-		local at = Plants.now()
-		if attacker.root.Parent ~= nil and canBiteNow(attacker, at) then
-			strike(attacker, target, point, at)
+		if attacker.root.Parent ~= nil then
+			act()
 		end
 	end)
 	return true
+end
+
+-- A bite at a target (a creature part, a cow or a plant model). With no
+-- target it is a miss at `point`.
+function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boolean
+	local now = Plants.now()
+	if not canBiteNow(attacker, now) then
+		return false
+	end
+	local swooped = afterSwoop(attacker, target, "bite", now, function()
+		local at = Plants.now()
+		if canBiteNow(attacker, at) then
+			strike(attacker, target, point, at)
+		end
+	end)
+	return swooped or strike(attacker, target, point, now)
 end
 
 -- A part only for looks: no collisions, clicks or touches.
@@ -917,6 +935,16 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 	end
 
 	if kind == "melee" then
+		local swooped = victim
+			and afterSwoop(plant, target, "melee", now, function()
+				-- Unless something took it on the way down.
+				if plant.slots.attack[index] and plant.slots.attack[index].id == id then
+					Combat.useSlot(plant, index, target, point)
+				end
+			end)
+		if swooped then
+			return true
+		end
 		if victim == nil or plantOutOfReach(plant, victim, "melee") ~= nil then
 			Effects.notify(plant.player, "Get closer to a plant to use that.", "info")
 			return false
