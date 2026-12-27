@@ -39,6 +39,13 @@ local Util = require(script.Parent.Util)
 
 type Plant = Plants.Plant
 
+-- How each family's shots look.
+local FAMILY_LOOKS: { [string]: any } = {
+	Venom = PowerUpLooks.venom,
+	BiteAndSlash = PowerUpLooks.slash,
+	Strangle = PowerUpLooks.strangle,
+}
+
 local Combat = {}
 
 -- A bot's snap at nothing goes this far ahead, past any bite area.
@@ -151,9 +158,12 @@ function Combat.areaHolds(
 	return Aim.inArea(biteArea(attacker, extra), ballAt(position, radius))
 end
 
--- The middle of its body, which shots fly at.
-local function bodyCentre(plant: Plant): Vector3
-	local ball = bodyOf(plant)[1]
+-- The place on a plant that a shot flies at: the middle of its body, or its main
+-- head (the last of its balls) for the Strangle family's vines.
+local function aimSpot(plant: Plant, id: string): Vector3
+	local body = bodyOf(plant)
+	local atHead = PowerUps.familyOf(PowerUpsConfig, id) == "Strangle"
+	local ball = body[if atHead then #body else 1]
 	return Vector3.new(ball.x, ball.y, ball.z)
 end
 
@@ -598,6 +608,10 @@ function Combat.powerUpHit(
 		PlantModel.startLook(victim.model, "RedCloud", start, PowerUpLooks.slash.cloudSeconds)
 	end
 	if effect.holdSeconds > 0 then
+		-- The vines round its head (client AttackLooks).
+		local start = if hitAt then now else now + PowerUpLooks.venom.landSeconds
+		local boosted = effect.keepOnlyNewestPowerUp == true
+		PlantModel.startLook(victim.model, "Vines", start, effect.holdSeconds, boosted)
 		victim.holdUntil = math.max(victim.holdUntil, now + effect.holdSeconds)
 		Effects.notify(
 			victim.player,
@@ -622,7 +636,7 @@ end
 
 -- Ranged power ups fly at the projectile speed and can be dodged. The shot is
 -- unseen: each player's screen draws the Wasp's venom, the Snake's blades or
--- the Chameleon's tendrils to it.
+-- the Chameleon's vines to it.
 type Shot = {
 	part: BasePart,
 	owner: Plant,
@@ -666,13 +680,13 @@ local function fireProjectile(
 		end
 	end
 	local towards = if target
-		then bodyCentre(target)
+		then aimSpot(target, id)
 		else point or start + facing(attacker) * MISS_AHEAD
 	local spot = Aim.dropEnd(shotDrop(attacker, 0), { x = towards.X, y = start.Y, z = towards.Z })
 	local reachEnd = Vector3.new(spot.x, spot.y, spot.z)
 	local aim = if target
-		then bodyCentre(target)
-		elseif homing then bodyCentre(homing)
+		then aimSpot(target, id)
+		elseif homing then aimSpot(homing, id)
 		elseif point and flying then point
 		else reachEnd
 	local direction = aim - start
@@ -685,11 +699,7 @@ local function fireProjectile(
 		then direction.Unit
 		else attacker.root.CFrame.LookVector
 	local creature = PowerUpsConfig.creatures[id]
-	local strandLook = PowerUpLooks.strands[id]
-	local familyLook = if creature.family == "Venom"
-		then PowerUpLooks.venom
-		elseif creature.family == "BiteAndSlash" then PowerUpLooks.slash
-		else nil
+	local look = FAMILY_LOOKS[creature.family]
 	local part = lookPart({
 		Name = `Projectile_{id}`,
 		Shape = Enum.PartType.Ball,
@@ -697,14 +707,13 @@ local function fireProjectile(
 		CFrame = CFrame.lookAt(start, start + direction),
 		Color = Util.colour(PowerUpsConfig.families[creature.family].colour),
 		Material = Enum.Material.Neon,
-		-- Venom, blades and tendrils show instead of the ball.
-		Transparency = if strandLook or familyLook then 1 else 0,
+		-- Venom, blades or vines show instead of the ball.
+		Transparency = if look then 1 else 0,
 		Parent = projectileFolder,
 	})
-	if strandLook or familyLook then
+	if look then
 		-- Each player's screen draws them from the plant to this part (client
-		-- Strands and AttackLooks).
-		part:SetAttribute("StrandKind", id)
+		-- AttackLooks).
 		local owner = Instance.new("ObjectValue")
 		owner.Name = "Owner"
 		owner.Value = attacker.model
@@ -712,10 +721,10 @@ local function fireProjectile(
 		-- Boosted blades fly back to the plant.
 		local usedUp = PowerUps.isUsedUp(PowerUpsConfig, id, boost)
 		part:SetAttribute("Returns", not usedUp)
-		CollectionService:AddTag(
-			part,
-			if familyLook then familyLook.tag else PowerUpLooks.strandTag
-		)
+		-- Boosted vines are orange.
+		local effect = PowerUps.attackEffect(PowerUpsConfig, id, attacker.level, boost)
+		part:SetAttribute("Boosted", effect.keepOnlyNewestPowerUp == true)
+		CollectionService:AddTag(part, look.tag)
 	end
 	table.insert(projectiles, {
 		part = part,
@@ -737,7 +746,7 @@ local function stepProjectiles(dt: number)
 		local shot = projectiles[index]
 		local homing = shot.homing
 		if homing and homing.alive and homing.root.Parent and not isUnseen(homing) then
-			local towards = bodyCentre(homing) - shot.part.Position
+			local towards = aimSpot(homing, shot.id) - shot.part.Position
 			if towards.Magnitude > 0.01 then
 				shot.velocity = towards.Unit * shot.velocity.Magnitude
 			end
@@ -854,12 +863,10 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 			return false
 		end
 		local struck = victim :: Plant
-		if PowerUps.familyOf(PowerUpsConfig, id) ~= "Strangle" then
-			Effects.sendAll(
-				"bite",
-				{ model = plant.model, target = struck.model, point = struck.root.Position }
-			)
-		end
+		Effects.sendAll(
+			"bite",
+			{ model = plant.model, target = struck.model, point = struck.root.Position }
+		)
 		if Bite.roars(CombatConfig, plant.level) then
 			-- Like a ranged shot, a melee hit dodged during the roar is spent.
 			afterRoar(plant, struck, function()
@@ -879,11 +886,12 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 		local family = PowerUps.familyOf(PowerUpsConfig, id)
 		if family == "Venom" then
 			Effects.sendAll("spit", { model = plant.model })
-		end
-		if family == "BiteAndSlash" then
-			-- The blades leave as the arm comes forward.
-			Effects.sendAll("throw", { model = plant.model })
-			task.delay(PowerUpLooks.slash.throw.release, function()
+			fireProjectile(plant, id, victim, boost, point)
+		else
+			-- Blades leave the right arm, and vines the left, as it comes forward.
+			local side = if family == "Strangle" then "L" else "R"
+			Effects.sendAll("throw", { model = plant.model, side = side })
+			task.delay(FAMILY_LOOKS[family].throw.release, function()
 				if not plant.alive or plant.root.Parent == nil then
 					return
 				end
@@ -893,8 +901,6 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 					and not isUnseen(victim)
 				fireProjectile(plant, id, if there then victim else nil, boost, point)
 			end)
-		else
-			fireProjectile(plant, id, victim, boost, point)
 		end
 	elseif kind == "special" then
 		useSpecial(plant, id, now)

@@ -96,10 +96,12 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   timings), `Rules/TestArena` and `Services/TestArena`: one plant per level
   round the safe field that can't move (`plant.home`), and one of every fruit. For normal play turn
   it off and `Npc.botsOn` on; the Golden Apple is there while the bots are off.
-- How power up attacks look: `Rules/VenomLook` and `Rules/SlashLook` give the
-  pieces to draw from the time alone, the client's `Controllers/AttackLooks`
+- How power up attacks look: `Rules/VenomLook`, `SlashLook` and `StrangleLook`
+  give the pieces to draw from the time alone, the client's `Controllers/AttackLooks`
   draws them, and
-  `scripts/models/preview/attack-clip.mjs` films the same code. The server only
+  `scripts/models/preview/attack-clip.mjs` films the same code. Which
+  arm throws is `slash.throw.arms`, and where vines go round a head is
+  `strangle.heads`: change those with a look's shape. The server only
   says what is on a plant since when (`PlantModel.startLook`, attributes such
   as `SplashAt`) and flies an unseen shot.
 - What can be aimed at on a plant is `Plants.bodies` (balls per level over its

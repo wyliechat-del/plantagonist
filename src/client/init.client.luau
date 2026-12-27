@@ -21,7 +21,6 @@ for _, name in
 		"FarmGate",
 		"CreatureSounds",
 		"PlantSounds",
-		"Strands",
 		"AttackLooks",
 		"Spiders",
 		"Bees",

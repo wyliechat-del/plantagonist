@@ -4,7 +4,8 @@
 	attacks a Saplodocus. Places are in studs.
 
 	Usage: lune run scripts/models/preview/attack-frames.luau FPS [Venom|Slash|Strangle] [LEVEL]
-	With a LEVEL from 2 to 6, that plant throws the Slash blades instead.
+	With a LEVEL from 2 to 6, that plant throws the Slash blades or Strangle
+	vines instead, and then has vines round its own head to show how they fit.
 ]]
 local process = require("@lune/process")
 local serde = require("@lune/serde")
@@ -106,7 +107,7 @@ end
 
 if LEVEL > 1 then
 	local gap = if LEVEL < 5 then 28 else 40
-	SCENES = { { name = `Slash Level {LEVEL}`, kind = "boost", gap = gap, length = 2.9 } }
+	SCENES = { { name = `{FAMILY} Level {LEVEL}`, kind = "boost", gap = gap, length = 2.9 } }
 end
 
 local frames = {}
@@ -143,10 +144,10 @@ for index, scene in SCENES do
 			then Attacker.game(Motion, AttackerConfig, mineState, DT, 0, 1, false, 0, nil, 0)
 			else Motion.game(SeedlingConfig, mineState, DT, 0, 1, false, 0)
 		if FAMILY == "Slash" and scene.kind ~= "melee" then
-			pose.throwR, pose.throwOpen = Slash.throw(Looks.slash, LEVEL, since)
+			pose.throwR, pose.throwOpenR = Slash.throw(Looks.slash, LEVEL, since)
 		end
 		if FAMILY == "Strangle" and scene.kind ~= "melee" then
-			pose.throwL = Slash.throw(Looks.strangle, LEVEL, since)
+			pose.throwL, pose.throwOpenL = Slash.throw(Looks.strangle, LEVEL, since)
 		end
 		local seen = draw or (since > 0 and mouth == nil)
 		local bones = if Attacker
@@ -161,8 +162,7 @@ for index, scene in SCENES do
 		)
 		if FAMILY == "Strangle" then
 			if since >= Looks.strangle.throw.release and mouth == nil and bones then
-				local arm = string.gsub(Looks.strangle.throw.arms[LEVEL].from, "R", "L")
-				mouth = bones[arm].p * MINE
+				mouth = bones[Looks.strangle.throw.arms[LEVEL].left].p * MINE
 			end
 		elseif FAMILY == "Slash" then
 			-- The tip of the arm as the blades leave it.
@@ -221,6 +221,13 @@ for index, scene in SCENES do
 					add(Venom.shield(Looks.shield, colour, middle, around, late, lasts))
 				else
 					wrap(late, boosted)
+					if LEVEL > 1 then
+						local lasts = PowerUps.families.Strangle.effect.holdSeconds
+						local shape = G.heads[LEVEL]
+						local own = bones.Head
+						local mineHead = { p = own.p * MINE, x = own.x, y = own.y, z = own.z }
+						add(Strangle.wrap(G, mineHead, shape, MINE, late, lasts, false) :: any)
+					end
 				end
 			end
 		elseif FAMILY == "Slash" then

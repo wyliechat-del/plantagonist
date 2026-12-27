@@ -633,8 +633,9 @@ end
 
 -- Looks that every player's screen draws on a plant (client AttackLooks), told
 -- to it with attributes: from `start` (server time) for `seconds`. `value` is
--- the shield's family, or where a splash hit (from the root part).
-local LOOKS = { "Cloud", "RedCloud", "Splash", "Sting", "Shield" }
+-- the shield's family, where a splash hit (from the root part), or whether vines
+-- are boosted.
+local LOOKS = { "Cloud", "RedCloud", "Splash", "Sting", "Shield", "Vines" }
 
 function PlantModel.startLook(
 	character: Model,

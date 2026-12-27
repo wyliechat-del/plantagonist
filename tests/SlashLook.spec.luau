@@ -61,6 +61,7 @@ return function(t)
 		do
 			local model = MODELS[name]
 			t.expect(model.rest[S.throw.arms[level].from] ~= nil, name)
+			t.expect(model.rest[S.throw.arms[level].left] ~= nil, `{name}, left`)
 		end
 	end)
 end

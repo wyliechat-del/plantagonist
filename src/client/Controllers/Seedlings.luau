@@ -112,6 +112,7 @@ type Look = {
 	lands: ((any) -> { number })?,
 	jawSpits: boolean?,
 }
+type Side = "R" | "L"
 type State = {
 	character: Model,
 	look: Look,
@@ -129,10 +130,12 @@ type State = {
 	units: number,
 	sim: any,
 	motion: any,
-	-- When a throw began (os.clock), and where the arm that throws is, from the
-	-- root part.
+	-- When a throw began (os.clock), and with which arm.
 	throwAt: number?,
-	hand: Vector3?,
+	throwSide: Side,
+	-- Where the arms that throw and the main head are, from the root part.
+	hands: { [Side]: Vector3 },
+	head: CFrame?,
 	-- Waiting for its starting animation: held in the first pose.
 	waiting: boolean,
 	wake: Wake?,
@@ -591,7 +594,9 @@ local function newState(character: Model): State
 		wake = nil,
 		bite = nil,
 		throwAt = nil,
-		hand = nil,
+		throwSide = "R",
+		hands = {},
+		head = nil,
 		last = nil,
 		speed = Vector3.zero,
 		airUntil = 0,
@@ -1088,7 +1093,8 @@ local function animate(state: State, dt: number, isMine: boolean)
 	local level = config.levels[1]
 	if state.throwAt then
 		local t = os.clock() - state.throwAt
-		controls.throwR, controls.throwOpen = SlashLook.throw(SLASH, level, t)
+		local side = state.throwSide
+		controls[`throw{side}`], controls[`throwOpen{side}`] = SlashLook.throw(SLASH, level, t)
 		if t >= SLASH.throw.stop then
 			state.throwAt = nil
 		end
@@ -1116,10 +1122,23 @@ local function animate(state: State, dt: number, isMine: boolean)
 		fitLog(state, poses, feet, units)
 	end
 	local lift = Vector3.new(0, raise.Y * units, 0)
-	local hand = poses[SLASH.throw.arms[level].from]
-	if hand then
-		state.hand =
-			root.CFrame:PointToObjectSpace(feet:PointToWorldSpace((hand.p :: any) * units + lift))
+	local arm = SLASH.throw.arms[level]
+	local fromRoot = root.CFrame:ToObjectSpace(feet)
+	for side: Side, name in { R = arm.from, L = arm.left } :: any do
+		local hand = poses[name]
+		if hand then
+			state.hands[side] = fromRoot * ((hand.p :: any) * units + lift)
+		end
+	end
+	local main = poses.Head
+	if main then
+		state.head = fromRoot
+			* CFrame.fromMatrix(
+				(main.p :: any) * units + lift,
+				main.x :: any,
+				main.y :: any,
+				main.z :: any
+			)
 	end
 	for _, row in state.bones do
 		local pose = poses[row.name]
@@ -1357,8 +1376,9 @@ function Seedlings.spit(model: Instance?)
 	}
 end
 
--- A plant throws with its right arm, or lower right mouth (Rules/SlashLook).
-function Seedlings.throw(model: Instance?)
+-- A plant throws with its right or left arm, or lower mouth on that side
+-- (Rules/SlashLook).
+function Seedlings.throw(model: Instance?, side: Side)
 	if
 		model == nil
 		or not model:IsA("Model")
@@ -1368,16 +1388,26 @@ function Seedlings.throw(model: Instance?)
 	end
 	local state = stateOf(model)
 	state.still = 0
-	state.throwAt = os.clock()
+	state.throwAt, state.throwSide = os.clock(), side
 end
 
 -- Where that arm or mouth is now; nil for plants without this look.
-function Seedlings.hand(model: Model): Vector3?
+function Seedlings.hand(model: Model, side: Side): Vector3?
 	local state = states[model]
-	if state == nil or state.root == nil or state.hand == nil then
+	if state == nil or state.root == nil or state.hands[side] == nil then
 		return nil
 	end
-	return state.root.CFrame:PointToWorldSpace(state.hand)
+	return state.root.CFrame:PointToWorldSpace(state.hands[side])
+end
+
+-- Its main head now, how many studs one of its model's units is, and the level
+-- whose look it wears.
+function Seedlings.head(model: Model): (CFrame?, number, number)
+	local state = states[model]
+	if state == nil or state.root == nil or state.head == nil then
+		return nil, 0, 0
+	end
+	return state.root.CFrame * state.head, state.units, state.look.config.levels[1]
 end
 
 -- The plant starts to grow up a level (Controllers/Evolutions).

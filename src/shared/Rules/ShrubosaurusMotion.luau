@@ -480,6 +480,9 @@ function ShrubosaurusMotion.step(
 		-- A throw (Rules/SlashLook.throw).
 		hands.R += c.throwR
 	end
+	if c.throwL then
+		hands.L += c.throwL
+	end
 	if bones == nil then
 		return nil
 	end
@@ -627,7 +630,7 @@ function ShrubosaurusMotion.step(
 		local hand = { p = last.p, x = x, y = vector.cross(z, x), z = z }
 		hand = spin(hand, hand.z, rad(-14 * s))
 		bones[`Hand{n}`] = hand
-		local gape = rad(max(c[`gape{n}`], 0) + (if n == "R" then c.throwOpen or 0 else 0))
+		local gape = rad(max(c[`gape{n}`], 0) + (c[`throwOpen{n}`] or 0))
 		bones[`Trap{n}1`] = spin(hand, hand.x, gape)
 		bones[`Trap{n}2`] = spin(hand, hand.x, -gape)
 	end

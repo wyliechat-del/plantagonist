@@ -84,6 +84,11 @@ local function lay(
 	end
 end
 
+-- How long they are in flight.
+function StrangleLook.length(look: any, scale: number): number
+	return look.flight.long * math.max(scale, look.leastScale)
+end
+
 --[[
 	The vines in flight, wound round each other, once their tips are `travelled`
 	studs from `from`, flying `along` (a unit direction). What has gone further
@@ -104,7 +109,7 @@ function StrangleLook.flight(
 	local side = vector.cross(along, UP)
 	side = if vector.magnitude(side) > 0.01 then vector.normalize(side) else vector.create(1, 0, 0)
 	local up = vector.cross(side, along)
-	local long = F.long * k
+	local long = StrangleLook.length(look, scale)
 	for vine = 1, 2 do
 		local points, thick, outs = {}, {}, {}
 		for i = 0, F.parts do

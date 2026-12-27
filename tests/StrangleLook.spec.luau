@@ -48,6 +48,9 @@ return function(t)
 		local shape = G.heads[3]
 		t.expectEqual(#Strangle.wrap(G, head, shape, 1, -0.1, HOLD, false), 0)
 		t.expectEqual(#Strangle.wrap(G, head, shape, 1, HOLD, HOLD, false), 0)
+		for level = 1, 6 do
+			t.expect(#Strangle.wrap(G, head, G.heads[level], 1, 2, HOLD, false) > 0)
+		end
 		local early = #Strangle.wrap(G, head, shape, 1, 0.1, HOLD, false)
 		local held = #Strangle.wrap(G, head, shape, 1, HOLD / 2, HOLD, false)
 		t.expect(early > 0 and early < held)

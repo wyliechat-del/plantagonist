@@ -25,8 +25,8 @@ local SIDES = { { "R", 1 }, { "L", -1 } } :: { { any } }
 -- Which side each arm and back vine is on, as the model has them.
 local SIDE = { -1, 1, -1, 1 }
 
--- The arm that throws (Rules/SlashLook.throw).
-local THROWS = 4
+-- The arms that throw (Rules/SlashLook.throw).
+local THROWS_R, THROWS_L = 4, 3
 
 local function vec(list: { number }): vector
 	return v3(list[1], list[2], list[3])
@@ -913,7 +913,13 @@ function SnaposaurusMotion.step(
 	for k, arm in sim.arms do
 		local how, s, n = c.arms[k], SIDE[k], #arm.points
 		local sway = sways[k] * (1 - raised)
-		local thrown = if k == THROWS then c.throwR or ORIGIN else ORIGIN
+		local thrown, thrownOpen = ORIGIN, 0
+		if k == THROWS_R and c.throwR then
+			thrown, thrownOpen = c.throwR, c.throwOpenR or 0
+		elseif k == THROWS_L and c.throwL then
+			-- The other side: mirrored.
+			thrown, thrownOpen = c.throwL * v3(-1, 1, 1), c.throwOpenL or 0
+		end
 		local trail = {}
 		for i, p in A.trail[k] do
 			trail[i] = bloom.p + dir(pot, v3(p[1] * s, p[2], p[3]))
@@ -963,7 +969,7 @@ function SnaposaurusMotion.step(
 			line[i] += (shift * 0.4 + shift2 * 0.6) * (g * g * g)
 		end
 		chain(bones, arm.names, line, bloom.x)
-		local open = rad(max(how.gape, 0) + (if k == THROWS then c.throwOpen or 0 else 0))
+		local open = rad(max(how.gape, 0) + thrownOpen)
 		bones[`Trap{k}1`] = spin(f, f.x, open)
 		bones[`Trap{k}2`] = spin(f, f.x, -open)
 	end

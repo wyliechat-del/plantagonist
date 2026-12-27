@@ -5,23 +5,6 @@
 
 local PowerUpLooks = {}
 
--- Chameleon: instead of a ball, `count` strands stretch from the plant's mouth
--- to the shot as it flies (`spread` apart at the mouth per unit of the plant's
--- scale), then pull back over `retractSeconds`.
-PowerUpLooks.strands = table.freeze({
-	chameleon = table.freeze({
-		count = 3,
-		thickness = 0.25,
-		spread = 0.5,
-		colour = table.freeze({ 240, 130, 30 }),
-	}),
-})
-PowerUpLooks.retractSeconds = 0.25
--- Chameleon shots carry this tag; each player's screen draws
--- their strands (build 24: drawn by the server they trailed behind a
--- moving plant).
-PowerUpLooks.strandTag = "StrandShot"
-
 -- The Blowfish's ball, `size` studs across at scale 1.
 PowerUpLooks.ball = table.freeze({ size = 7, up = 1, transparency = 0.5 })
 
@@ -151,7 +134,7 @@ PowerUpLooks.slash = table.freeze({
 
 	-- The throwing arm: back until `wound`, in front at `through`, at rest by
 	-- `stop`. The blades leave at `release`. `arms` has each level's: the bone
-	-- they leave from, and how far back and in front the arm goes. The leaf arms
+	-- they leave from (`left`, for a Strangle's vines), and how far back and in front the arm goes. The leaf arms
 	-- of levels 1 and 2 turn (degrees up, curl and sweep forward); a mouth on a
 	-- vine moves (to the outside, up, back, in the model's units) and opens by
 	-- `gape` degrees.
@@ -164,32 +147,38 @@ PowerUpLooks.slash = table.freeze({
 		arms = table.freeze({
 			table.freeze({
 				from = "LeafR11",
+				left = "LeafL11",
 				back = table.freeze({ 62, -10, -55 }),
 				front = table.freeze({ 12, 0, 85 }),
 			}),
 			table.freeze({
 				from = "LeafR7_2",
+				left = "LeafL7_2",
 				back = table.freeze({ 62, -10, -55 }),
 				front = table.freeze({ 12, 0, 85 }),
 			}),
 			table.freeze({
 				from = "HandR",
+				left = "HandL",
 				back = table.freeze({ -0.1, 0.35, 1.2 }),
 				front = table.freeze({ -0.6, -0.5, -1.6 }),
 			}),
 			table.freeze({
 				from = "HandR",
+				left = "HandL",
 				back = table.freeze({ -0.3, 0.7, 1.9 }),
 				front = table.freeze({ -1.0, -0.1, -1.7 }),
 			}),
-			-- The right one of the two lower mouths.
+			-- The two lower mouths.
 			table.freeze({
 				from = "Hand3",
+				left = "Hand4",
 				back = table.freeze({ 0.6, 0.2, 1.5 }),
 				front = table.freeze({ 0.3, 0.5, -1.6 }),
 			}),
 			table.freeze({
 				from = "Hand4",
+				left = "Hand3",
 				back = table.freeze({ 0.6, 0.4, 1.5 }),
 				front = table.freeze({ 1.4, 0.6, -2.0 }),
 			}),
@@ -233,6 +222,9 @@ PowerUpLooks.strangle = table.freeze({
 	boost = table.freeze({ 240, 132, 24 }),
 	leaf = table.freeze({ 132, 204, 76 }),
 	leastScale = 0.9,
+	-- A strangle shot carries this tag; each player's screen draws the vines
+	-- from the plant's left arm (client AttackLooks).
+	tag = "StrangleShot",
 	thick = 0.42,
 	leafEvery = 9,
 	leafFrom = 0.3,
@@ -287,6 +279,10 @@ PowerUpLooks.strangle = table.freeze({
 		table.freeze({
 			at = table.freeze({ 0, 0.08, -1 }),
 			half = table.freeze({ 0.92, 0.48, 1.1 }),
+		}),
+		table.freeze({
+			at = table.freeze({ 0, 0.12, -1.5 }),
+			half = table.freeze({ 0.95, 0.7, 1.45 }),
 		}),
 	}),
 })
