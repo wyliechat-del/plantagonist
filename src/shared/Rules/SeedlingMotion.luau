@@ -510,6 +510,9 @@ function SeedlingMotion.step(
 		-- The other looks add it to their own arm or vine.
 		arms.R += c.throwR
 	end
+	if c.throwL then
+		arms.L += c.throwL
+	end
 	if not draw then
 		return nil
 	end

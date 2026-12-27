@@ -3,7 +3,7 @@
 	plants, for attack-clip.mjs: prints the frames as JSON. A Seedling
 	attacks a Saplodocus. Places are in studs.
 
-	Usage: lune run scripts/models/preview/attack-frames.luau FPS [Venom|Slash] [LEVEL]
+	Usage: lune run scripts/models/preview/attack-frames.luau FPS [Venom|Slash|Strangle] [LEVEL]
 	With a LEVEL from 2 to 6, that plant throws the Slash blades instead.
 ]]
 local process = require("@lune/process")
@@ -21,6 +21,7 @@ local PowerUps = require("../../../src/shared/Config/PowerUps")
 local Saplodocus = require("../../../src/shared/Rules/SaplodocusMotion")
 local Motion = require("../../../src/shared/Rules/SeedlingMotion")
 local Slash = require("../../../src/shared/Rules/SlashLook")
+local Strangle = require("../../../src/shared/Rules/StrangleLook")
 local Venom = require("../../../src/shared/Rules/VenomLook")
 
 local fps = tonumber(process.args[1]) or 25
@@ -53,6 +54,12 @@ local SCENES = if FAMILY == "Slash"
 		{ name = "Slash Melee", kind = "melee", gap = 9, length = 3 },
 		{ name = "Slash Ranged + Boost", kind = "boost", gap = 22, length = 2.6 },
 		{ name = "Slash Defense", kind = "defence", gap = 22, length = 3.6 },
+	}
+	elseif FAMILY == "Strangle" then {
+		{ name = "Strangle Ranged", kind = "range", gap = 22, length = 5.8 },
+		{ name = "Strangle Melee", kind = "melee", gap = 9, length = 5.4 },
+		{ name = "Strangle Ranged + Boost", kind = "boost", gap = 22, length = 5.8 },
+		{ name = "Strangle Defense", kind = "defence", gap = 22, length = 3.6 },
 	}
 	else {
 		{ name = "Venom Ranged", kind = "range", gap = 22, length = 5.6 },
@@ -138,6 +145,9 @@ for index, scene in SCENES do
 		if FAMILY == "Slash" and scene.kind ~= "melee" then
 			pose.throwR, pose.throwOpen = Slash.throw(Looks.slash, LEVEL, since)
 		end
+		if FAMILY == "Strangle" and scene.kind ~= "melee" then
+			pose.throwL = Slash.throw(Looks.strangle, LEVEL, since)
+		end
 		local seen = draw or (since > 0 and mouth == nil)
 		local bones = if Attacker
 			then Attacker.step(mine, pose, DT, seen, nil)
@@ -149,7 +159,12 @@ for index, scene in SCENES do
 			draw,
 			nil
 		)
-		if FAMILY == "Slash" then
+		if FAMILY == "Strangle" then
+			if since >= Looks.strangle.throw.release and mouth == nil and bones then
+				local arm = string.gsub(Looks.strangle.throw.arms[LEVEL].from, "R", "L")
+				mouth = bones[arm].p * MINE
+			end
+		elseif FAMILY == "Slash" then
 			-- The tip of the arm as the blades leave it.
 			if since >= Looks.slash.throw.release and mouth == nil and bones then
 				mouth = bones[Looks.slash.throw.arms[LEVEL].from].p * MINE
@@ -174,7 +189,41 @@ for index, scene in SCENES do
 			end
 		end
 		local V = Looks.venom
-		if FAMILY == "Slash" then
+		local function way(v: vector): vector
+			return vector.create(-v.x, v.y, -v.z)
+		end
+		local held = { p = head, x = way(h.x), y = way(h.y), z = way(h.z) }
+		local function wrap(late: number, boosted: boolean)
+			local lasts = PowerUps.families.Strangle.effect.holdSeconds
+			local G = Looks.strangle
+			add(Strangle.wrap(G, held, G.heads[3], THEIRS, late, lasts, boosted) :: any)
+		end
+		if FAMILY == "Strangle" then
+			local G = Looks.strangle
+			if scene.kind == "melee" then
+				wrap(since - SeedlingConfig.bite.shut, false)
+			elseif mouth then
+				local boosted = scene.kind == "boost"
+				local at = G.heads[3].at
+				local snout = head + (held.y * at[2] + held.z * (at[3] - 0.8)) * THEIRS
+				local go = snout - mouth
+				local along = vector.normalize(go)
+				local reach = vector.magnitude(go)
+				if scene.kind == "defence" then
+					reach = Venom.meets(mouth, along, middle, around / 2) or reach
+				end
+				local flown = (since - G.throw.release) * Combat.projectileStudsPerSecond
+				local late = (flown - reach) / Combat.projectileStudsPerSecond
+				add(Strangle.flight(G, ATTACKER, mouth, along, flown, boosted, reach) :: any)
+				if scene.kind == "defence" then
+					local colour = PowerUps.families.Strangle.colour
+					local lasts = PowerUps.shieldSeconds
+					add(Venom.shield(Looks.shield, colour, middle, around, late, lasts))
+				else
+					wrap(late, boosted)
+				end
+			end
+		elseif FAMILY == "Slash" then
 			local S = Looks.slash
 			if scene.kind == "melee" then
 				local t0 = since - SeedlingConfig.bite.shut

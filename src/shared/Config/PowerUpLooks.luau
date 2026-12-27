@@ -224,4 +224,71 @@ PowerUpLooks.slash = table.freeze({
 	splash = PowerUpLooks.venom.splash,
 })
 
+-- The Strangle family (Wylie's chart), drawn by Rules/StrangleLook: two vines,
+-- `thick` studs across for a plant of scale 1, with a leaf at every
+-- `leafEvery`th part. A boost turns the dark one orange.
+PowerUpLooks.strangle = table.freeze({
+	colour = table.freeze({ 104, 178, 58 }),
+	dark = table.freeze({ 28, 84, 40 }),
+	boost = table.freeze({ 240, 132, 24 }),
+	leaf = table.freeze({ 132, 204, 76 }),
+	leastScale = 0.9,
+	thick = 0.42,
+	leafEvery = 9,
+	leafFrom = 0.3,
+	-- The left arm throws as the right one does for a Slash.
+	throw = PowerUpLooks.slash.throw,
+
+	-- Ranged: both `long`, `apart` from the middle, once round each other every
+	-- `twistStuds`, and they turn once as they fly `turnStuds`.
+	flight = table.freeze({
+		long = 11,
+		parts = 44,
+		apart = 0.5,
+		twistStuds = 4.5,
+		turnStuds = 16,
+		leaf = 0.95,
+	}),
+	-- Round the victim's head, in the units of its model: `turns` each, from
+	-- `from` ahead of its middle to `to` behind it (shares of half its length),
+	-- `lift` of their thickness off its skin, `weave` more or less at a crossing.
+	wrap = table.freeze({
+		turns = 3,
+		parts = 60,
+		thick = 0.62,
+		from = 0.8,
+		to = 0.75,
+		weave = 0.22,
+		lift = 0.55,
+		leaf = 0.42,
+		windSeconds = 0.35,
+		squeeze = 0.07,
+		squeezeSeconds = 1.1,
+	}),
+	-- Each level's main head, by its Head bone, in the units of its model: where
+	-- its middle is, and half its size (across, up, long).
+	heads = table.freeze({
+		table.freeze({
+			at = table.freeze({ 0, 0.13, -0.6 }),
+			half = table.freeze({ 1, 0.5, 0.82 }),
+		}),
+		table.freeze({
+			at = table.freeze({ 0, 0.05, -1 }),
+			half = table.freeze({ 0.95, 0.52, 1.45 }),
+		}),
+		table.freeze({
+			at = table.freeze({ 0, 0.09, -0.76 }),
+			half = table.freeze({ 1.02, 0.64, 1.27 }),
+		}),
+		table.freeze({
+			at = table.freeze({ 0, 0.08, -1.1 }),
+			half = table.freeze({ 0.83, 0.43, 1.18 }),
+		}),
+		table.freeze({
+			at = table.freeze({ 0, 0.08, -1 }),
+			half = table.freeze({ 0.92, 0.48, 1.1 }),
+		}),
+	}),
+})
+
 return table.freeze(PowerUpLooks)
