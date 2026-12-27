@@ -146,4 +146,48 @@ PowerUpLooks.venom = table.freeze({
 	}),
 })
 
+-- The Slash family (Wylie's chart): the blades are drawn by Rules/SlashLook, the
+-- cloud and splash by Rules/VenomLook with these colours.
+PowerUpLooks.slash = table.freeze({
+	colour = table.freeze({ 214, 40, 44 }),
+	dark = table.freeze({ 150, 16, 30 }),
+	light = table.freeze({ 240, 92, 84 }),
+	shine = table.freeze({ 255, 128, 108 }),
+	leastScale = 0.9,
+
+	-- The throwing arm (degrees up, curl and sweep forward): back until `wound`,
+	-- in front at `through`, at rest by `stop`. The blades leave at `release`.
+	throw = table.freeze({
+		wound = 0.14,
+		release = 0.2,
+		through = 0.26,
+		stop = 0.6,
+		back = table.freeze({ 62, -10, -55 }),
+		front = table.freeze({ 12, 0, 85 }),
+	}),
+	-- Ranged: `count` crescents of `radius` over `arc` degrees, `width` wide in
+	-- the middle, one `apart` behind the other and `spread` beside it. The middle
+	-- one leans by `lean` degrees, the others `fan` more or less.
+	blades = table.freeze({
+		count = 3,
+		radius = 2,
+		arc = 150,
+		parts = 13,
+		width = 1.05,
+		thick = 0.2,
+		edge = 0.3,
+		apart = 0.9,
+		spread = 1.15,
+		lean = 18,
+		fan = 16,
+		growStuds = 2.5,
+	}),
+	-- Boost: how much faster the blades fly back.
+	backSpeed = 1.4,
+	-- Melee: the cloud stays this long.
+	cloudSeconds = 1.6,
+	cloud = PowerUpLooks.venom.cloud,
+	splash = PowerUpLooks.venom.splash,
+})
+
 return table.freeze(PowerUpLooks)

@@ -1,7 +1,7 @@
 // Films the looks of power up attacks (attack-frames.luau runs the game's own
 // Rules, so Lune must be installed) on a Seedling and a Saplodocus.
 // Usage (from the repo root): node scripts/models/preview/attack-clip.mjs OUT_DIR name
-// Env: AT="0:0.8,1:2" draws only those scene:seconds as one contact sheet, SIZE="720x480".
+// Env: FAMILY="Slash" (Venom if not given), AT="0:0.8,1:2" draws only those scene:seconds as one contact sheet, SIZE="720x480".
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
@@ -32,7 +32,7 @@ await page.goto(`http://localhost:${server.address().port}/seedling.html`);
 await page.waitForFunction(() => window.ready);
 await page.evaluate(([a, b]) => window.setup("/Seedling.glb", {}, a, b), [w, h]);
 await page.evaluate(() => window.addOther("/Saplodocus.glb"));
-let { frames } = JSON.parse(execFileSync("lune", ["run", join(here, "attack-frames.luau"), String(FPS)],
+let { frames } = JSON.parse(execFileSync("lune", ["run", join(here, "attack-frames.luau"), String(FPS), process.env.FAMILY || "Venom"],
   { maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "inherit"] }));
 if (process.env.AT) frames = process.env.AT.split(",").map((k) => {
   const [scene, t] = k.split(":").map(Number);

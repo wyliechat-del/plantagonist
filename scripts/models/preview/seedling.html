@@ -137,7 +137,8 @@ function stand(model, place) {
   model.rotation.y = place[2] ? Math.PI : 0;
 }
 // An attack's look (Rules/VenomLook): balls and rods, [kind, x, y, z, size x, y,
-// z, along x, y, z, r, g, b, see-through].
+// z, along x, y, z, r, g, b, see-through, and the way its flat side faces if it
+// has one: up x, y, z].
 const pieces = new THREE.Group();
 scene.add(pieces);
 const round = new THREE.SphereGeometry(0.5, 24, 16), rod = new THREE.CylinderGeometry(0.5, 0.5, 1, 16).rotateX(Math.PI / 2);
@@ -145,13 +146,16 @@ const ahead = new THREE.Vector3(0, 0, 1);
 function drawPieces(list) {
   for (const o of pieces.children) o.material.dispose();
   pieces.clear();
-  for (const [kind, x, y, z, sx, sy, sz, ax, ay, az, r, g, b, see] of list) {
+  for (const [kind, x, y, z, sx, sy, sz, ax, ay, az, r, g, b, see, ux, uy, uz] of list) {
     const shield = kind === "shield";
     const mesh = new THREE.Mesh(kind === "rod" ? rod : round, shield ? shieldLook(r, g, b, see)
       : new THREE.MeshStandardMaterial({ color: new THREE.Color(`rgb(${r},${g},${b})`), roughness: kind === "puff" ? 1 : 0.3, transparent: see > 0, opacity: 1 - see, depthWrite: see < 0.6 }));
     mesh.position.set(x, y, z);
     mesh.scale.set(sx, sy, sz);
-    if (ax || ay || az) mesh.quaternion.setFromUnitVectors(ahead, new THREE.Vector3(ax, ay, az));
+    if (ux || uy || uz) {
+      const z1 = new THREE.Vector3(ax, ay, az), y1 = new THREE.Vector3(ux, uy, uz);
+      mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y1, z1), y1, z1));
+    } else if (ax || ay || az) mesh.quaternion.setFromUnitVectors(ahead, new THREE.Vector3(ax, ay, az));
     mesh.castShadow = !shield && see < 0.6;
     pieces.add(mesh);
   }

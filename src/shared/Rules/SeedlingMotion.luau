@@ -505,6 +505,10 @@ function SeedlingMotion.step(
 		R = chase3(sim.leafR, v3(c.upR - pull, c.curlR - pull * 0.8, c.sweepR), dt),
 		L = chase3(sim.leafL, v3(c.upL - pull, c.curlL - pull * 0.8, c.sweepL), dt),
 	}
+	if c.throwR then
+		-- A throw (Rules/SlashLook.throw) is past the springs, so it is quick.
+		arms.R += c.throwR
+	end
 	if not draw then
 		return nil
 	end

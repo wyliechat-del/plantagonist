@@ -1,9 +1,9 @@
 --[[
-	Films the looks of power up attacks (Rules/VenomLook) on the game's own
+	Films the looks of power up attacks (Rules/VenomLook, SlashLook) on the game's own
 	plants, for attack-clip.mjs: prints the frames as JSON. A Seedling
 	attacks a Saplodocus. Places are in studs.
 
-	Usage: lune run scripts/models/preview/attack-frames.luau FPS
+	Usage: lune run scripts/models/preview/attack-frames.luau FPS [Venom|Slash]
 ]]
 local process = require("@lune/process")
 local serde = require("@lune/serde")
@@ -19,9 +19,11 @@ local Plants = require("../../../src/shared/Config/Plants")
 local PowerUps = require("../../../src/shared/Config/PowerUps")
 local Saplodocus = require("../../../src/shared/Rules/SaplodocusMotion")
 local Motion = require("../../../src/shared/Rules/SeedlingMotion")
+local Slash = require("../../../src/shared/Rules/SlashLook")
 local Venom = require("../../../src/shared/Rules/VenomLook")
 
 local fps = tonumber(process.args[1]) or 25
+local FAMILY = process.args[2] or "Venom"
 local DT = 1 / 200
 local ATTACKER, VICTIM = Plants.scaleByLevel[1], Plants.scaleByLevel[3]
 local MINE = SeedlingConfig.studsPerUnit * ATTACKER
@@ -34,12 +36,19 @@ local soil = vector.create(0, SeedlingConfig.stand + SeedlingModel.size.soilY, 0
 -- When it attacks in each scene, how far apart they stand, and how long the
 -- scene is.
 local AT = 0.5
-local SCENES = {
-	{ name = "Venom Ranged", kind = "range", gap = 22, length = 5.6 },
-	{ name = "Venom Melee", kind = "melee", gap = 9, length = 5.6 },
-	{ name = "Venom Boost", kind = "boost", gap = 9, length = 4.2 },
-	{ name = "Venom Defense", kind = "defence", gap = 22, length = 3.6 },
-}
+local SCENES = if FAMILY == "Slash"
+	then {
+		{ name = "Slash Ranged", kind = "range", gap = 22, length = 2.2 },
+		{ name = "Slash Melee", kind = "melee", gap = 9, length = 3 },
+		{ name = "Slash Boost", kind = "boost", gap = 22, length = 2.4 },
+		{ name = "Slash Defense", kind = "defence", gap = 22, length = 3.6 },
+	}
+	else {
+		{ name = "Venom Ranged", kind = "range", gap = 22, length = 5.6 },
+		{ name = "Venom Melee", kind = "melee", gap = 9, length = 5.6 },
+		{ name = "Venom Boost", kind = "boost", gap = 9, length = 4.2 },
+		{ name = "Venom Defense", kind = "defence", gap = 22, length = 3.6 },
+	}
 -- A spit: the bite's mouth, held open while the stream leaves.
 local HOLD, SPIT = Looks.venom.spit.hold, Looks.venom.spit.openSeconds
 local function biteTime(kind: string, t: number): number
@@ -100,7 +109,7 @@ for index, scene in SCENES do
 		local draw = i >= 0 and i % every == 0
 		local since = t - AT
 		local bite
-		if since >= 0 then
+		if since >= 0 and (FAMILY == "Venom" or scene.kind == "melee") then
 			local near = scene.kind == "melee" or scene.kind == "boost"
 			local target = if near
 				then vector.create(0, 5.6 / MINE, -(scene.gap - 1.6) / MINE)
@@ -108,6 +117,9 @@ for index, scene in SCENES do
 			bite = Motion.bite(SeedlingConfig.bite, soil, target, 0.3, biteTime(scene.kind, since))
 		end
 		local pose = Motion.game(SeedlingConfig, mineState, DT, 0, 1, false, 0)
+		if FAMILY == "Slash" and scene.kind ~= "melee" then
+			pose.throwR = Slash.throw(Looks.slash, since)
+		end
 		local bones = Motion.step(mine, pose, DT, draw or (since > 0 and mouth == nil), bite)
 		local other, show = Saplodocus.step(
 			theirs,
@@ -116,7 +128,12 @@ for index, scene in SCENES do
 			draw,
 			nil
 		)
-		if since >= SPIT and mouth == nil and bones then
+		if FAMILY == "Slash" then
+			-- The tip of the arm as the blades leave it.
+			if since >= Looks.slash.throw.release and mouth == nil and bones then
+				mouth = bones[`LeafR{SeedlingModel.count.leaf}`].p * MINE
+			end
+		elseif since >= SPIT and mouth == nil and bones then
 			local h = bones.Head
 			mouth = (h.p - h.z * 0.9 + h.y * 0.1) * MINE
 		end
@@ -136,7 +153,38 @@ for index, scene in SCENES do
 			end
 		end
 		local V = Looks.venom
-		if mouth and (scene.kind == "range" or scene.kind == "defence") then
+		if FAMILY == "Slash" then
+			local S = Looks.slash
+			if scene.kind == "melee" then
+				local t0 = since - SeedlingConfig.bite.shut
+				add(Venom.cloud(S, VICTIM, head, t0, S.cloudSeconds))
+			elseif mouth then
+				local way = body - mouth
+				local along = vector.normalize(way)
+				local reach = vector.magnitude(way) - 1.4
+				if scene.kind == "defence" then
+					reach = Venom.meets(mouth, along, middle, around / 2) or reach
+				end
+				local speed = Combat.projectileStudsPerSecond
+				local late = since - S.throw.release - reach / speed
+				if late < 0 then
+					add(Slash.blades(S, ATTACKER, mouth, along, reach + late * speed) :: any)
+				else
+					add(Venom.splash(S, ATTACKER, mouth + along * reach, along, late))
+					if scene.kind == "boost" then
+						-- And back to the arm.
+						local hit = mouth + along * reach
+						local back = late * speed * S.backSpeed
+						add(Slash.blades(S, ATTACKER, hit, -along, back, reach) :: any)
+					end
+				end
+				if scene.kind == "defence" then
+					local colour = PowerUps.families.BiteAndSlash.colour
+					local lasts = PowerUps.shieldSeconds
+					add(Venom.shield(Looks.shield, colour, middle, around, late, lasts))
+				end
+			end
+		elseif mouth and (scene.kind == "range" or scene.kind == "defence") then
 			local way = body - mouth
 			local along = vector.normalize(way)
 			local reach = vector.magnitude(way) - 1.4
@@ -191,6 +239,7 @@ for index, scene in SCENES do
 		local list = {}
 		for _, p in pieces do
 			local a = p.along or vector.zero
+			local u = (p :: any).up or vector.zero
 			local c = p.colour
 			table.insert(list, {
 				p.kind :: any,
@@ -207,6 +256,9 @@ for index, scene in SCENES do
 				c[2],
 				c[3],
 				p.see,
+				u.x,
+				u.y,
+				u.z,
 			})
 		end
 		table.insert(frames, {
