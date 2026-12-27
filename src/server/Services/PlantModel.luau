@@ -600,36 +600,47 @@ function PlantModel.setHidden(character: Model, on: boolean)
 	end
 end
 
--- Blowfish: a spiky ball round the plant.
-function PlantModel.setBall(character: Model, on: boolean)
-	local existing = character:FindFirstChild("BlowfishBall")
+-- A see-through ball round the plant (Config/PowerUpLooks.ball), replacing
+-- the one of that name; with no colour it only goes.
+local function setRoundBall(character: Model, name: string, colour: any?)
+	local existing = character:FindFirstChild(name)
 	if existing then
 		existing:Destroy()
 	end
-	if not on then
-		return
-	end
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root == nil then
+	if colour == nil or root == nil then
 		return
 	end
+	local look = PowerUpLooks.ball
 	local scale = character:GetScale()
 	local ball = Util.part({
-		Name = "BlowfishBall",
+		Name = name,
 		Shape = Enum.PartType.Ball,
-		Size = Vector3.one * 7 * scale,
-		Color = Util.colour(PowerUps.families.SpecialMove.colour),
-		Transparency = 0.5,
+		Size = Vector3.one * look.size * scale,
+		Color = Util.colour(colour),
+		Transparency = look.transparency,
 		Material = Enum.Material.ForceField,
 		Anchored = false,
 		CanCollide = false,
 		CanQuery = false,
 		CanTouch = false,
 		Massless = true,
-		CFrame = root.CFrame * CFrame.new(0, 1 * scale, 0),
+		CFrame = root.CFrame * CFrame.new(0, look.up * scale, 0),
 		Parent = character,
 	})
 	weldTo(ball, root)
+end
+
+-- The Blowfish's ball.
+function PlantModel.setBall(character: Model, on: boolean)
+	local colour = PowerUps.families.SpecialMove.colour
+	setRoundBall(character, "BlowfishBall", if on then colour else nil)
+end
+
+-- A defence's shield ball in the colour of `family`, or none.
+function PlantModel.setShield(character: Model, family: string?)
+	local colour = if family then PowerUps.families[family].colour else nil
+	setRoundBall(character, "ShieldBall", colour)
 end
 
 -- Bee: a sting stuck in the plant's head, sticking out towards `from`

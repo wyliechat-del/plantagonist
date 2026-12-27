@@ -56,18 +56,8 @@ PowerUpLooks.retractSeconds = 0.25
 -- moving plant).
 PowerUpLooks.strandTag = "StrandShot"
 
--- Skunk: when its defence blocks an attack, a see-through orange cloud in
--- the rain cloud's shape (ServerStorage model Config/RainCloudModel.model)
--- covers the plant, `widthShare` times the plant's width across. It stays
--- where it appeared, shows for `showSeconds`, then fades over
--- `fadeSeconds`. Without the model, `plainPuffs` orange balls stand in.
-PowerUpLooks.skunkCloud = table.freeze({
-	colour = table.freeze({ 240, 140, 30 }),
-	transparency = 0.45,
-	widthShare = 2.5,
-	showSeconds = 1,
-	fadeSeconds = 0.5,
-	plainPuffs = 5,
-})
+-- The balls round a plant, `size` studs across at scale 1: the Blowfish's, and
+-- a defence's shield in its family's colour.
+PowerUpLooks.ball = table.freeze({ size = 7, up = 1, transparency = 0.5 })
 
 return table.freeze(PowerUpLooks)

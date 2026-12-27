@@ -7,7 +7,8 @@
 	and reached from any part of the attacker's own body, `mine` (build 35A:
 	from middle to middle, two big plants nose to nose were out of reach).
 	Bites and melee power ups reach an oval round the attacker instead, its
-	`area` (build 36H, see areaAt).
+	`area` (build 36H, see areaAt), and shots a teardrop ahead of it, its
+	`drop` (build 39, see dropAt).
 ]]
 
 local Aim = {}
@@ -37,8 +38,23 @@ export type Area = {
 	behind: number,
 	height: number,
 }
--- The attacker's own radius and body, and its bite area if it is biting.
-export type Mine = { radius: number, body: { Ball }, area: Area? }
+-- Where shots reach, in the world: a teardrop on the ground with its point at
+-- (x, z), and a round end of `radius` whose middle is `middle` studs ahead.
+-- `extra` studs are added all round, and `height` over and under y.
+export type Drop = {
+	x: number,
+	y: number,
+	z: number,
+	lookX: number,
+	lookZ: number,
+	middle: number,
+	radius: number,
+	height: number,
+	extra: number,
+}
+-- The attacker's own radius and body, its bite area if it is biting, and its
+-- teardrop if it is shooting from the ground.
+export type Mine = { radius: number, body: { Ball }, area: Area?, drop: Drop? }
 export type Point = { x: number, y: number, z: number }
 
 -- Gap from a point to the candidate's edge (0 when inside it).
@@ -150,12 +166,98 @@ function Aim.inArea(area: Area, candidate: Candidate): boolean
 	return false
 end
 
--- Whether a plant at `from` reaches the candidate: in its bite `area`, or
--- without one `reach` from its middle, or for a candidate with a body `reach`
+-- The teardrop `length` long (Config/Combat.teardrop) of a plant of `scale`
+-- with its root part at (x, y, z), facing (lookX, lookZ), a flat unit
+-- direction. Its point is `ahead` studs (at scale 1) in front of the plant.
+function Aim.dropAt(
+	teardrop: any,
+	length: number,
+	ahead: number,
+	scale: number,
+	x: number,
+	y: number,
+	z: number,
+	lookX: number,
+	lookZ: number,
+	extra: number?
+): Drop
+	local radius = length * teardrop.halfWidthShare
+	return {
+		x = x + lookX * ahead * scale,
+		y = y,
+		z = z + lookZ * ahead * scale,
+		lookX = lookX,
+		lookZ = lookZ,
+		middle = length - radius,
+		radius = radius,
+		height = teardrop.heightStuds,
+		extra = extra or 0,
+	}
+end
+
+-- How far a flat spot is outside a teardrop's edge (negative inside it).
+local function dropGap(drop: Drop, x: number, z: number): number
+	local dx, dz = x - drop.x, z - drop.z
+	local ahead = dx * drop.lookX + dz * drop.lookZ
+	local aside = math.abs(dz * drop.lookX - dx * drop.lookZ)
+	-- Its straight sides lean out by this much per stud, and touch the round
+	-- end square on.
+	local lean = drop.radius / drop.middle
+	local straight = math.sqrt(1 - lean * lean)
+	local along = aside * lean + ahead * straight
+	if along < 0 then
+		return math.sqrt(ahead * ahead + aside * aside)
+	elseif along > straight * drop.middle then
+		local past = ahead - drop.middle
+		return math.sqrt(past * past + aside * aside) - drop.radius
+	end
+	return aside * straight - ahead * lean
+end
+
+-- Whether any part of the candidate is in a teardrop.
+function Aim.inDrop(drop: Drop, candidate: Candidate): boolean
+	for _, ball in candidate.body or { candidate :: any } do
+		local over = math.abs(ball.y - drop.y) - ball.radius
+		if
+			over <= drop.height + drop.extra
+			and dropGap(drop, ball.x, ball.z) <= ball.radius + drop.extra
+		then
+			return true
+		end
+	end
+	return false
+end
+
+-- Where a shot at nothing ends: on the teardrop's round end, toward the
+-- point clicked, or as near to that way as the teardrop goes.
+function Aim.dropEnd(drop: Drop, point: Point): Point
+	local dx, dz = point.x - drop.x, point.z - drop.z
+	local ahead = dx * drop.lookX + dz * drop.lookZ
+	local aside = dz * drop.lookX - dx * drop.lookZ
+	local widest = math.asin(drop.radius / drop.middle)
+	local turn = if ahead == 0 and aside == 0
+		then 0
+		else math.clamp(math.atan2(aside, ahead), -widest, widest)
+	local off = drop.middle * math.sin(turn)
+	local inside = math.max(0, drop.radius * drop.radius - off * off)
+	local far = drop.middle * math.cos(turn) + math.sqrt(inside)
+	local u, v = math.cos(turn) * far, math.sin(turn) * far
+	return {
+		x = drop.x + drop.lookX * u - drop.lookZ * v,
+		y = point.y,
+		z = drop.z + drop.lookZ * u + drop.lookX * v,
+	}
+end
+
+-- Whether a plant at `from` reaches the candidate: in its bite `area` or its
+-- `drop`, or without either `reach` from its middle, or for a candidate with a body `reach`
 -- less its own `radius` from edge to edge.
 function Aim.reaches(candidate: Candidate, from: Point, reach: number, mine: Mine?): boolean
 	if mine and mine.area then
 		return Aim.inArea(mine.area, candidate)
+	end
+	if mine and mine.drop then
+		return Aim.inDrop(mine.drop, candidate)
 	end
 	if Aim.gap(candidate, from) <= reach then
 		return true

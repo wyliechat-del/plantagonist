@@ -26,12 +26,7 @@ Combat.escapeSeconds = 1.5
 -- After leaving the conservatory, a plant can't be bitten for this long.
 Combat.spawnProtectionSeconds = 3
 
--- Ranged power ups reach `rangeBaseStuds + rangeStudsPerLevel * level` and fly
--- at `projectileStudsPerSecond`, so they can be dodged. Since playtest 3 every
--- level has the same range. Build 18: 3 times as far, a full range shot
--- taking 4 seconds.
-Combat.rangeBaseStuds = 150
-Combat.rangeStudsPerLevel = 0
+-- Ranged power ups fly at this speed, so they can be dodged.
 Combat.projectileStudsPerSecond = 37.5
 
 -- Where bites and melee power ups reach at each level (build 36H, from the
@@ -49,6 +44,18 @@ Combat.biteAreas = table.freeze({
 })
 -- How far over and under the plant's edge they reach.
 Combat.biteHeightStuds = 9
+
+-- Where ranged power ups reach (build 39, Wylie's teardrop): a teardrop on
+-- the ground that turns with the plant. Its point is where the bite area
+-- starts from (`ahead`), and its round end is ahead: `lengthInFronts` times
+-- the level's bite `front` long, and `halfWidthShare` of its length to each
+-- side at its widest (from Wylie's picture). A plant up to `heightStuds`
+-- over or under counts.
+Combat.teardrop = table.freeze({
+	lengthInFronts = 3,
+	halfWidthShare = 0.3,
+	heightStuds = 20,
+})
 
 -- Big plants (from `roarFromLevel`) roar for `roarSeconds` before a bite or
 -- melee hit on a plant lands, so small plants can dart in and out. Bites on
@@ -70,9 +77,5 @@ Combat.liftHeight = 3.5
 Combat.staggerFromLevel = 4
 Combat.staggerSeconds = 0.25
 Combat.staggerStepSpeed = 12
-
--- When a defence blocks a power up attack, does the attack's normal bite
--- damage still land? The design says defences don't block the basic bite.
-Combat.defenceBlocksBiteDamage = false
 
 return table.freeze(Combat)

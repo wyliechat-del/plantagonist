@@ -110,6 +110,11 @@ local function step()
 			plant.ballUntil = 0
 			PlantModel.setBall(model, false)
 		end
+		if plant.shieldUntil > 0 and now >= plant.shieldUntil then
+			plant.shieldUntil = 0
+			plant.shieldFamily = nil
+			PlantModel.setShield(model, nil)
+		end
 		if plant.stickyUntil > 0 and now >= plant.stickyUntil then
 			plant.stickyUntil = 0
 			PlantModel.setSting(model, false)
@@ -127,7 +132,7 @@ local function step()
 		if (model:GetAttribute("InGrass") == true) ~= inGrass then
 			model:SetAttribute("InGrass", inGrass)
 		end
-		local protected = Plants.isProtected(plant, now)
+		local protected = Plants.isUntouchable(plant, now)
 		if model:GetAttribute("Protected") ~= protected then
 			model:SetAttribute("Protected", protected)
 		end

@@ -1,6 +1,7 @@
 local Plants = require("../src/shared/Config/Plants")
 local Combat = require("../src/shared/Config/Combat")
 local Aim = require("../src/shared/Rules/Aim")
+local Bite = require("../src/shared/Rules/Bite")
 
 local origin = { x = 0, y = 0, z = 0 }
 local forward = { x = 0, y = 0, z = -1 }
@@ -112,6 +113,84 @@ return function(t)
 				t.expectEqual(oval.ahead, balls[#balls].ahead)
 			end
 		end
+	end)
+
+	-- A level's teardrop with its root over the origin, facing -z.
+	local function drop(level: number, extra: number?)
+		local scale = Plants.scaleByLevel[level]
+		return Aim.dropAt(
+			Combat.teardrop,
+			Bite.rangeStuds(Combat, level),
+			Combat.biteAreas[level].ahead,
+			scale,
+			0,
+			Plants.rootHeight * scale,
+			0,
+			0,
+			-1,
+			extra
+		)
+	end
+
+	t.test("shots reach a teardrop: a point at the plant, round at the far end", function()
+		for level in Combat.biteAreas do
+			local d = drop(level)
+			local length = Bite.rangeStuds(Combat, level)
+			local function holds(ahead: number, aside: number, up: number?): boolean
+				local at = { key = 1, x = aside, y = d.y + (up or 0), z = d.z - ahead, radius = 0 }
+				return Aim.inDrop(d, at)
+			end
+			t.expect(holds(length - 0.1, 0) and not holds(length + 0.1, 0))
+			t.expect(holds(0.1, 0) and not holds(-0.1, 0), "nothing behind the point")
+			local wide = length * Combat.teardrop.halfWidthShare
+			for _, s in { -1, 1 } do
+				t.expect(holds(length - wide, s * (wide - 0.1)))
+				t.expect(not holds(length - wide, s * (wide + 0.1)))
+				-- Its sides are straight: half as far out, half as wide.
+				local lean = math.tan(math.asin(d.radius / d.middle))
+				local ahead = length * 0.3
+				t.expect(holds(ahead, s * (ahead * lean - 0.1)))
+				t.expect(not holds(ahead, s * (ahead * lean + 0.1)))
+			end
+			t.expect(holds(length / 2, 0, d.height - 0.1))
+			t.expect(not holds(length / 2, 0, d.height + 0.1))
+			-- To the target's edge, and the server allows a bit more.
+			local far = { key = 1, x = 0, y = d.y, z = d.z - length - 1.9, radius = 2 }
+			t.expect(Aim.inDrop(d, far))
+			far.radius = 0
+			t.expect(not Aim.inDrop(d, far) and Aim.inDrop(drop(level, 4), far))
+		end
+	end)
+
+	t.test("a shot at nothing ends on the teardrop's edge", function()
+		local d = drop(3)
+		local length = Bite.rangeStuds(Combat, 3)
+		local ahead = Aim.dropEnd(d, { x = 0, y = 2, z = -500 })
+		t.expect(math.abs(ahead.x) < 1e-6 and math.abs(ahead.z + length) < 1e-6)
+		t.expectEqual(ahead.y, 2)
+		-- Clicks at any side, and right on the plant.
+		for turn = 0, 350, 10 do
+			local a = math.rad(turn)
+			local spot = Aim.dropEnd(d, { x = math.sin(a) * 9, y = 2, z = -math.cos(a) * 9 })
+			local ball = { key = 1, x = spot.x, y = 2, z = spot.z, radius = 0.01 }
+			t.expect(Aim.inDrop(d, ball), `{turn}`)
+			-- Toward the side that was clicked, and past the edge there is nothing.
+			t.expect(turn % 180 == 0 or spot.x * math.sin(a) > 0, `{turn}`)
+			ball.x, ball.z = spot.x * 1.1, spot.z * 1.1
+			t.expect(not Aim.inDrop(d, ball), `{turn}`)
+		end
+		local on = Aim.dropEnd(d, { x = 0, y = 2, z = 0 })
+		t.expect(math.abs(on.z + length) < 1e-6)
+	end)
+
+	t.test("a primed shot picks plants in the teardrop only", function()
+		local mine = { radius = 1, body = {}, drop = drop(1) }
+		local function reached(x: number, z: number): boolean
+			local plant = { key = 1, x = x, y = 2, z = z, radius = 1 }
+			return Aim.reaches(plant, origin, 999, mine)
+		end
+		t.expect(reached(0, -28) and reached(7, -20))
+		t.expect(not reached(0, 10) and not reached(15, -20) and not reached(8, -4))
 	end)
 
 	t.test("the area turns with the plant", function()
@@ -227,7 +306,7 @@ return function(t)
 		end
 	end)
 
-	t.test("shots still go from any part of the body", function()
+	t.test("shots in flight still go from any part of the body", function()
 		local mine = { { x = 0, y = 0, z = -10, radius = 1 } }
 		local body = { { x = 0, y = 0, z = -19, radius = 1 } }
 		local plant = { key = 1, x = 0, y = 0, z = -30, radius = 1, body = body }

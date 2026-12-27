@@ -2911,13 +2911,15 @@ function MapRules.dropSpot(
 	radius: number,
 	tries: number,
 	random: () -> number,
-	reachable: (number, number) -> boolean
+	reachable: (number, number) -> boolean,
+	nearest: number?
 ): (number, number)
 	local limit = map.halfSize - map.edgeMargin
 	local pen = MapRules.cowPenAt(map, x, z)
-	for _ = 1, tries do
+	for try = 1, tries do
 		local angle = random() * math.pi * 2
-		local distance = random() * radius
+		local from = if nearest and try * 3 <= tries * 2 then nearest else 0
+		local distance = from + random() * (radius - from)
 		local sx = math.clamp(x + math.cos(angle) * distance, -limit, limit)
 		local sz = math.clamp(z + math.sin(angle) * distance, -limit, limit)
 		if MapRules.cowPenAt(map, sx, sz) == pen and reachable(sx, sz) then

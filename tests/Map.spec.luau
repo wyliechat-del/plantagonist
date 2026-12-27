@@ -1789,6 +1789,16 @@ return function(t)
 			return false
 		end)
 		t.expect(x == 100 and z == 20)
+		-- Nuts and fruit land away from the plant, or nearer in a tight place.
+		for _ = 1, 200 do
+			local sx, sz = MapRules.dropSpot(Map, 100, 20, 24, 24, math.random, anywhere, 12)
+			local away = math.sqrt((sx - 100) ^ 2 + (sz - 20) ^ 2)
+			t.expect(away >= 12 - 1e-6 and away <= 24 + 1e-6, `{away} studs away`)
+		end
+		local nx, nz = MapRules.dropSpot(Map, 100, 20, 24, 300, math.random, function(x2, z2)
+			return (x2 - 100) ^ 2 + (z2 - 20) ^ 2 < 64
+		end, 12)
+		t.expect(nx ~= 100 or nz ~= 20)
 		-- Not over a pen's fence.
 		local pen = Map.Grassland.cowFields[1]
 		for angle = 0, 350, 10 do

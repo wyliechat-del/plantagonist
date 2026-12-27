@@ -66,6 +66,9 @@ export type Plant = {
 	watchingTree: boolean,
 	flyUntil: number,
 	ballUntil: number,
+	-- A defence's shield ball: the family it stops, and until when.
+	shieldFamily: string?,
+	shieldUntil: number,
 	burstUntil: number,
 	invisibleUntil: number,
 	-- Hiding grass doesn't hide a plant that attacked until this time.
@@ -143,6 +146,13 @@ function Plants.isProtected(plant: Plant, now: number?): boolean
 		or t < plant.ballUntil
 end
 
+-- Whether other players' clicks skip a plant because nothing can hurt it. A
+-- Blowfish ball can be hit: it bounces.
+function Plants.isUntouchable(plant: Plant, now: number?): boolean
+	local t = now or Plants.now()
+	return Plants.isProtected(plant, t) and t >= plant.ballUntil
+end
+
 local function slotIds(plant: Plant): { string }
 	local ids = {}
 	for _, list in { plant.slots.attack, plant.slots.defence } do
@@ -164,7 +174,7 @@ function Plants.sync(plant: Plant)
 	local model = plant.model
 	model:SetAttribute("PlantId", plant.id)
 	model:SetAttribute("PlantLevel", plant.level)
-	model:SetAttribute("Protected", Plants.isProtected(plant))
+	model:SetAttribute("Protected", Plants.isUntouchable(plant))
 	PlantModel.setLabel(model, `{plant.name}\n{info.name}`)
 	PlantModel.showPowerUps(model, slotIds(plant))
 	local player = plant.player
@@ -541,6 +551,8 @@ local function resetTimers(plant: Plant, now: number)
 	plant.holdUntil = 0
 	plant.flyUntil = 0
 	plant.ballUntil = 0
+	plant.shieldFamily = nil
+	plant.shieldUntil = 0
 	plant.burstUntil = 0
 	plant.invisibleUntil = 0
 	plant.grassRevealUntil = 0
@@ -571,6 +583,7 @@ function Plants.respawn(plant: Plant, reason: string, position: Vector3?)
 	applyScale(plant)
 	PlantModel.setInvisible(plant.model, false)
 	PlantModel.setBall(plant.model, false)
+	PlantModel.setShield(plant.model, nil)
 	PlantModel.setSting(plant.model, false)
 	if position then
 		Plants.teleport(plant, position)
@@ -617,6 +630,8 @@ function Plants.register(model: Model, player: Player?, name: string): Plant?
 		wasInAir = false,
 		flyUntil = 0,
 		ballUntil = 0,
+		shieldFamily = nil,
+		shieldUntil = 0,
 		burstUntil = 0,
 		invisibleUntil = 0,
 		grassRevealUntil = 0,

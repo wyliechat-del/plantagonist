@@ -147,11 +147,14 @@ local function primedKind(): string?
 	return kind
 end
 
--- How far the primed ranged power up shoots; nil for bites and melee, which
--- reach your bite area.
+-- How far the primed ranged power up shoots while flying, when it homes in from
+-- any side (from the ground it reaches your teardrop); nil for bites and
+-- melee, which reach your bite area.
 local function primedRange(): number?
 	return if primedKind() == "range"
-		then Bite.rangeStuds(CombatConfig, myLevel()) + plantRadius(myLevel())
+		then Bite.rangeStuds(CombatConfig, myLevel()) * PlantsConfig.guideRangeMultiplier + plantRadius(
+			myLevel()
+		)
 		else nil
 end
 
@@ -166,8 +169,9 @@ local function screenRay(position: Vector2, isTouch: boolean): Ray?
 		else camera:ViewportPointToRay(position.X, position.Y)
 end
 
--- Your own plant: its body, which shoots from any part of it, and for a bite
--- (no `range`) its bite area.
+-- Your own plant: its body, which shoots from any part of it in flight, and
+-- for a bite (no `range`) its bite area, or for a shot from the ground its
+-- teardrop.
 local function myReach(root: BasePart?, range: number?): Aim.Mine?
 	if root == nil then
 		return nil
@@ -177,10 +181,13 @@ local function myReach(root: BasePart?, range: number?): Aim.Mine?
 		radius = plantRadius(level),
 		body = Seedlings.body(root, level),
 		area = if range then nil else Seedlings.biteArea(root, level),
+		drop = if range and player:GetAttribute("FlyingLocal") ~= true
+			then Seedlings.shotDrop(root, level)
+			else nil,
 	}
 end
 
--- What a click at `ray` picks: the target within `range` studs, or with none
+-- What a click at `ray` picks: the target a shot reaches (with a `range`), or
 -- in your bite area, or else what was clicked out of reach, and the world point under the click.
 local function pickAt(
 	ray: Ray,

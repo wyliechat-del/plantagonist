@@ -142,8 +142,7 @@ local REACH_EXTRA = PlantsConfig.hitTolerance / 2
 local function reaches(me: Plants.Plant, prey: Plants.Plant, slot: number?): boolean
 	local id = if slot then me.slots.attack[slot].id else nil
 	if id and PowerUps.kindOf(PowerUpsConfig, id) == "range" then
-		local distance = (prey.root.Position - me.root.Position).Magnitude - Plants.radius(prey)
-		return distance <= Bite.rangeStuds(CombatConfig, me.level)
+		return Combat.dropHoldsPlant(me, prey, 0)
 	end
 	return Combat.areaHoldsPlant(me, prey, REACH_EXTRA)
 end

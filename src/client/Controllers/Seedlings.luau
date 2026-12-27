@@ -42,6 +42,7 @@ local ShrubosaurusModel = require(ReplicatedStorage.Shared.Config.ShrubosaurusMo
 local Snaposaurus = require(ReplicatedStorage.Shared.Config.Snaposaurus)
 local SnaposaurusModel = require(ReplicatedStorage.Shared.Config.SnaposaurusModel)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
+local BiteRules = require(ReplicatedStorage.Shared.Rules.Bite)
 local BudteryxMotion = require(ReplicatedStorage.Shared.Rules.BudteryxMotion)
 local BushiraptorMotion = require(ReplicatedStorage.Shared.Rules.BushiraptorMotion)
 local EvolutionRules = require(ReplicatedStorage.Shared.Rules.Evolution)
@@ -177,6 +178,22 @@ function Seedlings.biteArea(root: BasePart, level: number): Aim.Area
 		Combat.biteAreas[level],
 		scale,
 		Combat.biteHeightStuds + PlantsConfig.radiusAtScale1 * scale,
+		at.X,
+		at.Y,
+		at.Z,
+		look.X,
+		look.Z
+	)
+end
+
+-- Where its shots reach from the ground (Config/Combat.teardrop).
+function Seedlings.shotDrop(root: BasePart, level: number): Aim.Drop
+	local at, look = root.Position, facing(root)
+	return Aim.dropAt(
+		Combat.teardrop,
+		BiteRules.rangeStuds(Combat, level),
+		Combat.biteAreas[level].ahead,
+		PlantsConfig.scaleByLevel[level],
 		at.X,
 		at.Y,
 		at.Z,

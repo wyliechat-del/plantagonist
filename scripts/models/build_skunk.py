@@ -120,7 +120,7 @@ TAIL_DOWN = (2.6, 3.0)               # seconds: starts lowering, down
 TAIL_LIFT = -55                      # degrees about x (up and over the back)
 SPRAY_AT = (0.0, 0.9, 1.3)         # under the tail; the spray goes +z (backwards)
 # Orange puffs (made by the game; the preview draws them the same way).
-# Colour as the skunk power up cloud (PowerUpLooks.skunkCloud), opacity
+# Colour as the skunk power up cloud that builds 22 to 38 had, opacity
 # 0.6 = Roblox Transparency 0.4 (Wylie).
 PUFFS = {
     "colour": [240, 140, 30],

@@ -27,24 +27,25 @@ PowerUps.families = table.freeze({
 	Venom = table.freeze({
 		name = "Venom",
 		colour = table.freeze({ 150, 70, 200 }),
-		-- Target can't use power ups for this long (build 22: the same at
-		-- every level).
-		effect = table.freeze({ lockoutSeconds = 2 }),
+		-- Target can't use power ups for this long (the same at every
+		-- level; 4 s since build 39).
+		effect = table.freeze({ lockoutSeconds = 4 }),
 	}),
 	-- The key stays "BiteAndSlash" so saved codex progress keeps working;
 	-- players see "Slash" (Bite is the normal attack).
 	BiteAndSlash = table.freeze({
 		name = "Slash",
 		colour = table.freeze({ 210, 50, 50 }),
-		-- Multiplies the bite damage. Damage still stops at a level drop.
+		-- Multiplies the plant's normal bite, melee and ranged alike (build
+		-- 39). Damage still stops at a level drop.
 		effect = table.freeze({ damageMultiplier = 2 }),
 	}),
 	Strangle = table.freeze({
 		name = "Strangle",
 		colour = table.freeze({ 240, 140, 30 }),
-		-- Target can't move for this long (build 22: the same at every
-		-- level).
-		effect = table.freeze({ holdSeconds = 2 }),
+		-- Target can't move for this long (the same at every
+		-- level; 4 s since build 39).
+		effect = table.freeze({ holdSeconds = 4 }),
 	}),
 	SpecialMove = table.freeze({
 		name = "Special move",
@@ -53,10 +54,14 @@ PowerUps.families = table.freeze({
 	}),
 })
 
--- Rings a power up attack takes from a plant, by kind, at any level
--- (build 22), times the family's `damageMultiplier` (Slash doubles: Bull
--- ant 4, Snake 2). The normal bite is in Config/Combat.
+-- Rings a Venom or Strangle attack takes from a plant, by kind, at any level
+-- (build 22). Slash takes its `damageMultiplier` times the normal bite
+-- instead, which is in Config/Combat.
 PowerUps.damageByKind = table.freeze({ melee = 2, range = 1 })
+
+-- A defence that blocks an attack puts a shield ball round the plant for this
+-- long. It stops every attack of its family: no damage, no effect (build 39).
+PowerUps.shieldSeconds = 2
 
 PowerUps.creatures = table.freeze({
 	-- Venom
@@ -85,7 +90,7 @@ PowerUps.creatures = table.freeze({
 		size = "Medium",
 	}),
 	-- Bee (boost): the next Venom attack's venom lasts twice as long and
-	-- its sting sticks in the target for `stingSeconds` (build 22).
+	-- its sting sticks in the target for all of it.
 	bee = table.freeze({
 		name = "Bee",
 		showAt = "Head",
@@ -93,7 +98,7 @@ PowerUps.creatures = table.freeze({
 		kind = "boost",
 		territory = "Hills",
 		size = "Medium",
-		effect = table.freeze({ lockoutMultiplier = 2, sticky = true, stingSeconds = 1.5 }),
+		effect = table.freeze({ lockoutMultiplier = 2, sticky = true, stingSeconds = 8 }),
 	}),
 
 	-- Slash
@@ -158,8 +163,8 @@ PowerUps.creatures = table.freeze({
 		territory = "Grassland",
 		size = "Large",
 	}),
-	-- Bombardier beetle (boost): the next Strangle attack also sprays acid,
-	-- which removes the target's oldest power up.
+	-- Bombardier beetle (boost): the next Strangle attack also knocks out all
+	-- of the target's power ups except the newest, which drop as fruit.
 	bombardierBeetle = table.freeze({
 		name = "Bombardier beetle",
 		showAt = "Head",
@@ -167,7 +172,7 @@ PowerUps.creatures = table.freeze({
 		kind = "boost",
 		territory = "Forest",
 		size = "Medium",
-		effect = table.freeze({ removeOldestPowerUp = true }),
+		effect = table.freeze({ keepOnlyNewestPowerUp = true }),
 	}),
 
 	-- Special moves
@@ -191,7 +196,7 @@ PowerUps.creatures = table.freeze({
 		kind = "special",
 		territory = "River",
 		size = "Large",
-		effect = table.freeze({ ballSeconds = 3 }),
+		effect = table.freeze({ ballSeconds = 4 }),
 	}),
 	centipede = table.freeze({
 		moveName = "Dash",
@@ -201,8 +206,8 @@ PowerUps.creatures = table.freeze({
 		kind = "special",
 		territory = "Forest",
 		size = "Small",
-		-- Build 24: 3 s at every level.
-		effect = table.freeze({ speedBurst = 6, speedBurstSeconds = 3 }),
+		-- The same at every level.
+		effect = table.freeze({ speedBurst = 6, speedBurstSeconds = 4 }),
 	}),
 	stickInsect = table.freeze({
 		moveName = "Hide",
@@ -212,8 +217,9 @@ PowerUps.creatures = table.freeze({
 		kind = "special",
 		territory = "Grassland",
 		size = "Small",
-		-- Build 24: 3 s at every level.
-		effect = table.freeze({ invisibleSeconds = 3 }),
+		-- The same at every level. No attack can hit it, not even a shot
+		-- that is already flying.
+		effect = table.freeze({ invisibleSeconds = 4 }),
 	}),
 })
 

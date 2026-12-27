@@ -13,13 +13,17 @@ Pickups.pooLifetime = 90
 -- doesn't swallow its own nuts and fruit straight back.
 Pickups.readyDelay = 1
 
--- Pickups land within this many studs of where they drop.
-Pickups.scatterRadius = 6
+-- Nuts and fruit land between these many studs from where they drop: out of
+-- reach of the plant that lost them and the one that hit it (build 39, Wylie:
+-- at 0 to 6 they were picked up at once).
+Pickups.scatterFrom = 12
+Pickups.scatterRadius = 24
 -- They land inside the arena, where plants can get to them (build 35, Wylie:
 -- some fell over the edge fence): a spot with no wall or pen fence in the
 -- way and no more than `scatterRise` studs over the ground it came from. The
--- best of `scatterTries` random spots, or right where it dropped.
-Pickups.scatterTries = 12
+-- first good one of `scatterTries` random spots; the last third of them may be
+-- nearer than `scatterFrom`, for tight places. Or right where it dropped.
+Pickups.scatterTries = 24
 Pickups.scatterRise = 3
 
 -- Rings for eating a fruit (on top of the power up it carries).

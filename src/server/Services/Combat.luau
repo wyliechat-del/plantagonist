@@ -8,8 +8,6 @@ local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local ServerStorage = game:GetService("ServerStorage")
-local TweenService = game:GetService("TweenService")
 
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
 local CreaturesConfig = require(ReplicatedStorage.Shared.Config.Creatures)
@@ -18,7 +16,6 @@ local Map = require(ReplicatedStorage.Shared.Config.Map)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
-local RainCloudModel = require(ReplicatedStorage.Shared.Config.RainCloudModel)
 local Rings = require(ReplicatedStorage.Shared.Config.Rings)
 local AwardsConfig = require(ReplicatedStorage.Shared.Config.Awards)
 local AwardRules = require(ReplicatedStorage.Shared.Rules.Awards)
@@ -27,7 +24,6 @@ local Bite = require(ReplicatedStorage.Shared.Rules.Bite)
 local Growth = require(ReplicatedStorage.Shared.Rules.Growth)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local HitCheck = require(ReplicatedStorage.Shared.Rules.HitCheck)
-local Motion = require(ReplicatedStorage.Shared.Rules.Motion)
 local PowerUps = require(ReplicatedStorage.Shared.Rules.PowerUps)
 local Slots = require(ReplicatedStorage.Shared.Rules.Slots)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -102,6 +98,29 @@ local function biteArea(plant: Plant, extra: number): Aim.Area
 	)
 end
 
+-- Where a plant's shots reach from the ground (Config/Combat.teardrop), with
+-- `extra` studs all round.
+local function shotDrop(plant: Plant, extra: number): Aim.Drop
+	local at, look = plant.root.Position, facing(plant)
+	return Aim.dropAt(
+		CombatConfig.teardrop,
+		Bite.rangeStuds(CombatConfig, plant.level),
+		CombatConfig.biteAreas[plant.level].ahead,
+		Plants.scale(plant),
+		at.X,
+		at.Y,
+		at.Z,
+		look.X,
+		look.Z,
+		extra
+	)
+end
+
+-- A plant using the Stick Insect: no attack can hit it.
+local function isUnseen(plant: Plant): boolean
+	return plant.model:GetAttribute("Invisible") == true
+end
+
 -- A ball (a creature or cow), or a plant's whole body, for Aim.inArea.
 local function ballAt(position: Vector3, radius: number): Aim.Candidate
 	return { key = nil, x = position.X, y = position.Y, z = position.Z, radius = radius }
@@ -117,6 +136,11 @@ end
 -- or a creature. The bots decide with these.
 function Combat.areaHoldsPlant(attacker: Plant, victim: Plant, extra: number): boolean
 	return Aim.inArea(biteArea(attacker, extra), plantTarget(victim))
+end
+
+-- Whether a plant's shots from the ground reach another plant.
+function Combat.dropHoldsPlant(attacker: Plant, victim: Plant, extra: number): boolean
+	return Aim.inDrop(shotDrop(attacker, extra), plantTarget(victim))
 end
 
 function Combat.areaHolds(
@@ -168,15 +192,23 @@ end
 
 -- Whether an attack can't get to a plant: "far", or "blocked" by rock or a
 -- wall; nil if it can. Bites and melee power ups reach the attacker's bite
--- area. A shot goes `shotRange` studs, from any part of the attacker's body
--- to any part of the victim's (as Aim.reaches does on its screen).
-local function plantOutOfReach(attacker: Plant, victim: Plant, shotRange: number?): string?
+-- area, and shots its teardrop. A shot fired in flight goes `shotRange` studs
+-- to any side, from any part of the attacker's body to any part of the
+-- victim's (as Aim.reaches does on its screen).
+local function plantOutOfReach(
+	attacker: Plant,
+	victim: Plant,
+	forShot: boolean?,
+	shotRange: number?
+): string?
 	local middle = victim.root.Position
 	local body = bodyOf(victim)
 	local near
 	if shotRange then
 		near = gapTo(attacker, middle, Plants.radius(victim)) <= shotRange
 			or Aim.bodyGap(bodyOf(attacker), body) <= shotRange
+	elseif forShot then
+		near = Combat.dropHoldsPlant(attacker, victim, PlantsConfig.hitTolerance)
 	else
 		near = Combat.areaHoldsPlant(attacker, victim, PlantsConfig.hitTolerance)
 	end
@@ -184,7 +216,6 @@ local function plantOutOfReach(attacker: Plant, victim: Plant, shotRange: number
 		return "far"
 	end
 	local from = attacker.root.Position
-	local forShot = shotRange ~= nil
 	if not rockBetween(from, middle, forShot) then
 		return nil
 	end
@@ -372,6 +403,7 @@ local function afterRoar(attacker: Plant, victim: Plant, land: () -> ())
 		end
 		local inReach = victim.alive
 			and victim.root.Parent ~= nil
+			and not isUnseen(victim)
 			and plantOutOfReach(attacker, victim) == nil
 		if inReach and not Plants.isProtected(victim) then
 			land()
@@ -486,8 +518,6 @@ function Combat.bite(attacker: Plant, target: Instance?, point: Vector3?): boole
 	return false
 end
 
--- A power up attack lands on a victim. Defences and the blowfish ball can
--- stop it. Returns true if it hit at all.
 local effectsFolder: Folder
 
 -- A part only for looks: no collisions, clicks or touches.
@@ -500,89 +530,11 @@ local function lookPart(props: { [string]: any }): Part
 	return Util.part(props)
 end
 
--- Skunk: a see-through orange cloud in the rain cloud's shape over the
--- plant (Config/PowerUpLooks.skunkCloud). It stays where it appeared and
--- fades away.
-local function skunkCloud(victim: Plant)
-	local look = PowerUpLooks.skunkCloud
-	local colour = Util.colour(look.colour)
-	local centre = victim.root.Position
-	local width = Plants.radius(victim) * 2 * look.widthShare
-	local cloud = Instance.new("Model")
-	cloud.Name = "SkunkCloud"
-	local source = ServerStorage:FindFirstChild(RainCloudModel.model, true)
-	if source and source:IsA("Model") then
-		local model = source:Clone()
-		local points = {}
-		for _, item in model:GetDescendants() do
-			if
-				item:IsA("LuaSourceContainer") or table.find(RainCloudModel.previewOnly, item.Name)
-			then
-				item:Destroy()
-			elseif item:IsA("BasePart") then
-				item.Anchored = true
-				item.CanCollide = false
-				item.CanQuery = false
-				item.CanTouch = false
-				item.CastShadow = false
-				item.Color = colour
-				item.Material = Enum.Material.SmoothPlastic
-				item.Transparency = look.transparency
-				table.insert(points, { item.Position.X, item.Position.Y, item.Position.Z })
-			end
-		end
-		-- The model's ring of puffs is tipped: turn it flat.
-		local up, middle = Motion.flatTilt(points)
-		local axis = Vector3.new(up[1], up[2], up[3]):Cross(Vector3.yAxis)
-		if axis.Magnitude > 1e-6 then
-			local pivot = Vector3.new(middle[1], middle[2], middle[3])
-			local turn = CFrame.new(pivot)
-				* CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(up[2], -1, 1)))
-				* CFrame.new(-pivot)
-			for _, part in model:GetDescendants() do
-				if part:IsA("BasePart") then
-					part.CFrame = turn * part.CFrame
-				end
-			end
-		end
-		local box, size = model:GetBoundingBox()
-		model.WorldPivot = CFrame.new(box.Position)
-		local across = math.max(size.X, size.Z)
-		if across > 0 then
-			model:ScaleTo(model:GetScale() * width / across)
-		end
-		model:PivotTo(CFrame.new(centre))
-		model.Parent = cloud
-	else
-		for i = 1, look.plainPuffs do
-			local angle = i / look.plainPuffs * math.pi * 2
-			lookPart({
-				Name = "SkunkPuff",
-				Shape = Enum.PartType.Ball,
-				Size = Vector3.one * width * 0.45,
-				Position = centre + Vector3.new(math.cos(angle), 0, math.sin(angle)) * width * 0.25,
-				Color = colour,
-				Material = Enum.Material.SmoothPlastic,
-				Transparency = look.transparency,
-				Parent = cloud,
-			})
-		end
-	end
-	cloud.Parent = effectsFolder
-	task.delay(look.showSeconds, function()
-		for _, part in cloud:GetDescendants() do
-			if part:IsA("BasePart") then
-				TweenService:Create(part, TweenInfo.new(look.fadeSeconds), { Transparency = 1 })
-					:Play()
-			end
-		end
-	end)
-	Debris:AddItem(cloud, look.showSeconds + look.fadeSeconds)
-end
-
+-- A power up attack lands on a victim. Defences and the Blowfish ball can
+-- stop it. Returns true if it hit at all.
 function Combat.powerUpHit(attacker: Plant, victim: Plant, id: string, boost: string?): boolean
 	local now = Plants.now()
-	if not victim.alive or victim == attacker then
+	if not victim.alive or victim == attacker or isUnseen(victim) then
 		return false
 	end
 	if ballBounce(victim, attacker, now) then
@@ -592,28 +544,26 @@ function Combat.powerUpHit(attacker: Plant, victim: Plant, id: string, boost: st
 		return false
 	end
 	local effect = PowerUps.attackEffect(PowerUpsConfig, id, attacker.level, boost)
-	local defenceIndex = Slots.findDefence(victim.slots, function(defenceId)
-		return PowerUps.defenceBlocks(PowerUpsConfig, defenceId, id)
-	end)
 	local name = PowerUpsConfig.creatures[id].name
-	if defenceIndex then
-		local defenceId = Slots.take(victim.slots, "defence", defenceIndex)
-		local defenceName = if defenceId
-			then PowerUpsConfig.creatures[defenceId].name
-			else "defence"
-		Effects.notify(victim.player, `Your {defenceName} blocked a {name}!`, "good")
-		if defenceId == "skunk" then
-			skunkCloud(victim)
+	local family = PowerUps.familyOf(PowerUpsConfig, id)
+	local shielded = now < victim.shieldUntil and victim.shieldFamily == family
+	if not shielded then
+		local index = Slots.findDefence(victim.slots, function(defenceId)
+			return PowerUps.defenceBlocks(PowerUpsConfig, defenceId, id)
+		end)
+		local defenceId = if index then Slots.take(victim.slots, "defence", index) else nil
+		if defenceId then
+			shielded = true
+			victim.shieldFamily = family
+			victim.shieldUntil = now + PowerUpsConfig.shieldSeconds
+			PlantModel.setShield(victim.model, family)
+			local defenceName = PowerUpsConfig.creatures[defenceId].name
+			Effects.notify(victim.player, `Your {defenceName} blocked a {name}!`, "good")
+			Plants.sync(victim)
 		end
-		Effects.notify(
-			attacker.player,
-			`{victim.name}'s {defenceName} blocked your {name}.`,
-			"info"
-		)
-		Plants.sync(victim)
-		if not CombatConfig.defenceBlocksBiteDamage then
-			Combat.bitePlant(attacker, victim, 1, `blocked_{id}`)
-		end
+	end
+	if shielded then
+		Effects.notify(attacker.player, `{victim.name}'s shield blocked your {name}.`, "info")
 		return true
 	end
 	if effect.lockoutSeconds > 0 then
@@ -632,17 +582,14 @@ function Combat.powerUpHit(attacker: Plant, victim: Plant, id: string, boost: st
 			"bad"
 		)
 	end
-	if effect.removeOldestPowerUp then
-		local slotType, index = Slots.oldest(victim.slots)
-		if slotType and index then
-			local removed = Slots.take(victim.slots, slotType, index)
-			if removed then
-				Effects.notify(
-					victim.player,
-					`Acid spray melted your {PowerUpsConfig.creatures[removed].name}!`,
-					"bad"
-				)
-			end
+	if effect.keepOnlyNewestPowerUp then
+		local removed = Slots.keepNewest(victim.slots)
+		if #removed > 0 then
+			Effects.sound("plantDrop", victim.root.Position)
+			Effects.notify(victim.player, "You dropped all but your newest power up!", "bad")
+		end
+		for _, lost in removed do
+			Pickups.dropFruit(victim.root.Position, lost)
 		end
 	end
 	Combat.bitePlant(attacker, victim, effect.damageMultiplier, id, effect.damage)
@@ -725,8 +672,8 @@ local function splat(position: Vector3, normal: Vector3)
 	Debris:AddItem(part, look.splatSeconds)
 end
 
--- Fires at `target`, or flat toward `point` (where the player clicked), or
--- straight ahead.
+-- Fires at `target`, or flat toward `point` (where the player clicked) as far
+-- as the teardrop goes that way, or straight ahead.
 local function fireProjectile(
 	attacker: Plant,
 	id: string,
@@ -737,10 +684,8 @@ local function fireProjectile(
 	local start = attacker.root.Position + Vector3.new(0, 2 * Plants.scale(attacker), 0)
 	local now = Plants.now()
 	local flying = now < attacker.flyUntil
-	local range = Bite.rangeStuds(CombatConfig, attacker.level)
 	local homing: Plant? = nil
 	if flying then
-		range *= PlantsConfig.guideRangeMultiplier
 		homing = target
 		if homing == nil and point then
 			-- Guided: the plant nearest the click, if one is close to it.
@@ -755,13 +700,22 @@ local function fireProjectile(
 			end
 		end
 	end
+	local towards = if target
+		then bodyCentre(target)
+		else point or start + facing(attacker) * MISS_AHEAD
+	local spot = Aim.dropEnd(shotDrop(attacker, 0), { x = towards.X, y = start.Y, z = towards.Z })
+	local reachEnd = Vector3.new(spot.x, spot.y, spot.z)
 	local aim = if target
 		then bodyCentre(target)
 		elseif homing then bodyCentre(homing)
 		elseif point and flying then point
-		elseif point then Vector3.new(point.X, start.Y, point.Z)
-		else start + attacker.root.CFrame.LookVector * 10
+		else reachEnd
 	local direction = aim - start
+	-- From the ground it goes to the end of the teardrop, or to the middle of a
+	-- long target that only just reaches in.
+	local range = if flying
+		then Bite.rangeStuds(CombatConfig, attacker.level) * PlantsConfig.guideRangeMultiplier
+		else math.max((reachEnd - start).Magnitude, if target then direction.Magnitude else 0)
 	direction = if direction.Magnitude > 0.01
 		then direction.Unit
 		else attacker.root.CFrame.LookVector
@@ -809,7 +763,7 @@ local function stepProjectiles(dt: number)
 	for index = #projectiles, 1, -1 do
 		local shot = projectiles[index]
 		local homing = shot.homing
-		if homing and homing.alive and homing.root.Parent then
+		if homing and homing.alive and homing.root.Parent and not isUnseen(homing) then
 			local towards = bodyCentre(homing) - shot.part.Position
 			if towards.Magnitude > 0.01 then
 				shot.velocity = towards.Unit * shot.velocity.Magnitude
@@ -825,7 +779,7 @@ local function stepProjectiles(dt: number)
 		shot.part.CFrame = CFrame.lookAt(position, position + step)
 		local hit: Plant? = nil
 		for _, plant in plants do
-			if plant == shot.owner then
+			if plant == shot.owner or isUnseen(plant) then
 				continue
 			end
 			-- Round its middle, or anywhere on its body.
@@ -950,8 +904,11 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 			Combat.powerUpHit(plant, struck, id, boost)
 		end
 	elseif kind == "range" then
-		local range = Bite.rangeStuds(CombatConfig, plant.level) + PlantsConfig.hitTolerance
-		if victim and plantOutOfReach(plant, victim, range) ~= nil then
+		local range = if now < plant.flyUntil
+			then Bite.rangeStuds(CombatConfig, plant.level) * PlantsConfig.guideRangeMultiplier
+				+ PlantsConfig.hitTolerance
+			else nil
+		if victim and plantOutOfReach(plant, victim, true, range) ~= nil then
 			victim = nil
 		end
 		fireProjectile(plant, id, victim, boost, point)

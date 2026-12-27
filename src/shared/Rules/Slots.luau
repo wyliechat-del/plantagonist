@@ -117,19 +117,27 @@ function Slots.count(slots: Slots): number
 	return total
 end
 
--- The oldest power up in any slot, as (slotType, index), or nil when empty.
-function Slots.oldest(slots: Slots): (SlotType?, number?)
-	local bestType: SlotType? = nil
-	local bestIndex: number? = nil
-	local bestOrder = math.huge
-	for _, slotType: SlotType in { "attack", "defence" } :: { SlotType } do
-		for index, slot in slots[slotType] do
-			if slot.id and slot.order < bestOrder then
-				bestType, bestIndex, bestOrder = slotType, index, slot.order
+-- Empties every slot but the one with the newest power up (which keeps its
+-- boost). Returns what the others held, oldest first.
+function Slots.keepNewest(slots: Slots): { string }
+	local loaded: { Slot } = {}
+	for _, list in { slots.attack, slots.defence } do
+		for _, slot in list do
+			if slot.id then
+				table.insert(loaded, slot)
 			end
 		end
 	end
-	return bestType, bestIndex
+	table.sort(loaded, function(a, b)
+		return a.order < b.order
+	end)
+	table.remove(loaded)
+	local removed = {}
+	for _, slot in loaded do
+		table.insert(removed, slot.id :: string)
+		slot.id, slot.order, slot.boost = nil, 0, nil
+	end
+	return removed
 end
 
 -- The most recently added attack power up (kept on respawn), or nil.

@@ -82,7 +82,8 @@ local function landingSpot(origin: Vector3): Vector3
 			local way = Vector3.new(sx - origin.X, 0, sz - origin.Z)
 			return way.Magnitude < 0.01
 				or workspace:Raycast(origin, way, MapBuilder.shotParams()) == nil
-		end
+		end,
+		PickupsConfig.scatterFrom
 	)
 	return Vector3.new(x, groundUnder(x, origin.Y, z), z)
 end

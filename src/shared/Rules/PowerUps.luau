@@ -2,11 +2,12 @@
 	What each power up does when used. Takes `Config/PowerUps.luau` as
 	`powerUps`.
 
-	Attack power ups ("melee" and "range") hit a target, take
-	`damageByKind` rings (times any `damageMultiplier`) and apply their
-	effect. "special" power ups
-	act on the user. "defence" power ups sit in defence slots and block one
-	power up attack of their own family, then are used up. Defences never
+	Attack power ups ("melee" and "range") hit a target, take `damageByKind`
+	rings (or, for Slash, `damageMultiplier` times the normal bite) and apply
+	their effect. "special" power ups
+	act on the user. "defence" power ups sit in defence slots and block
+	power up attacks of their own family for `shieldSeconds` from the first
+	one, then are used up. Defences never
 	block the basic bite. "boost" power ups ride on an attack of their family
 	and change what it does once.
 ]]
@@ -15,10 +16,10 @@ local PowerUps = {}
 
 export type AttackEffect = {
 	damageMultiplier: number,
-	damage: number, -- rings taken from a plant (kind's damage times the multiplier)
+	damage: number?, -- rings taken from a plant; nil: the multiplier times a normal bite
 	lockoutSeconds: number, -- target can't use power ups
 	holdSeconds: number, -- target can't move
-	removeOldestPowerUp: boolean,
+	keepOnlyNewestPowerUp: boolean, -- the target loses its other power ups
 	sticky: boolean, -- show a sting stuck in the target
 	stingSeconds: number, -- how long the sting stays
 }
@@ -93,11 +94,11 @@ function PowerUps.attackEffect(
 	local perKind = powerUps.damageByKind and powerUps.damageByKind[PowerUps.kindOf(powerUps, id)]
 	local result: AttackEffect = {
 		damageMultiplier = multiplier,
-		damage = (perKind or 0) * multiplier,
+		damage = if effect.damageMultiplier then nil else perKind or 0,
 		lockoutSeconds = (effect.lockoutSeconds or 0)
 			+ (effect.lockoutSecondsPerLevel or 0) * attackerLevel,
 		holdSeconds = (effect.holdSeconds or 0) + (effect.holdSecondsPerLevel or 0) * attackerLevel,
-		removeOldestPowerUp = effect.removeOldestPowerUp == true,
+		keepOnlyNewestPowerUp = effect.keepOnlyNewestPowerUp == true,
 		sticky = effect.sticky == true,
 		stingSeconds = effect.stingSeconds or 0,
 	}
@@ -106,7 +107,8 @@ function PowerUps.attackEffect(
 		result.lockoutSeconds *= boost.lockoutMultiplier or 1
 		result.sticky = result.sticky or boost.sticky == true
 		result.stingSeconds = math.max(result.stingSeconds, boost.stingSeconds or 0)
-		result.removeOldestPowerUp = result.removeOldestPowerUp or boost.removeOldestPowerUp == true
+		result.keepOnlyNewestPowerUp = result.keepOnlyNewestPowerUp
+			or boost.keepOnlyNewestPowerUp == true
 	end
 	return result
 end

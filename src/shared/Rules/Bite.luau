@@ -25,8 +25,8 @@ function Bite.damage(combat: any, attackerLevel: number, multiplier: number?): n
 end
 
 -- `victimFloor` is the ring count the victim drops to when it loses a level.
--- `fixedDamage` (power up attacks since build 22) replaces the level based
--- bite damage.
+-- `fixedDamage` (Venom and Strangle attacks) replaces the level based bite
+-- damage.
 function Bite.resolve(
 	combat: any,
 	attackerLevel: number,
@@ -100,8 +100,9 @@ function Bite.escapeUntil(combat: any, now: number): number
 	return now + combat.escapeSeconds
 end
 
+-- How long the teardrop that ranged power ups reach is at a level.
 function Bite.rangeStuds(combat: any, level: number): number
-	return combat.rangeBaseStuds + combat.rangeStudsPerLevel * level
+	return combat.biteAreas[level].front * combat.teardrop.lengthInFronts
 end
 
 -- Seconds a projectile takes to cover `distance` studs.

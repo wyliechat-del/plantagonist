@@ -99,14 +99,25 @@ return function(t)
 		t.expect(Bite.canBite(Combat, 21.5, nil, safeUntil))
 	end)
 
-	t.test("range is the same for every level", function()
-		t.expectEqual(Bite.rangeStuds(Combat, 1), 150)
-		t.expectEqual(Bite.rangeStuds(Combat, 6), 150)
-		-- A full range shot takes 4 seconds (build 18).
-		t.expectEqual(Bite.flightSeconds(Combat, 150), 4)
+	t.test("shots reach 3 times as far as a bite's front", function()
+		for level, studs in { 30, 33, 36, 45, 54, 60 } do
+			t.expectEqual(Bite.rangeStuds(Combat, level), studs)
+		end
+		t.expectEqual(Bite.flightSeconds(Combat, 37.5), 1)
 	end)
 
-	t.test("power up hits take a fixed number of rings at any level", function()
+	t.test("slash takes twice a normal bite and stops at the level drop", function()
+		local result = Bite.resolve(Combat, 6, 50, 30, 2, nil)
+		t.expectEqual(result.taken, 12)
+		t.expectEqual(result.toBiter, 6)
+		result = Bite.resolve(Combat, 1, 50, 30, 2, nil)
+		t.expectEqual(result.taken, 2)
+		result = Bite.resolve(Combat, 6, 35, 30, 2, nil)
+		t.expectEqual(result.taken, 5)
+		t.expectEqual(result.toBiter, 3, "half, rounded up")
+	end)
+
+	t.test("venom and strangle take a fixed number of rings at any level", function()
 		local result = Bite.resolve(Combat, 6, 50, 30, 2, 4)
 		t.expectEqual(result.taken, 4)
 		result = Bite.resolve(Combat, 1, 50, 30, nil, 1)
