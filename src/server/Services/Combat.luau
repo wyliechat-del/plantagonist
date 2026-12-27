@@ -807,10 +807,11 @@ local function useSpecial(plant: Plant, id: string, now: number)
 	if effect.ballSeconds > 0 then
 		plant.ballUntil = now + effect.ballSeconds
 		-- It bounces only when something hits it (ballBounce).
-		PlantModel.setBall(plant.model, true)
+		PlantModel.startLook(plant.model, "Ball", now, effect.ballSeconds)
 	end
 	if effect.speedBurstSeconds > 0 then
 		plant.burstUntil = now + effect.speedBurstSeconds
+		PlantModel.startLook(plant.model, "Dash", now, effect.speedBurstSeconds)
 	end
 	if effect.invisibleSeconds > 0 then
 		plant.invisibleUntil = now + effect.invisibleSeconds

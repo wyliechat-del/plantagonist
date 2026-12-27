@@ -135,6 +135,9 @@ type State = {
 	throwSide: Side,
 	-- Where the arms that throw and the main head are, from the root part.
 	hands: { [Side]: Vector3 },
+	-- Where its feet are now, and the ground under it, from its root part.
+	feet: { Vector3 },
+	ground: Vector3,
 	head: CFrame?,
 	-- Waiting for its starting animation: held in the first pose.
 	waiting: boolean,
@@ -596,6 +599,8 @@ local function newState(character: Model): State
 		throwAt = nil,
 		throwSide = "R",
 		hands = {},
+		feet = {},
+		ground = Vector3.zero,
 		head = nil,
 		last = nil,
 		speed = Vector3.zero,
@@ -1130,6 +1135,14 @@ local function animate(state: State, dt: number, isMine: boolean)
 			state.hands[side] = fromRoot * ((hand.p :: any) * units + lift)
 		end
 	end
+	table.clear(state.feet)
+	for _, name in PowerUpLooks.dash.feet[level] or {} do
+		local foot = poses[name]
+		if foot then
+			table.insert(state.feet, fromRoot * ((foot.p :: any) * units + lift))
+		end
+	end
+	state.ground = fromRoot * lift
 	local main = poses.Head
 	if main then
 		state.head = fromRoot
@@ -1398,6 +1411,20 @@ function Seedlings.hand(model: Model, side: Side): Vector3?
 		return nil
 	end
 	return state.root.CFrame:PointToWorldSpace(state.hands[side])
+end
+
+-- Where its feet are now, and the ground under its middle.
+function Seedlings.feet(model: Model): ({ Vector3 }, Vector3?)
+	local state = states[model]
+	if state == nil or state.root == nil then
+		return {}, nil
+	end
+	local at = state.root.CFrame
+	local feet = {}
+	for _, foot in state.feet do
+		table.insert(feet, at:PointToWorldSpace(foot))
+	end
+	return feet, at:PointToWorldSpace(state.ground)
 end
 
 -- Its main head now, how many studs one of its model's units is, and the level

@@ -47,12 +47,17 @@ const VIEWS = {
   22: { azimuth: 68, elevation: 9, distance: 45, aim: [0, 4.6, -13], wide: 16, sun: [-5, -9, 17] },
   // The specials: hit in the ball and bounced away, and the dash.
   23: { azimuth: 68, elevation: 9, distance: 60, aim: [0, 5, -20], wide: 26, sun: [-5, -9, 17] },
-  0: { azimuth: 62, elevation: 10, distance: 17, aim: [0, 2.2, 0], wide: 8, sun: [-5, -9, 17] },
+  0: { azimuth: 62, elevation: 10, distance: 22, aim: [0, 2, 2.2], wide: 9, sun: [-5, -9, 17] },
   9: { azimuth: 62, elevation: 8, distance: 34, aim: [0, 5.7, -7], wide: 12, sun: [-5, -9, 17] },
+};
+// The dash is filmed from further off for a bigger plant.
+const view = ({ gap, zoom = 1 }) => {
+  const v = VIEWS[gap];
+  return { ...v, distance: v.distance * zoom, aim: v.aim.map((x) => x * zoom), wide: v.wide * zoom, sun: v.sun.map((x) => x * zoom) };
 };
 const files = [];
 for (const [i, f] of frames.entries()) {
-  const url = await page.evaluate(([p, v]) => window.frame(p, v), [f, VIEWS[f.gap]]);
+  const url = await page.evaluate(([p, v]) => window.frame(p, v), [f, view(f)]);
   const file = join(dir, `${String(i).padStart(3, "0")}.jpg`);
   writeFileSync(file, Buffer.from(url.split(",")[1], "base64"));
   files.push(file);

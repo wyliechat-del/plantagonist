@@ -1,6 +1,7 @@
 --[[
-	Draws the Venom, Slash and Strangle families and every defence's shield
-	(Rules/VenomLook, SlashLook and StrangleLook, the same code that films the
+	Draws the Venom, Slash and Strangle families, every defence's shield, the
+	Blowfish's ball and the Centipede's lightning (Rules/VenomLook, SlashLook,
+	StrangleLook and DashLook, the same code that films the
 	previews), on every player's own screen.
 
 	- The server flies an unseen shot with its family's `tag` (PowerUpLooks),
@@ -9,7 +10,7 @@
 	  screen shows it. Venom and blades end in a splash where the shot ended.
 	  The blades of a shot whose attribute `Returns` is set then fly back to the
 	  arm. `Boosted` vines are orange.
-	- What sits on a plant (clouds, splash, sting, vines, shield) comes
+	- What sits on a plant (clouds, splash, sting, vines, shield, ball, dash) comes
 	  from the attributes of its model: `CloudAt`, `CloudFor` and so on (server
 	  PlantModel.startLook).
 ]]
@@ -24,6 +25,7 @@ local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local PowerUps = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
+local DashLook = require(ReplicatedStorage.Shared.Rules.DashLook)
 local SlashLook = require(ReplicatedStorage.Shared.Rules.SlashLook)
 local StrangleLook = require(ReplicatedStorage.Shared.Rules.StrangleLook)
 local VenomLook = require(ReplicatedStorage.Shared.Rules.VenomLook)
@@ -36,6 +38,7 @@ local LOOK = PowerUpLooks.venom
 local SLASH = PowerUpLooks.slash
 local STRANGLE = PowerUpLooks.strangle
 local SHIELD = PowerUpLooks.shield
+local DASH = PowerUpLooks.dash
 local player = Players.LocalPlayer
 
 type Kind = "venom" | "blades" | "vines"
@@ -80,10 +83,12 @@ local function newPart(kind: string): BasePart
 		part.Shape = Enum.PartType.Ball
 		part.Material = Enum.Material.ForceField
 	else
-		part.Material = Enum.Material.SmoothPlastic
+		part.Material = if kind == "bolt" then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		-- Meshes, as a ball part can't be flat.
 		local mesh = Instance.new("SpecialMesh")
-		mesh.MeshType = if kind == "rod" then Enum.MeshType.Cylinder else Enum.MeshType.Sphere
+		mesh.MeshType = if kind == "rod" or kind == "bolt"
+			then Enum.MeshType.Cylinder
+			else Enum.MeshType.Sphere
 		mesh.Parent = part
 	end
 	part.Parent = workspace.CurrentCamera
@@ -112,7 +117,7 @@ local function draw(piece: any)
 		local up = if math.abs(along.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
 		frame = CFrame.lookAt(at, at + along, piece.up or up)
 	end
-	if kind == "rod" then
+	if kind == "rod" or kind == "bolt" then
 		-- A cylinder lies along its x.
 		part.Size = Vector3.new(size.z, size.y, size.x)
 		part.CFrame = frame * CFrame.Angles(0, math.rad(90), 0)
@@ -191,6 +196,33 @@ local function plantModels(): { Model }
 	return list
 end
 
+-- Where each dashing plant went, for its trail.
+local trails: { [Model]: { DashLook.Spot } } = setmetatable({}, { __mode = "k" }) :: any
+
+-- The lightning of a dash: at the feet while it lasts, and the trail behind.
+local function drawDash(model: Model, scale: number, now: number)
+	local dash, dashFor = timesOf(model, "Dash", now)
+	local spots = trails[model]
+	if dash == nil and spots == nil then
+		return
+	end
+	local feet, ground = Seedlings.feet(model)
+	if ground == nil then
+		return
+	end
+	if spots == nil then
+		spots = {}
+		trails[model] = spots
+	end
+	DashLook.follow(DASH, scale, spots, ground :: any, now, dash ~= nil)
+	drawAll(DashLook.trail(DASH, scale, spots, now))
+	if dash then
+		drawAll(DashLook.sparks(DASH, scale, feet :: any, ground.Y, dash, dashFor))
+	elseif #spots == 0 then
+		trails[model] = nil
+	end
+end
+
 -- What sits on one plant.
 local function drawPlant(model: Model, now: number)
 	local root = rootOf(model)
@@ -252,6 +284,13 @@ local function drawPlant(model: Model, now: number)
 		local middle, size = shieldOf(root, level)
 		drawAll(VenomLook.shield(SHIELD, family.colour, middle, size, shield, shieldFor))
 	end
+	local ball, ballFor = timesOf(model, "Ball", now)
+	if ball then
+		local colour = PowerUps.families.SpecialMove.colour
+		local middle, size = shieldOf(root, level)
+		drawAll(VenomLook.shield(SHIELD, colour, middle, size, ball, ballFor))
+	end
+	drawDash(model, scale, now)
 end
 
 local function startStream(shot: Instance, kind: Kind)
@@ -288,11 +327,12 @@ local function startStream(shot: Instance, kind: Kind)
 	}
 end
 
--- How far along a stream the ball of a shield is, if one is in its way.
+-- How far along a stream a shield or a Blowfish's ball is, if one is in its way.
 local function shieldInWay(stream: Stream, models: { Model }, now: number): number?
 	for _, model in models do
 		local root = rootOf(model)
-		if model == stream.owner or root == nil or timesOf(model, "Shield", now) == nil then
+		local round = timesOf(model, "Shield", now) or timesOf(model, "Ball", now)
+		if model == stream.owner or root == nil or round == nil then
 			continue
 		end
 		local middle, size = shieldOf(root, levelOf(model))

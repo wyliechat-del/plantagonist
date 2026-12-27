@@ -25,7 +25,6 @@ local Budteryx = require(ReplicatedStorage.Shared.Config.Budteryx)
 local BudteryxModel = require(ReplicatedStorage.Shared.Config.BudteryxModel)
 local Deciduodocus = require(ReplicatedStorage.Shared.Config.Deciduodocus)
 local Plants = require(ReplicatedStorage.Shared.Config.Plants)
-local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local PowerUps = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Saplodocus = require(ReplicatedStorage.Shared.Config.Saplodocus)
 local SaplodocusModel = require(ReplicatedStorage.Shared.Config.SaplodocusModel)
@@ -594,48 +593,11 @@ function PlantModel.setHidden(character: Model, on: boolean)
 	end
 end
 
--- A see-through ball round the plant (Config/PowerUpLooks.ball), replacing
--- the one of that name; with no colour it only goes.
-local function setRoundBall(character: Model, name: string, colour: any?)
-	local existing = character:FindFirstChild(name)
-	if existing then
-		existing:Destroy()
-	end
-	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if colour == nil or root == nil then
-		return
-	end
-	local look = PowerUpLooks.ball
-	local scale = character:GetScale()
-	local ball = Util.part({
-		Name = name,
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.one * look.size * scale,
-		Color = Util.colour(colour),
-		Transparency = look.transparency,
-		Material = Enum.Material.ForceField,
-		Anchored = false,
-		CanCollide = false,
-		CanQuery = false,
-		CanTouch = false,
-		Massless = true,
-		CFrame = root.CFrame * CFrame.new(0, look.up * scale, 0),
-		Parent = character,
-	})
-	weldTo(ball, root)
-end
-
--- The Blowfish's ball.
-function PlantModel.setBall(character: Model, on: boolean)
-	local colour = PowerUps.families.SpecialMove.colour
-	setRoundBall(character, "BlowfishBall", if on then colour else nil)
-end
-
 -- Looks that every player's screen draws on a plant (client AttackLooks), told
 -- to it with attributes: from `start` (server time) for `seconds`. `value` is
 -- the shield's family, where a splash hit (from the root part), or whether vines
 -- are boosted.
-local LOOKS = { "Cloud", "RedCloud", "Splash", "Sting", "Shield", "Vines" }
+local LOOKS = { "Cloud", "RedCloud", "Splash", "Sting", "Shield", "Vines", "Ball", "Dash" }
 
 function PlantModel.startLook(
 	character: Model,

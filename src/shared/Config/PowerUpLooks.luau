@@ -6,8 +6,6 @@
 local PowerUpLooks = {}
 
 -- The Blowfish's ball, `size` studs across at scale 1.
-PowerUpLooks.ball = table.freeze({ size = 7, up = 1, transparency = 0.5 })
-
 -- A defence's shield ball popping up round the whole plant, and going: at
 -- least `least` times the plant's height across, and `margin` times what its
 -- body needs.
@@ -39,6 +37,27 @@ PowerUpLooks.dash = table.freeze({
 	thick = 0.27,
 	low = 0.15,
 	high = 0.9,
+	-- The trail behind the plant: how long it stays, how far apart the places
+	-- are that it goes over, and its jagged lines: how many, how far apart,
+	-- and how far they swing to the sides and up.
+	trail = table.freeze({
+		seconds = 0.2,
+		secondsPerScale = 0.3,
+		gap = 1,
+		lines = 2,
+		wide = 1.3,
+		swing = 0.75,
+		high = 0.7,
+	}),
+	-- The bones the bolts spring from, for the looks of levels 1 to 6.
+	feet = table.freeze({
+		table.freeze({ "LegR14", "LegL14" }),
+		table.freeze({ "LegR12", "LegL12" }),
+		table.freeze({ "LegR12", "LegL12" }),
+		table.freeze({ "LegR11", "HindL11", "LegL11", "HindR11" }),
+		table.freeze({ "FootR", "FootL" }),
+		table.freeze({ "FootR", "FootL" }),
+	}),
 })
 
 -- The Venom family (build 41, Wylie's chart), drawn by Rules/VenomLook. Sizes

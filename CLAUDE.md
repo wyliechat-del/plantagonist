@@ -104,6 +104,9 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   `strangle.heads`: change those with a look's shape. The server only
   says what is on a plant since when (`PlantModel.startLook`, attributes such
   as `SplashAt`) and flies an unseen shot.
+- The Blowfish's ball is the `Ball` look (drawn like a shield) and the
+  Centipede's lightning the `Dash` look: `Rules/DashLook`, with the bones it
+  springs from in `PowerUpLooks.dash.feet`; its trail is kept on each screen.
 - What can be aimed at on a plant is `Plants.bodies` (balls per level over its
   look's body, neck and head); change it when a look changes shape. Bites
   and melee power ups reach an oval on the ground per level that turns with

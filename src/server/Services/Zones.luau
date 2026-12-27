@@ -106,10 +106,6 @@ local function step()
 		then
 			PlantModel.setInvisible(model, false)
 		end
-		if plant.ballUntil > 0 and now >= plant.ballUntil then
-			plant.ballUntil = 0
-			PlantModel.setBall(model, false)
-		end
 		if plant.shieldUntil > 0 and now >= plant.shieldUntil then
 			plant.shieldUntil = 0
 			plant.shieldFamily = nil

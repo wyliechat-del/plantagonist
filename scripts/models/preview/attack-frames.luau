@@ -114,7 +114,9 @@ local function matrices(bones: any): { [string]: { number } }
 	return out
 end
 
-if LEVEL > 1 then
+if LEVEL > 1 and FAMILY == "Special" then
+	SCENES = { { name = `Centipede Dash Level {LEVEL}`, kind = "dash", gap = 0, length = 5 } }
+elseif LEVEL > 1 then
 	local gap = if LEVEL < 5 then 28 else 40
 	SCENES = { { name = `{FAMILY} Level {LEVEL}`, kind = "boost", gap = gap, length = 2.9 } }
 end
@@ -126,6 +128,7 @@ for index, scene in SCENES do
 	local puff, dash = scene.kind == "puff", scene.kind == "dash"
 	-- How far the dash has run.
 	local ran = 0
+	local spots: { Dash.Spot } = {}
 	local face = vector.create(0, 0, -scene.gap)
 	local body = face + vector.create(0, Plants.bodies[3][1].up * VICTIM, 0)
 	local tall = Plants.heightAtScale1 * VICTIM
@@ -151,6 +154,7 @@ for index, scene in SCENES do
 			local units = if on then burst.speedBurst else Levels.list[LEVEL].speed
 			speed = units * Levels.studsPerSpeedUnit
 			ran += speed * DT
+			Dash.follow(Looks.dash, ATTACKER, spots, vector.create(0, 0, -ran), t, on)
 		end
 		local bite
 		if since >= 0 and not dash and (FAMILY == "Venom" or puff or scene.kind == "melee") then
@@ -161,7 +165,18 @@ for index, scene in SCENES do
 			bite = Motion.bite(SeedlingConfig.bite, soil, target, 0.3, biteTime(scene.kind, since))
 		end
 		local pose = if Attacker
-			then Attacker.game(Motion, AttackerConfig, mineState, DT, 0, 1, false, 0, nil, 0)
+			then Attacker.game(
+				Motion,
+				AttackerConfig,
+				mineState,
+				DT,
+				speed / MINE,
+				1,
+				false,
+				0,
+				nil,
+				0
+			)
 			else Motion.game(SeedlingConfig, mineState, DT, speed / MINE, 1, false, 0)
 		if FAMILY == "Slash" and scene.kind ~= "melee" then
 			pose.throwR, pose.throwOpenR = Slash.throw(Looks.slash, LEVEL, since)
@@ -220,7 +235,16 @@ for index, scene in SCENES do
 		end
 		local away = vector.zero
 		if dash then
-			local feet = { bones.LegR14.p * MINE, bones.LegL14.p * MINE }
+			local feet = {}
+			for _, name in Looks.dash.feet[LEVEL] do
+				table.insert(feet, bones[name].p * MINE)
+			end
+			-- The ground runs by under the plant, and the trail with it.
+			local slid = vector.create(0, 0, ran)
+			for _, piece in Dash.trail(Looks.dash, ATTACKER, spots, t) do
+				piece.p += slid
+				table.insert(pieces, piece :: any)
+			end
 			local lasts = PowerUps.creatures.centipede.effect.speedBurstSeconds
 			add(Dash.sparks(Looks.dash, ATTACKER, feet, 0, since, lasts) :: any)
 		elseif puff then
@@ -402,6 +426,7 @@ for index, scene in SCENES do
 			shardFade = 0,
 			scale = MINE,
 			place = { 0, 0, 0 },
+			zoom = if dash then ATTACKER / Plants.scaleByLevel[1] else nil,
 			slide = ran % SLIDE,
 			other = if dash
 				then nil
