@@ -526,7 +526,7 @@ local function lookPart(props: { [string]: any }): Part
 	return Util.part(props)
 end
 
--- What a venom attack leaves on its victim (client VenomLooks): the sting of a
+-- What a venom attack leaves on its victim (client AttackLooks): the sting of a
 -- boost, the splash of a shot where it hit, or else a cloud.
 local function showVenom(victim: Plant, effect: any, now: number, hitAt: Vector3?)
 	local model = victim.model
@@ -593,6 +593,10 @@ function Combat.powerUpHit(
 		end
 		showVenom(victim, effect, now, hitAt)
 	end
+	if family == "BiteAndSlash" and hitAt == nil then
+		local start = now + PowerUpLooks.venom.landSeconds
+		PlantModel.startLook(victim.model, "RedCloud", start, PowerUpLooks.slash.cloudSeconds)
+	end
 	if effect.holdSeconds > 0 then
 		victim.holdUntil = math.max(victim.holdUntil, now + effect.holdSeconds)
 		Effects.notify(
@@ -616,9 +620,9 @@ function Combat.powerUpHit(
 	return true
 end
 
--- Ranged power ups fly at the projectile speed and can be dodged: a ball,
--- the Wasp's purple squirt, or (Snake, Chameleon) an invisible tip that
--- tongues or tendrils stretch to from the plant's mouth.
+-- Ranged power ups fly at the projectile speed and can be dodged. The shot is
+-- unseen: each player's screen draws the Wasp's venom, the Snake's blades or
+-- the Chameleon's tendrils to it.
 type Shot = {
 	part: BasePart,
 	owner: Plant,
@@ -682,7 +686,10 @@ local function fireProjectile(
 		else attacker.root.CFrame.LookVector
 	local creature = PowerUpsConfig.creatures[id]
 	local strandLook = PowerUpLooks.strands[id]
-	local isVenom = creature.family == "Venom"
+	local familyLook = if creature.family == "Venom"
+		then PowerUpLooks.venom
+		elseif creature.family == "BiteAndSlash" then PowerUpLooks.slash
+		else nil
 	local part = lookPart({
 		Name = `Projectile_{id}`,
 		Shape = Enum.PartType.Ball,
@@ -690,21 +697,24 @@ local function fireProjectile(
 		CFrame = CFrame.lookAt(start, start + direction),
 		Color = Util.colour(PowerUpsConfig.families[creature.family].colour),
 		Material = Enum.Material.Neon,
-		-- Tongues, tendrils and venom show instead of the ball.
-		Transparency = if strandLook or isVenom then 1 else 0,
+		-- Venom, blades and tendrils show instead of the ball.
+		Transparency = if strandLook or familyLook then 1 else 0,
 		Parent = projectileFolder,
 	})
-	if strandLook or isVenom then
-		-- Each player's screen draws the tongue, tendrils or venom from the
-		-- plant's mouth to this part (client Strands and VenomLooks).
+	if strandLook or familyLook then
+		-- Each player's screen draws them from the plant to this part (client
+		-- Strands and AttackLooks).
 		part:SetAttribute("StrandKind", id)
 		local owner = Instance.new("ObjectValue")
 		owner.Name = "Owner"
 		owner.Value = attacker.model
 		owner.Parent = part
+		-- Boosted blades fly back to the plant.
+		local usedUp = PowerUps.isUsedUp(PowerUpsConfig, id, boost)
+		part:SetAttribute("Returns", not usedUp)
 		CollectionService:AddTag(
 			part,
-			if isVenom then PowerUpLooks.venom.tag else PowerUpLooks.strandTag
+			if familyLook then familyLook.tag else PowerUpLooks.strandTag
 		)
 	end
 	table.insert(projectiles, {
@@ -844,7 +854,7 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 			return false
 		end
 		local struck = victim :: Plant
-		if PowerUps.familyOf(PowerUpsConfig, id) == "Venom" then
+		if PowerUps.familyOf(PowerUpsConfig, id) ~= "Strangle" then
 			Effects.sendAll(
 				"bite",
 				{ model = plant.model, target = struck.model, point = struck.root.Position }
@@ -866,10 +876,26 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 		if victim and plantOutOfReach(plant, victim, true, range) ~= nil then
 			victim = nil
 		end
-		if PowerUps.familyOf(PowerUpsConfig, id) == "Venom" then
+		local family = PowerUps.familyOf(PowerUpsConfig, id)
+		if family == "Venom" then
 			Effects.sendAll("spit", { model = plant.model })
 		end
-		fireProjectile(plant, id, victim, boost, point)
+		if family == "BiteAndSlash" then
+			-- The blades leave as the arm comes forward.
+			Effects.sendAll("throw", { model = plant.model })
+			task.delay(PowerUpLooks.slash.throw.release, function()
+				if not plant.alive or plant.root.Parent == nil then
+					return
+				end
+				local there = victim
+					and victim.alive
+					and victim.root.Parent ~= nil
+					and not isUnseen(victim)
+				fireProjectile(plant, id, if there then victim else nil, boost, point)
+			end)
+		else
+			fireProjectile(plant, id, victim, boost, point)
+		end
 	elseif kind == "special" then
 		useSpecial(plant, id, now)
 	else

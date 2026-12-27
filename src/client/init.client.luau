@@ -22,7 +22,7 @@ for _, name in
 		"CreatureSounds",
 		"PlantSounds",
 		"Strands",
-		"VenomLooks",
+		"AttackLooks",
 		"Spiders",
 		"Bees",
 		"Snails",

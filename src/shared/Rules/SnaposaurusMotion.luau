@@ -25,6 +25,9 @@ local SIDES = { { "R", 1 }, { "L", -1 } } :: { { any } }
 -- Which side each arm and back vine is on, as the model has them.
 local SIDE = { -1, 1, -1, 1 }
 
+-- The arm that throws (Rules/SlashLook.throw).
+local THROWS = 4
+
 local function vec(list: { number }): vector
 	return v3(list[1], list[2], list[3])
 end
@@ -910,6 +913,7 @@ function SnaposaurusMotion.step(
 	for k, arm in sim.arms do
 		local how, s, n = c.arms[k], SIDE[k], #arm.points
 		local sway = sways[k] * (1 - raised)
+		local thrown = if k == THROWS then c.throwR or ORIGIN else ORIGIN
 		local trail = {}
 		for i, p in A.trail[k] do
 			trail[i] = bloom.p + dir(pot, v3(p[1] * s, p[2], p[3]))
@@ -935,6 +939,7 @@ function SnaposaurusMotion.step(
 				how.at2 * 1.7 - g * 4.4
 			))
 			q += (along(trail, g) + drift * smooth(g) - q) * raised + over * smooth(min(g * 2, 1))
+			q += thrown * smooth(g)
 			line[i] = q
 		end
 		-- In a flight each mouth follows the way its vine goes.
@@ -947,7 +952,7 @@ function SnaposaurusMotion.step(
 		end
 		f = spin(f, UP, rad(yaw))
 		f = spin(f, f.x, rad(pitch))
-		f.p += sway + (trail[#trail] + drift - f.p) * raised + over
+		f.p += sway + (trail[#trail] + drift - f.p) * raised + over + thrown
 		bones[`Hand{k}`] = f
 		-- The last bones run straight into the back of the mouth.
 		local last, before = put(f, arm.ends[0]), put(f, arm.ends[1])
@@ -958,7 +963,7 @@ function SnaposaurusMotion.step(
 			line[i] += (shift * 0.4 + shift2 * 0.6) * (g * g * g)
 		end
 		chain(bones, arm.names, line, bloom.x)
-		local open = rad(max(how.gape, 0))
+		local open = rad(max(how.gape, 0) + (if k == THROWS then c.throwOpen or 0 else 0))
 		bones[`Trap{k}1`] = spin(f, f.x, open)
 		bones[`Trap{k}2`] = spin(f, f.x, -open)
 	end

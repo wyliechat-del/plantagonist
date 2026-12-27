@@ -52,6 +52,7 @@ local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local SaplodocusMotion = require(ReplicatedStorage.Shared.Rules.SaplodocusMotion)
 local SeedlingMotion = require(ReplicatedStorage.Shared.Rules.SeedlingMotion)
 local ShrubosaurusMotion = require(ReplicatedStorage.Shared.Rules.ShrubosaurusMotion)
+local SlashLook = require(ReplicatedStorage.Shared.Rules.SlashLook)
 local SnaposaurusMotion = require(ReplicatedStorage.Shared.Rules.SnaposaurusMotion)
 local VenomLook = require(ReplicatedStorage.Shared.Rules.VenomLook)
 
@@ -62,6 +63,7 @@ local Seedlings = {}
 local player = Players.LocalPlayer
 local WAKE = Seedling.wake
 local SPIT = PowerUpLooks.venom.spit
+local SLASH = PowerUpLooks.slash
 -- A longer move than this in one frame (units) is a teleport, not a step.
 local TELEPORT = 12
 
@@ -127,6 +129,10 @@ type State = {
 	units: number,
 	sim: any,
 	motion: any,
+	-- When a throw began (os.clock), and where the arm that throws is, from the
+	-- root part.
+	throwAt: number?,
+	hand: Vector3?,
 	-- Waiting for its starting animation: held in the first pose.
 	waiting: boolean,
 	wake: Wake?,
@@ -584,6 +590,8 @@ local function newState(character: Model): State
 		waiting = false,
 		wake = nil,
 		bite = nil,
+		throwAt = nil,
+		hand = nil,
 		last = nil,
 		speed = Vector3.zero,
 		airUntil = 0,
@@ -914,6 +922,7 @@ local function animate(state: State, dt: number, isMine: boolean)
 		or wake ~= nil
 		or state.waiting
 		or state.bite ~= nil
+		or state.throwAt ~= nil
 		or root.Anchored
 	local bored = boredom(state, root, dt, busy, isMine)
 	if look.sleep then
@@ -1076,6 +1085,15 @@ local function animate(state: State, dt: number, isMine: boolean)
 		end
 	end
 
+	local level = config.levels[1]
+	if state.throwAt then
+		local t = os.clock() - state.throwAt
+		controls.throwR, controls.throwOpen = SlashLook.throw(SLASH, level, t)
+		if t >= SLASH.throw.stop then
+			state.throwAt = nil
+		end
+	end
+
 	local poses, parts
 	for step = 1, steps do
 		look.drag(state.sim, (felt / steps) :: any, turned / steps)
@@ -1098,6 +1116,11 @@ local function animate(state: State, dt: number, isMine: boolean)
 		fitLog(state, poses, feet, units)
 	end
 	local lift = Vector3.new(0, raise.Y * units, 0)
+	local hand = poses[SLASH.throw.arms[level].from]
+	if hand then
+		state.hand =
+			root.CFrame:PointToObjectSpace(feet:PointToWorldSpace((hand.p :: any) * units + lift))
+	end
 	for _, row in state.bones do
 		local pose = poses[row.name]
 		if pose == nil then
@@ -1332,6 +1355,29 @@ function Seedlings.spit(model: Instance?)
 		mouth = nil,
 		spit = true,
 	}
+end
+
+-- A plant throws with its right arm, or lower right mouth (Rules/SlashLook).
+function Seedlings.throw(model: Instance?)
+	if
+		model == nil
+		or not model:IsA("Model")
+		or not CollectionService:HasTag(model, Seedling.tag)
+	then
+		return
+	end
+	local state = stateOf(model)
+	state.still = 0
+	state.throwAt = os.clock()
+end
+
+-- Where that arm or mouth is now; nil for plants without this look.
+function Seedlings.hand(model: Model): Vector3?
+	local state = states[model]
+	if state == nil or state.root == nil or state.hand == nil then
+		return nil
+	end
+	return state.root.CFrame:PointToWorldSpace(state.hand)
 end
 
 -- The plant starts to grow up a level (Controllers/Evolutions).

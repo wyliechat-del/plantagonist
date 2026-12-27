@@ -5,28 +5,19 @@
 
 local PowerUpLooks = {}
 
--- Snake and chameleon: instead of a ball, `count` strands stretch from the
--- plant's mouth to the shot as it flies (`spread` apart at the mouth per
--- unit of the plant's scale), then pull back over `retractSeconds`. The
--- snake's tongue ends in a fork `forkLength` long.
+-- Chameleon: instead of a ball, `count` strands stretch from the plant's mouth
+-- to the shot as it flies (`spread` apart at the mouth per unit of the plant's
+-- scale), then pull back over `retractSeconds`.
 PowerUpLooks.strands = table.freeze({
-	snake = table.freeze({
-		count = 1,
-		thickness = 0.3,
-		spread = 0,
-		colour = table.freeze({ 200, 30, 40 }),
-		forkLength = 0.8,
-	}),
 	chameleon = table.freeze({
 		count = 3,
 		thickness = 0.25,
 		spread = 0.5,
 		colour = table.freeze({ 240, 130, 30 }),
-		forkLength = 0,
 	}),
 })
 PowerUpLooks.retractSeconds = 0.25
--- Snake and chameleon shots carry this tag; each player's screen draws
+-- Chameleon shots carry this tag; each player's screen draws
 -- their strands (build 24: drawn by the server they trailed behind a
 -- moving plant).
 PowerUpLooks.strandTag = "StrandShot"
@@ -56,7 +47,7 @@ PowerUpLooks.venom = table.freeze({
 	light = table.freeze({ 206, 150, 242 }),
 	leastScale = 0.9,
 	-- A venom shot carries this tag; each player's screen draws the stream
-	-- from the plant's mouth (client VenomLooks).
+	-- from the plant's mouth (client AttackLooks).
 	tag = "VenomShot",
 
 	-- The mouth of a plant that spits: open for this long, the head toward a
@@ -154,21 +145,60 @@ PowerUpLooks.slash = table.freeze({
 	light = table.freeze({ 240, 92, 84 }),
 	shine = table.freeze({ 255, 128, 108 }),
 	leastScale = 0.9,
+	-- A slash shot carries this tag; each player's screen draws the blades from
+	-- the plant's right arm (client AttackLooks).
+	tag = "SlashShot",
 
-	-- The throwing arm (degrees up, curl and sweep forward): back until `wound`,
-	-- in front at `through`, at rest by `stop`. The blades leave at `release`.
+	-- The throwing arm: back until `wound`, in front at `through`, at rest by
+	-- `stop`. The blades leave at `release`. `arms` has each level's: the bone
+	-- they leave from, and how far back and in front the arm goes. The leaf arms
+	-- of levels 1 and 2 turn (degrees up, curl and sweep forward); a mouth on a
+	-- vine moves (to the outside, up, back, in the model's units) and opens by
+	-- `gape` degrees.
 	throw = table.freeze({
 		wound = 0.14,
 		release = 0.2,
 		through = 0.26,
 		stop = 0.6,
-		back = table.freeze({ 62, -10, -55 }),
-		front = table.freeze({ 12, 0, 85 }),
+		gape = 34,
+		arms = table.freeze({
+			table.freeze({
+				from = "LeafR11",
+				back = table.freeze({ 62, -10, -55 }),
+				front = table.freeze({ 12, 0, 85 }),
+			}),
+			table.freeze({
+				from = "LeafR7_2",
+				back = table.freeze({ 62, -10, -55 }),
+				front = table.freeze({ 12, 0, 85 }),
+			}),
+			table.freeze({
+				from = "HandR",
+				back = table.freeze({ -0.1, 0.35, 1.2 }),
+				front = table.freeze({ -0.6, -0.5, -1.6 }),
+			}),
+			table.freeze({
+				from = "HandR",
+				back = table.freeze({ -0.3, 0.7, 1.9 }),
+				front = table.freeze({ -1.0, -0.1, -1.7 }),
+			}),
+			-- The right one of the two lower mouths.
+			table.freeze({
+				from = "Hand3",
+				back = table.freeze({ 0.6, 0.2, 1.5 }),
+				front = table.freeze({ 0.3, 0.5, -1.6 }),
+			}),
+			table.freeze({
+				from = "Hand4",
+				back = table.freeze({ 0.6, 0.4, 1.5 }),
+				front = table.freeze({ 1.4, 0.6, -2.0 }),
+			}),
+		}),
 	}),
 	-- Ranged: `count` crescents of `radius` over `arc` degrees, `width` wide in
-	-- the middle, one `apart` behind the other and `spread` beside it. The middle
-	-- one leans by `lean` degrees, the others `fan` more or less. Each spins like
-	-- a shuriken, once every `turnStuds`, about a point `hub` of the way out.
+	-- the middle, one `apart` behind the other and, after `spreadStuds`, `spread`
+	-- beside it. The middle one leans by `lean` degrees, the others `fan` more or
+	-- less. Each spins like a shuriken, once every `turnStuds`, about a point `hub` of the way out.
 	blades = table.freeze({
 		count = 3,
 		radius = 2,
@@ -179,16 +209,15 @@ PowerUpLooks.slash = table.freeze({
 		edge = 0.3,
 		apart = 4.2,
 		spread = 1.7,
+		spreadStuds = 8,
 		turnStuds = 11,
 		hub = 0.7,
 		lean = 18,
 		fan = 16,
 		growStuds = 2.5,
 	}),
-	-- Boost: how much faster the blades fly back, and in melee how long after
-	-- the cloud comes they fly out of it.
+	-- Boost: how much faster the blades of a ranged attack fly back.
 	backSpeed = 1.4,
-	backAfter = 0.35,
 	-- Melee: the cloud stays this long.
 	cloudSeconds = 1.6,
 	cloud = PowerUpLooks.venom.cloud,

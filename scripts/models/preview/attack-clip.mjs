@@ -1,7 +1,7 @@
 // Films the looks of power up attacks (attack-frames.luau runs the game's own
 // Rules, so Lune must be installed) on a Seedling and a Saplodocus.
 // Usage (from the repo root): node scripts/models/preview/attack-clip.mjs OUT_DIR name
-// Env: FAMILY="Slash" (Venom if not given), AT="0:0.8,1:2" draws only those scene:seconds as one contact sheet, SIZE="720x480".
+// Env: FAMILY="Slash" (Venom if not given), LEVEL="5" (who throws the Slash blades), AT="0:0.8,1:2" draws only those scene:seconds as one contact sheet, SIZE="720x480".
 import { createRequire } from "node:module";
 import { createServer } from "node:http";
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
@@ -13,6 +13,8 @@ const [outDir, name = "attack"] = process.argv.slice(2);
 const plants = join(here, "../../../models/plants");
 const [w, h] = (process.env.SIZE || "720x480").split("x").map(Number);
 const FPS = 20;
+const LEVEL = Number(process.env.LEVEL || 1);
+const NAMES = ["Seedling", "Budteryx", "Saplodocus", "Shrubosaurus", "Bushiraptor", "Snaposaurus"];
 const dir = join(outDir, `frames-${name}`);
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(dir, { recursive: true });
@@ -30,9 +32,9 @@ page.on("pageerror", (e) => console.error(e.message));
 page.on("console", (m) => m.type() === "error" && console.error(m.text()));
 await page.goto(`http://localhost:${server.address().port}/seedling.html`);
 await page.waitForFunction(() => window.ready);
-await page.evaluate(([a, b]) => window.setup("/Seedling.glb", {}, a, b), [w, h]);
+await page.evaluate(([a, b, n]) => window.setup(`/${n}.glb`, {}, a, b), [w, h, NAMES[LEVEL - 1]]);
 await page.evaluate(() => window.addOther("/Saplodocus.glb"));
-let { frames } = JSON.parse(execFileSync("lune", ["run", join(here, "attack-frames.luau"), String(FPS), process.env.FAMILY || "Venom"],
+let { frames } = JSON.parse(execFileSync("lune", ["run", join(here, "attack-frames.luau"), String(FPS), process.env.FAMILY || "Venom", String(LEVEL)],
   { maxBuffer: 1 << 29, stdio: ["ignore", "pipe", "inherit"] }));
 if (process.env.AT) frames = process.env.AT.split(",").map((k) => {
   const [scene, t] = k.split(":").map(Number);
@@ -40,6 +42,8 @@ if (process.env.AT) frames = process.env.AT.split(",").map((k) => {
   return of[Math.min(of.length - 1, Math.round(t * FPS))];
 });
 const VIEWS = {
+  28: { azimuth: 68, elevation: 9, distance: 58, aim: [0, 6, -14], wide: 24, sun: [-5, -9, 17] },
+  40: { azimuth: 68, elevation: 9, distance: 80, aim: [0, 9, -17], wide: 32, sun: [-5, -9, 17] },
   22: { azimuth: 68, elevation: 9, distance: 45, aim: [0, 4.6, -13], wide: 16, sun: [-5, -9, 17] },
   9: { azimuth: 62, elevation: 8, distance: 34, aim: [0, 5.7, -7], wide: 12, sun: [-5, -9, 17] },
 };

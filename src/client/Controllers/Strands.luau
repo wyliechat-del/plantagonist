@@ -1,5 +1,5 @@
 --[[
-	Snake tongues and chameleon tendrils (Config/PowerUpLooks.strands).
+	Chameleon tendrils (Config/PowerUpLooks.strands).
 	The server flies an unseen shot tagged PowerUpLooks.strandTag, with its
 	kind in `StrandKind` and the plant that fired it in its `Owner` value.
 	This screen draws the strands from that plant's mouth, as this screen
@@ -19,7 +19,6 @@ type Drawn = {
 	owner: Model,
 	look: any,
 	parts: { BasePart },
-	fork: { BasePart },
 	tip: Vector3,
 	endedAt: number?,
 }
@@ -79,24 +78,10 @@ local function draw(item: Drawn, tip: Vector3)
 		part.Size = Vector3.new(look.thickness, look.thickness, length)
 		part.CFrame = CFrame.lookAt((from + to) / 2, to)
 	end
-	for i, part in item.fork do
-		if hidden then
-			part.Transparency = 1
-			continue
-		end
-		part.Transparency = 0
-		part.Size = Vector3.new(look.thickness * 0.7, look.thickness * 0.7, look.forkLength)
-		part.CFrame = CFrame.lookAt(tip, tip + forward)
-			* CFrame.Angles(0, math.rad(if i == 1 then 25 else -25), 0)
-			* CFrame.new(0, 0, -look.forkLength / 2)
-	end
 end
 
 local function remove(shot: Instance, item: Drawn)
 	for _, part in item.parts do
-		part:Destroy()
-	end
-	for _, part in item.fork do
 		part:Destroy()
 	end
 	drawn[shot] = nil
@@ -113,14 +98,9 @@ local function start(shot: Instance)
 		return
 	end
 	local colour = Color3.fromRGB(look.colour[1], look.colour[2], look.colour[3])
-	local item: Drawn = { owner = owner, look = look, parts = {}, fork = {}, tip = shot.Position }
+	local item: Drawn = { owner = owner, look = look, parts = {}, tip = shot.Position }
 	for _ = 1, look.count do
 		table.insert(item.parts, piece("Strand", colour))
-	end
-	if look.forkLength > 0 then
-		for _ = 1, 2 do
-			table.insert(item.fork, piece("StrandFork", colour))
-		end
 	end
 	drawn[shot] = item
 end

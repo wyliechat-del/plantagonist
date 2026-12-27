@@ -365,6 +365,10 @@ function SaplodocusMotion.step(
 		to += (v3(up[1], up[2], up[3]) - to) * armsUp
 		hands[n] = maths.chase3(sim[`hand{n}`], to, dt)
 	end
+	if c.throwR then
+		-- A throw (Rules/SlashLook.throw).
+		hands.R += c.throwR
+	end
 	local more = dt / config.hands.swap
 	sim.turn += clamp(c.hand - sim.turn, -more, more)
 	local lifts = {}
@@ -479,7 +483,10 @@ function SaplodocusMotion.step(
 		hand = spin(hand, hand.z, rad(-14 * s * (1 - wings)))
 		bones[`Hand{n}`] = hand
 		local H = config.hands
-		local gape = rad(lerp(H.shut, H.open, if n == "R" then openR else openL))
+		local gape = rad(
+			lerp(H.shut, H.open, if n == "R" then openR else openL)
+				+ (if n == "R" then c.throwOpen or 0 else 0)
+		)
 		bones[`Trap{n}1`] = spin(hand, hand.x, gape)
 		bones[`Trap{n}2`] = spin(hand, hand.x, -gape)
 	end

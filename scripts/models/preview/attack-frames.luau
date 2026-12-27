@@ -3,7 +3,8 @@
 	plants, for attack-clip.mjs: prints the frames as JSON. A Seedling
 	attacks a Saplodocus. Places are in studs.
 
-	Usage: lune run scripts/models/preview/attack-frames.luau FPS [Venom|Slash]
+	Usage: lune run scripts/models/preview/attack-frames.luau FPS [Venom|Slash] [LEVEL]
+	With a LEVEL from 2 to 6, that plant throws the Slash blades instead.
 ]]
 local process = require("@lune/process")
 local serde = require("@lune/serde")
@@ -24,12 +25,22 @@ local Venom = require("../../../src/shared/Rules/VenomLook")
 
 local fps = tonumber(process.args[1]) or 25
 local FAMILY = process.args[2] or "Venom"
+local LEVEL = tonumber(process.args[3]) or 1
 local DT = 1 / 200
-local ATTACKER, VICTIM = Plants.scaleByLevel[1], Plants.scaleByLevel[3]
-local MINE = SeedlingConfig.studsPerUnit * ATTACKER
+local ATTACKER, VICTIM = Plants.scaleByLevel[LEVEL], Plants.scaleByLevel[3]
+local NAMES = { "Seedling", "Budteryx", "Saplodocus", "Shrubosaurus", "Bushiraptor", "Snaposaurus" }
+local AttackerConfig = require(`../../../src/shared/Config/{NAMES[LEVEL]}`) :: any
+local AttackerModel = require(`../../../src/shared/Config/{NAMES[LEVEL]}Model`) :: any
+local Attacker = if LEVEL == 1
+	then nil
+	else require(`../../../src/shared/Rules/{NAMES[LEVEL]}Motion`) :: any
+local MINE = AttackerConfig.studsPerUnit * ATTACKER
 local THEIRS = SapConfig.studsPerUnit * VICTIM
 
-local mine, theirs = Motion.new(SeedlingModel), Saplodocus.new(Motion, SapConfig, SapModel)
+local mine = if Attacker
+	then Attacker.new(Motion, AttackerConfig, AttackerModel)
+	else Motion.new(SeedlingModel)
+local theirs = Saplodocus.new(Motion, SapConfig, SapModel)
 local mineState, theirState = Motion.newState(), Motion.newState()
 local soil = vector.create(0, SeedlingConfig.stand + SeedlingModel.size.soilY, 0)
 
@@ -41,7 +52,6 @@ local SCENES = if FAMILY == "Slash"
 		{ name = "Slash Ranged", kind = "range", gap = 22, length = 2.2 },
 		{ name = "Slash Melee", kind = "melee", gap = 9, length = 3 },
 		{ name = "Slash Ranged + Boost", kind = "boost", gap = 22, length = 2.6 },
-		{ name = "Slash Melee + Boost", kind = "melee", boost = true, gap = 9, length = 3 },
 		{ name = "Slash Defense", kind = "defence", gap = 22, length = 3.6 },
 	}
 	else {
@@ -87,6 +97,11 @@ local function matrices(bones: any): { [string]: { number } }
 	return out
 end
 
+if LEVEL > 1 then
+	local gap = if LEVEL < 5 then 28 else 40
+	SCENES = { { name = `Slash Level {LEVEL}`, kind = "boost", gap = gap, length = 2.9 } }
+end
+
 local frames = {}
 local every = math.round(200 / fps)
 for index, scene in SCENES do
@@ -117,11 +132,16 @@ for index, scene in SCENES do
 				else vector.create(0, 3.6, -2.2)
 			bite = Motion.bite(SeedlingConfig.bite, soil, target, 0.3, biteTime(scene.kind, since))
 		end
-		local pose = Motion.game(SeedlingConfig, mineState, DT, 0, 1, false, 0)
+		local pose = if Attacker
+			then Attacker.game(Motion, AttackerConfig, mineState, DT, 0, 1, false, 0, nil, 0)
+			else Motion.game(SeedlingConfig, mineState, DT, 0, 1, false, 0)
 		if FAMILY == "Slash" and scene.kind ~= "melee" then
-			pose.throwR = Slash.throw(Looks.slash, since)
+			pose.throwR, pose.throwOpen = Slash.throw(Looks.slash, LEVEL, since)
 		end
-		local bones = Motion.step(mine, pose, DT, draw or (since > 0 and mouth == nil), bite)
+		local seen = draw or (since > 0 and mouth == nil)
+		local bones = if Attacker
+			then Attacker.step(mine, pose, DT, seen, nil)
+			else Motion.step(mine, pose, DT, seen, bite)
 		local other, show = Saplodocus.step(
 			theirs,
 			Saplodocus.game(Motion, SapConfig, theirState, DT, 0, 1, false, 0, nil, 0),
@@ -132,7 +152,7 @@ for index, scene in SCENES do
 		if FAMILY == "Slash" then
 			-- The tip of the arm as the blades leave it.
 			if since >= Looks.slash.throw.release and mouth == nil and bones then
-				mouth = bones[`LeafR{SeedlingModel.count.leaf}`].p * MINE
+				mouth = bones[Looks.slash.throw.arms[LEVEL].from].p * MINE
 			end
 		elseif since >= SPIT and mouth == nil and bones then
 			local h = bones.Head
@@ -159,14 +179,6 @@ for index, scene in SCENES do
 			if scene.kind == "melee" then
 				local t0 = since - SeedlingConfig.bite.shut
 				add(Venom.cloud(S, VICTIM, head, t0, S.cloudSeconds))
-				if scene.boost and t0 > S.backAfter then
-					-- Out of the cloud and back to the arm.
-					local from = head + vector.create(0, S.cloud.up * VICTIM, 0)
-					local home = bones[`LeafR{SeedlingModel.count.leaf}`].p * MINE - from
-					local far = vector.magnitude(home)
-					local flown = (t0 - S.backAfter) * Combat.projectileStudsPerSecond * S.backSpeed
-					add(Slash.blades(S, ATTACKER, from, home / far, flown, far, true) :: any)
-				end
 			elseif mouth then
 				local way = body - mouth
 				local along = vector.normalize(way)
@@ -183,7 +195,9 @@ for index, scene in SCENES do
 						-- And back to the arm.
 						local hit = mouth + along * reach
 						local back = late * speed * S.backSpeed
-						add(Slash.blades(S, ATTACKER, hit, -along, back, reach, true) :: any)
+						local home = bones[Looks.slash.throw.arms[LEVEL].from].p * MINE - hit
+						local far = vector.magnitude(home)
+						add(Slash.blades(S, ATTACKER, hit, home / far, back, far, true) :: any)
 					end
 				end
 				if scene.kind == "defence" then
@@ -275,7 +289,9 @@ for index, scene in SCENES do
 			name = scene.name,
 			gap = scene.gap,
 			bones = matrices(bones),
-			show = { PotWhole = false, PotBroken = true, Cracks = true, Shards = false },
+			show = if LEVEL == 1
+				then { PotWhole = false, PotBroken = true, Cracks = true, Shards = false }
+				else { Young = false },
 			shardFade = 0,
 			scale = MINE,
 			place = { 0, 0, 0 },

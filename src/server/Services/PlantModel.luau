@@ -631,10 +631,10 @@ function PlantModel.setBall(character: Model, on: boolean)
 	setRoundBall(character, "BlowfishBall", if on then colour else nil)
 end
 
--- Looks that every player's screen draws on a plant (client VenomLooks), told
+-- Looks that every player's screen draws on a plant (client AttackLooks), told
 -- to it with attributes: from `start` (server time) for `seconds`. `value` is
 -- the shield's family, or where a splash hit (from the root part).
-local LOOKS = { "Cloud", "Splash", "Sting", "Shield" }
+local LOOKS = { "Cloud", "RedCloud", "Splash", "Sting", "Shield" }
 
 function PlantModel.startLook(
 	character: Model,

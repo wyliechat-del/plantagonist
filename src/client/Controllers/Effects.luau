@@ -495,6 +495,8 @@ function Effects.start()
 			)
 		elseif kind == "spit" and typeof(info.model) == "Instance" then
 			Seedlings.spit(info.model)
+		elseif kind == "throw" and typeof(info.model) == "Instance" then
+			Seedlings.throw(info.model)
 		elseif kind == "spin" and type(info.seconds) == "number" then
 			task.spawn(
 				spin,

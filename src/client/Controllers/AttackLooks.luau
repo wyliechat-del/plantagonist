@@ -1,12 +1,15 @@
 --[[
-	Draws the Venom family and every defence's shield (Rules/VenomLook, the
-	same code that films the previews), on every player's own screen.
+	Draws the Venom and Slash families and every defence's shield
+	(Rules/VenomLook and Rules/SlashLook, the same code that films the
+	previews), on every player's own screen.
 
-	- The server flies an unseen shot tagged PowerUpLooks.venom.tag, with the
-	  plant that fired it in its `Owner` value. The stream leaves that plant's
-	  mouth, as this screen shows it, and ends in a splash where the shot ended.
-	- What sits on a plant (cloud, splash that sticks, sting, shield) comes from
-	  the attributes of its model: `CloudAt`, `CloudFor` and so on (server
+	- The server flies an unseen shot tagged PowerUpLooks.venom.tag or
+	  PowerUpLooks.slash.tag, with the plant that fired it in its `Owner` value.
+	  The stream leaves that plant's mouth, or the blades its right arm, as this
+	  screen shows it, and ends in a splash where the shot ended. The blades of
+	  a shot whose attribute `Returns` is set then fly back to the arm.
+	- What sits on a plant (clouds, splash that sticks, sting, shield) comes
+	  from the attributes of its model: `CloudAt`, `CloudFor` and so on (server
 	  PlantModel.startLook).
 ]]
 
@@ -20,25 +23,34 @@ local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local PowerUps = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
+local SlashLook = require(ReplicatedStorage.Shared.Rules.SlashLook)
 local VenomLook = require(ReplicatedStorage.Shared.Rules.VenomLook)
 
 local Seedlings = require(script.Parent.Seedlings)
 
-local VenomLooks = {}
+local AttackLooks = {}
 
 local LOOK = PowerUpLooks.venom
+local SLASH = PowerUpLooks.slash
 local SHIELD = PowerUpLooks.shield
 local player = Players.LocalPlayer
 
+-- A stream of venom, or the blades of a slash.
 type Stream = {
 	owner: Model,
+	isSlash: boolean,
+	returns: boolean,
 	scale: number,
 	start: number,
-	mouth: Vector3,
+	-- Where it leaves from, and how far ahead of the shot that was.
+	from: Vector3,
+	lead: number,
 	along: Vector3,
-	-- Where the shot was last seen, and how far the stream goes once it ended.
+	-- Where the shot was last seen; once it ended, how far the stream had flown
+	-- and how far it goes.
 	last: Vector3,
 	endedAt: number?,
+	flown: number,
 	reach: number,
 }
 
@@ -51,7 +63,7 @@ local pools: { [string]: Pool } = {}
 
 local function newPart(kind: string): BasePart
 	local part = Instance.new("Part")
-	part.Name = "VenomLook"
+	part.Name = "AttackLook"
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
@@ -73,7 +85,8 @@ local function newPart(kind: string): BasePart
 	return part
 end
 
-local function draw(piece: VenomLook.Piece)
+-- `piece` is a VenomLook.Piece or a SlashLook.Piece.
+local function draw(piece: any)
 	local kind = piece.kind
 	local pool = pools[kind]
 	if pool == nil then
@@ -92,7 +105,7 @@ local function draw(piece: VenomLook.Piece)
 	local frame = CFrame.new(at)
 	if along then
 		local up = if math.abs(along.Y) > 0.99 then Vector3.xAxis else Vector3.yAxis
-		frame = CFrame.lookAt(at, at + along, up)
+		frame = CFrame.lookAt(at, at + along, piece.up or up)
 	end
 	if kind == "rod" then
 		-- A cylinder lies along its x.
@@ -106,7 +119,7 @@ local function draw(piece: VenomLook.Piece)
 	part.Transparency = piece.see
 end
 
-local function drawAll(pieces: { VenomLook.Piece })
+local function drawAll(pieces: { any })
 	for _, piece in pieces do
 		draw(piece)
 	end
@@ -188,9 +201,13 @@ local function drawPlant(model: Model, now: number)
 	local scale = model:GetScale()
 	local cloud, cloudFor = timesOf(model, "Cloud", now)
 	local sting, stingFor = timesOf(model, "Sting", now)
-	local head = if cloud or sting then headOf(model) else nil
+	local red, redFor = timesOf(model, "RedCloud", now)
+	local head = if cloud or sting or red then headOf(model) else nil
 	if head and cloud then
 		drawAll(VenomLook.cloud(LOOK, scale, head.Position :: any, cloud, cloudFor))
+	end
+	if head and red then
+		drawAll(VenomLook.cloud(SLASH, scale, head.Position :: any, red, redFor))
 	end
 	if head and sting then
 		-- Out of the back of the head, clear of the face.
@@ -221,7 +238,7 @@ local function drawPlant(model: Model, now: number)
 	end
 end
 
-local function startStream(shot: Instance)
+local function startStream(shot: Instance, isSlash: boolean)
 	if streams[shot] or not shot:IsA("BasePart") then
 		return
 	end
@@ -230,18 +247,23 @@ local function startStream(shot: Instance)
 	if owner == nil or not owner:IsA("Model") then
 		return
 	end
-	local mouth = mouthOf(owner)
-	if mouth == nil then
+	local from = (if isSlash then Seedlings.hand(owner) else nil) or mouthOf(owner)
+	if from == nil then
 		return
 	end
+	local along = shot.CFrame.LookVector
 	streams[shot] = {
 		owner = owner,
+		isSlash = isSlash,
+		returns = shot:GetAttribute("Returns") == true,
 		scale = owner:GetScale(),
 		start = os.clock(),
-		mouth = mouth,
-		along = shot.CFrame.LookVector,
+		from = from,
+		lead = math.max(0, (from - shot.Position):Dot(along)),
+		along = along,
 		last = shot.Position,
 		endedAt = nil,
+		flown = 0,
 		reach = 0,
 	}
 end
@@ -254,7 +276,7 @@ local function shieldInWay(stream: Stream, models: { Model }, now: number): numb
 			continue
 		end
 		local middle, size = shieldOf(root, levelOf(model))
-		local reach = VenomLook.meets(stream.mouth :: any, stream.along :: any, middle, size / 2)
+		local reach = VenomLook.meets(stream.from :: any, stream.along :: any, middle, size / 2)
 		if reach and reach < stream.reach then
 			return reach
 		end
@@ -262,30 +284,40 @@ local function shieldInWay(stream: Stream, models: { Model }, now: number): numb
 	return nil
 end
 
-local function drawStream(shot: Instance, stream: Stream, models: { Model }, now: number)
+-- Moves a stream on after its shot, and returns how far it has flown.
+local function follow(shot: Instance, stream: Stream): number
+	local speed = CombatConfig.projectileStudsPerSecond
+	if stream.endedAt then
+		return stream.flown + (os.clock() - stream.endedAt) * speed
+	end
 	local t = os.clock() - stream.start
-	local flown = t * CombatConfig.projectileStudsPerSecond
-	if stream.endedAt == nil then
-		local gone = shot.Parent == nil
-		if not gone then
-			stream.last = (shot :: BasePart).Position
-			if t < LOOK.spit.openSeconds then
-				stream.mouth = mouthOf(stream.owner) or stream.mouth
-			end
-		end
-		local way = stream.last - stream.mouth
-		if way.Magnitude > LOOK.stream.blob then
-			stream.along = way.Unit
-		end
-		-- Shots fired in flight go faster: no further back than the shot is.
-		flown = math.max(flown, way:Dot(stream.along))
-		if gone then
-			stream.endedAt = os.clock()
-			stream.reach = math.max(0, way:Dot(stream.along))
+	local gone = shot.Parent == nil
+	if not gone then
+		stream.last = (shot :: BasePart).Position
+		if not stream.isSlash and t < LOOK.spit.openSeconds then
+			stream.from = mouthOf(stream.owner) or stream.from
 		end
 	end
-	local mouth, along = stream.mouth :: any, stream.along :: any
-	local pieces = VenomLook.stream(LOOK, stream.scale, mouth, along, flown)
+	-- A big plant's mouth is far ahead of its middle, where the shot starts: it
+	-- only shows the way once it is past the mouth.
+	local way = stream.last - stream.from
+	if way:Dot(stream.along) > LOOK.stream.blob then
+		stream.along = way.Unit
+	end
+	-- Shots fired in flight go faster: no further back than the shot is.
+	local flown = math.max(0, t * speed - stream.lead, way:Dot(stream.along))
+	if gone then
+		stream.endedAt = os.clock()
+		stream.flown = flown
+		stream.reach = math.max(0, way:Dot(stream.along))
+	end
+	return flown
+end
+
+local function drawStream(shot: Instance, stream: Stream, models: { Model }, now: number)
+	local flown = follow(shot, stream)
+	local from, along = stream.from :: any, stream.along :: any
+	local pieces = VenomLook.stream(LOOK, stream.scale, from, along, flown)
 	if stream.endedAt == nil then
 		drawAll(pieces)
 		return
@@ -293,21 +325,55 @@ local function drawStream(shot: Instance, stream: Stream, models: { Model }, now
 	-- The tail runs on into the splash.
 	local reach = shieldInWay(stream, models, now) or stream.reach
 	for _, piece in pieces do
-		if vector.dot(piece.p - mouth, along) < reach then
+		if vector.dot(piece.p - from, along) < reach then
 			draw(piece)
 		end
 	end
 	local late = os.clock() - stream.endedAt
-	drawAll(VenomLook.splash(LOOK, stream.scale, mouth + along * reach, along, late))
+	drawAll(VenomLook.splash(LOOK, stream.scale, from + along * reach, along, late))
 	local tail = LOOK.stream.tailLength * math.max(stream.scale, LOOK.leastScale)
 	if late > LOOK.splash.seconds and flown > reach + tail then
 		streams[shot] = nil
 	end
 end
 
+local function drawBlades(shot: Instance, stream: Stream, models: { Model }, now: number)
+	local flown = follow(shot, stream)
+	local from, along = stream.from :: any, stream.along :: any
+	local scale = stream.scale
+	if stream.endedAt == nil then
+		drawAll(SlashLook.blades(SLASH, scale, from, along, flown))
+		return
+	end
+	local reach = shieldInWay(stream, models, now) or stream.reach
+	drawAll(SlashLook.blades(SLASH, scale, from, along, flown, reach))
+	local late = os.clock() - stream.endedAt
+	local hit = from + along * reach
+	drawAll(VenomLook.splash(SLASH, scale, hit, along, late))
+	-- The last blade is this far behind the first.
+	local tail = SlashLook.tail(SLASH, scale)
+	local home = if stream.returns then Seedlings.hand(stream.owner) else nil
+	local isBack = true
+	if home then
+		local way = (home :: any) - hit
+		local far = vector.magnitude(way)
+		local back = late * CombatConfig.projectileStudsPerSecond * SLASH.backSpeed
+		isBack = back > far + tail
+		if not isBack and far > 0.01 then
+			drawAll(SlashLook.blades(SLASH, scale, hit, way / far, back, far, true))
+		end
+	end
+	if late > SLASH.splash.seconds and flown > reach + tail and isBack then
+		streams[shot] = nil
+	end
+end
+
 local function step()
 	for _, shot in CollectionService:GetTagged(LOOK.tag) do
-		startStream(shot)
+		startStream(shot, false)
+	end
+	for _, shot in CollectionService:GetTagged(SLASH.tag) do
+		startStream(shot, true)
 	end
 	for _, pool in pools do
 		pool.used = 0
@@ -315,7 +381,11 @@ local function step()
 	local now = workspace:GetServerTimeNow()
 	local models = plantModels()
 	for shot, stream in streams do
-		drawStream(shot, stream, models, now)
+		if stream.isSlash then
+			drawBlades(shot, stream, models, now)
+		else
+			drawStream(shot, stream, models, now)
+		end
 	end
 	for _, model in models do
 		drawPlant(model, now)
@@ -328,8 +398,8 @@ local function step()
 	end
 end
 
-function VenomLooks.start()
+function AttackLooks.start()
 	RunService.RenderStepped:Connect(step)
 end
 
-return VenomLooks
+return AttackLooks

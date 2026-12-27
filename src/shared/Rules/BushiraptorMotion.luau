@@ -20,6 +20,9 @@ local SIDES = { { "R", 1 }, { "L", -1 } } :: { { any } }
 -- The tentacles: which side each is on, and whether it is an upper one.
 local VINES = { { 1, true }, { -1, true }, { 1, false }, { -1, false } } :: { { any } }
 
+-- The one that throws (Rules/SlashLook.throw).
+local THROWS = 3
+
 local function vec(list: { number }): vector
 	return v3(list[1], list[2], list[3])
 end
@@ -561,6 +564,10 @@ function BushiraptorMotion.step(
 	for k, vine in sim.vines do
 		hands[k] = maths.chase3(vine.spring, c.vines[k].at, dt) + (c.vines[k].dart or ORIGIN)
 	end
+	if c.throwR then
+		-- A throw (Rules/SlashLook.throw).
+		hands[THROWS] += c.throwR
+	end
 	local turn = maths.chase3(sim.headTurn, c.look, dt)
 	local jaw = max(maths.chase(sim.jaw, c.jaw, dt), 0)
 	local grown = clamp(maths.chase(sim.wings, c.wings, dt), 0, 1.1)
@@ -944,7 +951,7 @@ function BushiraptorMotion.step(
 		local f = { p = final.p, x = x, y = vector.cross(z, x), z = z }
 		f = spin(f, f.z, rad(-10 * s))
 		bones[`Hand{k}`] = f
-		local a = rad(max(gape, 0))
+		local a = rad(max(gape, 0) + (if k == THROWS then c.throwOpen or 0 else 0))
 		bones[`Trap{k}1`] = spin(f, f.x, a)
 		bones[`Trap{k}2`] = spin(f, f.x, -a)
 	end

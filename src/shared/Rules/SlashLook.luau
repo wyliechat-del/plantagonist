@@ -62,7 +62,9 @@ function SlashLook.blades(
 		local lean = math.rad(B.lean + place * B.fan)
 		local tall = up * math.cos(lean) + side * math.sin(lean)
 		local flat = vector.cross(tall, along)
-		local middle = from + along * gone + side * (place * B.spread * k * grown)
+		-- The first on the outside, so they clear a big plant's own head.
+		local apart = B.spread * k * grown * smooth(gone / (B.spreadStuds * k))
+		local middle = from + along * gone - side * (place * apart)
 		local radius = B.radius * k * grown
 		-- Top edge forward, about the middle of the crescent; each a bit further
 		-- round than the last.
@@ -109,22 +111,33 @@ function SlashLook.blades(
 	return pieces
 end
 
--- How far the throwing arm is from where it would be, `t` seconds into a throw
--- (degrees: up, curl, sweep forward), or nil once it is over. It winds up
--- behind, then whips forward; the blades leave at `throw.release`.
-function SlashLook.throw(look: any, t: number): vector?
+-- How far the last blade is behind the first.
+function SlashLook.tail(look: any, scale: number): number
+	return (look.blades.count - 1) * look.blades.apart * math.max(scale, look.leastScale)
+end
+
+--[[
+	The throwing arm of a level's plant, `t` seconds into a throw: how far it is
+	from where it would be (see `throw.arms`), and how many degrees further its
+	mouth opens. Nil once it is over. It winds up behind, then whips forward; the
+	blades leave at `throw.release`.
+]]
+function SlashLook.throw(look: any, level: number, t: number): (vector?, number)
 	local T = look.throw
 	if t < 0 or t >= T.stop then
-		return nil
+		return nil, 0
 	end
-	local back = vector.create(T.back[1], T.back[2], T.back[3])
-	local front = vector.create(T.front[1], T.front[2], T.front[3])
+	local arm = T.arms[level]
+	local back = vector.create(arm.back[1], arm.back[2], arm.back[3])
+	local front = vector.create(arm.front[1], arm.front[2], arm.front[3])
 	if t < T.wound then
-		return back * smooth(t / T.wound)
+		local wound = smooth(t / T.wound)
+		return back * wound, T.gape * wound
 	elseif t < T.through then
-		return back + (front - back) * smooth((t - T.wound) / (T.through - T.wound))
+		return back + (front - back) * smooth((t - T.wound) / (T.through - T.wound)), T.gape
 	end
-	return front * (1 - smooth((t - T.through) / (T.stop - T.through)))
+	local left = 1 - smooth((t - T.through) / (T.stop - T.through))
+	return front * left, T.gape * left
 end
 
 return table.freeze(SlashLook)

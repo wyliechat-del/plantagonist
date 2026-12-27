@@ -507,6 +507,7 @@ function SeedlingMotion.step(
 	}
 	if c.throwR then
 		-- A throw (Rules/SlashLook.throw) is past the springs, so it is quick.
+		-- The other looks add it to their own arm or vine.
 		arms.R += c.throwR
 	end
 	if not draw then
