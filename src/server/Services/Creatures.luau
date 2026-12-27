@@ -1817,7 +1817,9 @@ function spawnRoosting(roost: any)
 	})
 	part:SetAttribute("CreatureId", id)
 	part:SetAttribute("Sleeping", true)
-	part:SetAttribute("TopBat", if roost.top then true else nil)
+	-- Where it can be bitten from (MapRules.batInReach).
+	part:SetAttribute("RoostTree", roost.tree)
+	part:SetAttribute("RoostDeck", roost.fromDeck)
 	local bottom = dressSleepingBat(part)
 	Util.label(part, info.name, -((bottom or size / 2) + SleepingBatModel.labelGap))
 	local creature: Creature = {

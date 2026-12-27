@@ -1092,7 +1092,9 @@ Map.Forest = table.freeze({
 	-- 1). Two hang from the underside of the big leaf puff over the high
 	-- deck, a jump and a bite up (build 35, Wylie: they were under the second
 	-- branch, buried in the leaves): `out` studs from the trunk's middle,
-	-- `turnDegrees` round it from the high deck's way. An eaten bat is back
+	-- `turnDegrees` round it from the high deck's way. A plant on the deck under
+	-- a bat, or a higher one, can bite it from anywhere on it (Wylie, build 49;
+	-- MapRules.batInReach). An eaten bat is back
 	-- `batRespawnSeconds` later.
 	roosts = table.freeze({
 		table.freeze({ branch = 1, along = 0.4 }),
@@ -1214,14 +1216,18 @@ Map.Forest = table.freeze({
 	-- game). A plant that jumps within `reach` studs of the next deck's edge,
 	-- facing it within `faceDegrees`, is carried up onto it in `seconds`
 	-- (longer if that is over `speed` studs a second), `lift` over the
-	-- straight line; from the ground, one within `rockReach`
-	-- of the climbing rocks goes to the low deck. It lands `inset` in from
-	-- the edge. A plant is on a deck with its feet within `snap` of the top;
+	-- straight line. It lands `inset` in from the edge. From the ground, one
+	-- within `rockReach` of the climbing rocks goes up onto their big block
+	-- first (Wylie, build 49), at least `rockInset` in from its front, and
+	-- the next jump goes to the low deck: a plant is on the rocks with its
+	-- feet `rockFeet` up (over the grass and the lowest slab). A plant is on a deck with its feet within `snap` of the top;
 	-- the next jump can come `waitSeconds` after landing. `follow` is how hard
 	-- it is steered onto its way (studs a second per stud off it).
 	deckHop = table.freeze({
 		reach = 10,
 		rockReach = 10,
+		rockInset = 1.25,
+		rockFeet = 4,
 		faceDegrees = 70,
 		seconds = 0.7,
 		speed = 32,

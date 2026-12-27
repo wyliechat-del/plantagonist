@@ -48,12 +48,12 @@ Plants.ballBounceSpeed = 60
 Plants.ballBounceLift = 20
 
 -- Bat flight: rise at `flyLiftSpeed` to `flyHeight` studs above the ground
--- (above a level 6 plant), fly at `flySpeedMultiplier` times level 1 speed for
--- the bat's flight time, then glide down at `flyGlideSpeed`, for at most
+-- (above a level 6 plant), fly at `flySpeed` studs per second (the same at
+-- every level) for the bat's flight time, then glide down at `flyGlideSpeed`, for at most
 -- `flyGlideMaxSeconds`.
 Plants.flyLiftSpeed = 20
 Plants.flyHeight = 18
-Plants.flySpeedMultiplier = 1.5
+Plants.flySpeed = 25.2
 Plants.flyGlideSpeed = 8
 Plants.flyGlideMaxSeconds = 4
 -- How hard the plant climbs back toward `flyHeight` (studs per second per

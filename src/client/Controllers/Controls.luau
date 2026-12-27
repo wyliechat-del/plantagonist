@@ -82,18 +82,33 @@ local function candidates(plantsOnly: boolean): { Aim.Candidate }
 		local folder = workspace:FindFirstChild("Creatures")
 		local mine = myRoot()
 		local at = if mine then mine.Position else nil
-		local onTop = at ~= nil and MapRules.onTop(Map, forestLayout, at.X, at.Y, at.Z)
+		local feet = if at
+			then at.Y - PlantsConfig.rootHeight * PlantsConfig.scaleByLevel[myLevel()]
+			else 0
 		for _, part in if folder then folder:GetChildren() else {} do
 			if part:IsA("BasePart") and (part:GetAttribute("CreatureId") or part.Name == "Cow") then
 				local p = part.Position
 				local radius = math.max(part.Size.X, part.Size.Z) / 2
+				local tree, deck = part:GetAttribute("RoostTree"), part:GetAttribute("RoostDeck")
 				table.insert(list, {
 					key = part,
 					x = p.X,
 					y = p.Y,
 					z = p.Z,
 					radius = radius,
-					close = onTop and part:GetAttribute("TopBat") == true,
+					close = at ~= nil
+						and type(tree) == "number"
+						and type(deck) == "number"
+						and MapRules.batInReach(
+							Map,
+							forestLayout,
+							tree,
+							deck,
+							p.Y,
+							at.X,
+							feet,
+							at.Z
+						),
 				})
 			end
 		end

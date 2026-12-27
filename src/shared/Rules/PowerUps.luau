@@ -52,6 +52,19 @@ function PowerUps.kindOf(powerUps: any, id: string): string
 	return creature(powerUps, id).kind
 end
 
+-- The ids of every power up of one of `kinds` (all of them without it), in
+-- order.
+function PowerUps.idsOf(powerUps: any, kinds: { string }?): { string }
+	local ids = {}
+	for id, info in powerUps.creatures do
+		if kinds == nil or table.find(kinds, info.kind) then
+			table.insert(ids, id)
+		end
+	end
+	table.sort(ids)
+	return ids
+end
+
 function PowerUps.isBoost(powerUps: any, id: string): boolean
 	return creature(powerUps, id).kind == "boost"
 end

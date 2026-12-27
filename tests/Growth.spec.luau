@@ -28,9 +28,10 @@ return function(t)
 	end)
 
 	t.test("speed in studs per second", function()
-		t.expectEqual(Growth.studsPerSecond(Levels.list, Levels.studsPerSpeedUnit, 1), 16.8)
+		t.expectEqual(Growth.studsPerSecond(Levels.list, Levels.studsPerSpeedUnit, 1), 19.2)
 		t.expectEqual(Growth.studsPerSecond(Levels.list, Levels.studsPerSpeedUnit, 3), 16.8)
-		t.expectEqual(Growth.studsPerSecond(Levels.list, Levels.studsPerSpeedUnit, 4), 12)
+		t.expectEqual(Growth.studsPerSecond(Levels.list, Levels.studsPerSpeedUnit, 4), 16.8)
+		t.expectEqual(Growth.studsPerSecond(Levels.list, Levels.studsPerSpeedUnit, 5), 12)
 	end)
 
 	t.test("rings stay between 0 and the root cap", function()

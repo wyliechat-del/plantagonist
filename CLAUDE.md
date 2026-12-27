@@ -89,7 +89,10 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   loops bend round the trees (`BatFlight.bend`): the server and every client
   work out the same bend from the tagged tree models, so change both
   `Creatures` and `Controllers/Bats` together.
-- Climbing the forest's decks is one jump each: `MapRules.deckHop`,
+- A sleeping bat can be bitten from all of the deck under it, by any size of
+  plant: `MapRules.batInReach`, asked by the server and the client.
+- Climbing the forest's decks is one jump each (from the ground, the rocks
+  first): `MapRules.deckHop`,
   `Map.Forest.deckHop` and the client's `Controllers/DeckHop`. Jumps that
   aren't near the next deck, facing it, stay normal.
 - The power up test arena (build 40) is `Config/TestArena` (`on`, spots,

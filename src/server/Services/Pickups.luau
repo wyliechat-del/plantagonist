@@ -26,6 +26,7 @@ local Npc = require(ReplicatedStorage.Shared.Config.Npc)
 local NutModel = require(ReplicatedStorage.Shared.Config.NutModel)
 local PickupsConfig = require(ReplicatedStorage.Shared.Config.Pickups)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
+local PowerUps = require(ReplicatedStorage.Shared.Rules.PowerUps)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Rings = require(ReplicatedStorage.Shared.Config.Rings)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
@@ -323,18 +324,14 @@ function Pickups.dropTreeFruit(
 	end)
 end
 
-local function randomPowerUp(): string
-	local ids = {}
-	for id in PowerUpsConfig.creatures do
-		table.insert(ids, id)
-	end
-	table.sort(ids)
-	return Util.pick(ids)
+-- A random power up, of one of `kinds` if given.
+local function randomPowerUp(kinds: { string }?): string
+	return Util.pick(PowerUps.idsOf(PowerUpsConfig, kinds))
 end
 
--- A fruit with a random power up.
-function Pickups.dropRandomFruit(origin: Vector3)
-	Pickups.dropFruit(origin, randomPowerUp())
+-- A fruit with a random power up, of one of `kinds` if given.
+function Pickups.dropRandomFruit(origin: Vector3, kinds: { string }?)
+	Pickups.dropFruit(origin, randomPowerUp(kinds))
 end
 
 -- A fruit of any kind that falls out of the Deciduodocus standing at `base`

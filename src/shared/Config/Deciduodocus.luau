@@ -41,8 +41,11 @@ Deciduodocus.game = table.freeze({
 	fruitRise = 12,
 	-- At most this many of a tree's fruit lie about at once.
 	fruitMost = 24,
-	-- The rooted player respawns with this many fruit (random power ups).
+	-- The rooted player respawns with this many fruit, of these kinds of
+	-- power up only: a Seedling can't use a boost or a defence (Wylie, build
+	-- 49).
 	respawnFruit = 1,
+	respawnKinds = table.freeze({ "melee", "range" }),
 	-- Trees can't root closer than this to another tree.
 	minTreeSpacing = 30,
 	-- Where there is no room for a tree (MapRules.treeRoom): its middle must be

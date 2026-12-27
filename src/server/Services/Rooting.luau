@@ -208,7 +208,7 @@ local function leave(plant: Plants.Plant)
 	end
 	Plants.respawn(plant, "rooted")
 	for _ = 1, Rule.respawnFruit do
-		Pickups.dropRandomFruit(plant.root.Position)
+		Pickups.dropRandomFruit(plant.root.Position, Rule.respawnKinds)
 	end
 end
 

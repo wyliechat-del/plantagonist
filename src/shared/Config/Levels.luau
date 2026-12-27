@@ -16,14 +16,14 @@ Levels.list = table.freeze({
 		minRings = 1,
 		attackSlots = 1,
 		defenceSlots = 0,
-		speed = 4.2,
+		speed = 4.8,
 	}),
 	table.freeze({
 		name = "Budteryx",
 		minRings = 4,
 		attackSlots = 2,
 		defenceSlots = 0,
-		speed = 4.2,
+		speed = 4.8,
 	}),
 	table.freeze({
 		name = "Saplodocus",
@@ -37,7 +37,7 @@ Levels.list = table.freeze({
 		minRings = 20,
 		attackSlots = 3,
 		defenceSlots = 1,
-		speed = 3,
+		speed = 4.2,
 	}),
 	table.freeze({
 		name = "Bushiraptor",
@@ -65,9 +65,9 @@ Levels.plantRingCauses = table.freeze({ "bitePlant", "eatPlant", "nut" })
 -- At this many rings a plant may choose to take root. Rings never go higher.
 Levels.rootRings = 80
 
--- 1 speed unit = 4 studs per second. Two speeds (playtest 3): levels 1 to 3
--- run at about 17 studs per second and levels 4 to 6 at 12, so growing
--- doesn't feel like a downgrade.
+-- 1 speed unit = 4 studs per second. Three speeds (Wylie, build 49): levels 1
+-- and 2 run at about 19 studs per second, levels 3 and 4 at 17, and levels 5
+-- and 6 at 12.
 Levels.studsPerSpeedUnit = 4
 
 -- Rings a plant has when it respawns as a Seedling.

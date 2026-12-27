@@ -2,7 +2,7 @@
 	Up the forest's climbing platforms in one jump each (build 38,
 	Map.Forest.deckHop). A jump near the next deck, facing it, carries this
 	player's plant up onto it; from the ground by the climbing rocks, onto the
-	low deck. Any other jump is a normal one, so plants can still jump off.
+	rocks, and from there onto the low deck. Any other jump is a normal one, so plants can still jump off.
 	The player's own client moves the plant, as for the vine pull.
 ]]
 

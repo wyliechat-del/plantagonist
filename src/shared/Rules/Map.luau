@@ -1824,11 +1824,48 @@ function MapRules.onTopPlatform(map: any, tree: any, x: number, y: number, z: nu
 		and y <= tall.ringTop + info.platformCheckHeight
 end
 
--- Whether a plant's root at (x, y, z) is on the tall tree's top platform
--- (`layout` from forestLayout).
-function MapRules.onTop(map: any, layout: any, x: number, y: number, z: number): boolean
-	local tree = layout.trees[map.Forest.tallTree.tree]
-	return tree ~= nil and MapRules.onTopPlatform(map, tree, x, y, z)
+-- Whether a plant at (x, z), its feet at `feetY`, can bite a sleeping bat
+-- however big it is (builds 38 and 49, Wylie): it stands on the deck under
+-- the bat or on a higher one of the same tree. The bat hangs at height
+-- `batY` in tree `treeIndex` (its place in layout.trees) over deck `fromDeck`,
+-- or over the tall tree's round top platform if that is 0 (see forestRoosts).
+function MapRules.batInReach(
+	map: any,
+	layout: any,
+	treeIndex: number,
+	fromDeck: number,
+	batY: number,
+	x: number,
+	feetY: number,
+	z: number
+): boolean
+	local tree = layout.trees[treeIndex]
+	if tree == nil then
+		return false
+	end
+	if fromDeck == 0 then
+		return MapRules.onTopPlatform(map, tree, x, feetY, z)
+	end
+	if feetY >= batY then
+		return false
+	end
+	local forest = map.Forest
+	local margin = forest.tallTree.platformMargin
+	local decks = table.clone(tree.decks)
+	if tree.tall then
+		table.insert(decks, tree.tall.deck)
+	end
+	for level = fromDeck, #decks do
+		local deck = decks[level]
+		local ux, uz = deck.out[1], deck.out[2]
+		if
+			feetY >= deck.top - margin
+			and MapRules.inOctagon(deck.x, deck.z, ux, uz, forest.deckSize, x, z, -margin)
+		then
+			return true
+		end
+	end
+	return false
 end
 
 --[[
@@ -1836,8 +1873,8 @@ end
 	facing (lookX, lookZ) (a unit direction): the spot { x, y, z } on that deck
 	where its feet land, or nil if none is near enough or it faces away.
 	`bodyRadius` keeps it clear of the trunk and of the decks over that one.
-	From a deck that is the next one up; from the ground or the climbing rocks
-	it is the low one.
+	From a deck that is the next one up, and from the climbing rocks the low one.
+	From the ground it is a spot on the rocks' big block instead.
 ]]
 function MapRules.deckHop(
 	map: any,
@@ -1855,12 +1892,19 @@ function MapRules.deckHop(
 		local ux, uz = deck.out[1], deck.out[2]
 		return MapRules.inOctagon(deck.x, deck.z, ux, uz, forest.deckSize, px, pz, margin)
 	end
+	local function facing(toX: number, toZ: number): boolean
+		local wayX, wayZ = toX - x, toZ - z
+		local way = math.sqrt(wayX * wayX + wayZ * wayZ)
+		local ahead = if way < 0.5 then 1 else (wayX * lookX + wayZ * lookZ) / way
+		return ahead >= math.cos(math.rad(hop.faceDegrees))
+	end
 	for _, tree in layout.trees do
 		local decks = table.clone(tree.decks)
 		if tree.tall then
 			table.insert(decks, tree.tall.deck)
 		end
 		local level = nil
+		local rockX, rockZ = nil, nil
 		for index, deck in decks do
 			if math.abs(feetY - deck.top) <= hop.snap and on(deck, x, z, -bodyRadius) then
 				level = index
@@ -1872,7 +1916,23 @@ function MapRules.deckHop(
 			local foot = { rocks.x + rocks.out[1] * far, rocks.z + rocks.out[2] * far }
 			if MapRules.distanceToSegment(x, z, { rocks.x, rocks.z }, foot) <= hop.rockReach then
 				level = 0
+				if feetY < map.groundY + hop.rockFeet then
+					-- On the big block, clear of the deck over its back.
+					local block = forest.rockPile[1]
+					local out = math.min(
+						bodyRadius - forest.rockGap,
+						block.out + block.depth / 2 - hop.rockInset
+					)
+					rockX, rockZ = rocks.x + rocks.out[1] * out, rocks.z + rocks.out[2] * out
+				end
 			end
+		end
+		if rockX then
+			if facing(rockX, rockZ) then
+				local top = map.groundY + forest.rockLift + forest.rockPile[1].height
+				return { rockX, top, rockZ }
+			end
+			continue
 		end
 		local deck = level and decks[level + 1]
 		if not deck or (level ~= 0 and not on(deck, x, z, -hop.reach)) then
@@ -1904,10 +1964,7 @@ function MapRules.deckHop(
 				end
 			end
 		end
-		local wayX, wayZ = bestX - x, bestZ - z
-		local way = math.sqrt(wayX * wayX + wayZ * wayZ)
-		local facing = if way < 0.5 then 1 else (wayX * lookX + wayZ * lookZ) / way
-		if facing >= math.cos(math.rad(hop.faceDegrees)) then
+		if facing(bestX, bestZ) then
 			return { bestX, deck.top, bestZ }
 		end
 	end
@@ -1987,8 +2044,10 @@ end
 
 -- Where the sleeping bats hang (map.Forest.roosts on every big tree): the
 -- middle of a bat `batSize` across, just under its branch or the big leaf
--- puff. Each has `x`, `y`, `z`, `tree` (its place in layout.trees) and `out`
--- (the unit { x, z } it faces, away from the trunk).
+-- puff. Each has `x`, `y`, `z`, `tree` (its place in layout.trees), `out`
+-- (the unit { x, z } it faces, away from the trunk) and `fromDeck` (the
+-- highest deck under it, or 0 for the tall tree's top platform; see
+-- batInReach).
 function MapRules.forestRoosts(map: any, layout: any, batSize: number): { any }
 	local roosts = {}
 	for index, tree in layout.trees do
@@ -2020,6 +2079,9 @@ function MapRules.forestRoosts(map: any, layout: any, batSize: number): { any }
 			})
 		end
 	end
+	for _, roost in roosts do
+		roost.fromDeck = MapRules.forestDeckAt(map, layout.trees[roost.tree], roost.x, roost.z)
+	end
 	-- The tall tree's bat under its tuft (build 26Y), with its own
 	-- respawn time, after all the others.
 	for index, tree in layout.trees do
@@ -2039,8 +2101,7 @@ function MapRules.forestRoosts(map: any, layout: any, batSize: number): { any }
 				z = tree.trunk[2] + uz * out,
 				out = { ux, uz },
 				respawnSeconds = info.batRespawnSeconds,
-				-- Bitten from any side (Aim.Candidate.close).
-				top = true,
+				fromDeck = 0,
 			})
 		end
 	end

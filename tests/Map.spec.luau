@@ -1874,9 +1874,32 @@ return function(t)
 				local rocks = tree.rocks
 				local far = MapRules.rockPileReach(Map) + 3
 				local x, z = rocks.x + rocks.out[1] * far, rocks.z + rocks.out[2] * far
+				local ux, uz = rocks.out[1], rocks.out[2]
+				local rock = MapRules.deckHop(Map, layout, x, 0, z, -ux, -uz, radius) :: any
+				t.expect(rock, `level {level} can't get onto the rocks of tree {i}`)
+				-- It lands on the big block, its body clear of the low deck.
+				local block = forest.rockPile[1]
+				local out = (rock[1] - rocks.x) * ux + (rock[3] - rocks.z) * uz
+				t.expectEqual(rock[2], Map.groundY + forest.rockLift + block.height)
+				t.expect(math.abs(out - block.out) <= block.depth / 2 - forest.rockJitter)
+				local deck = decks[1]
+				t.expect(
+					not MapRules.inOctagon(
+						deck.x,
+						deck.z,
+						deck.out[1],
+						deck.out[2],
+						forest.deckSize,
+						rock[1],
+						rock[3],
+						0.2 - radius
+					),
+					`level {level} lands under the low deck of tree {i}`
+				)
+				-- The next jump, facing the tree, is up onto the low deck.
 				local low =
-					MapRules.deckHop(Map, layout, x, 0, z, -rocks.out[1], -rocks.out[2], radius)
-				t.expect(low and low[2] == decks[1].top, `level {level} can't get onto tree {i}`)
+					MapRules.deckHop(Map, layout, rock[1], rock[2], rock[3], -ux, -uz, radius)
+				t.expect(low and low[2] == deck.top, `level {level} can't get onto tree {i}`)
 				t.expect(
 					not MapRules.deckHop(Map, layout, x, 0, z, rocks.out[1], rocks.out[2], radius),
 					"a jump away from the rocks is a normal one"
@@ -1959,21 +1982,38 @@ return function(t)
 		t.expect(y > 13 and x <= 5 + 1e-6, "it goes up before it goes across")
 	end)
 
-	t.test("the bat over the top platform is in reach from all of it", function()
+	t.test("every sleeping bat is in reach from all of the deck under it", function()
 		local layout = MapRules.forestLayout(Map)
-		local tree = layout.trees[Map.Forest.tallTree.tree]
-		local x, z, top = tree.trunk[1], tree.trunk[2], tree.tall.ringTop
 		local tops = 0
-		for _, roost in MapRules.forestRoosts(Map, layout, 2) do
-			tops += if roost.top then 1 else 0
+		for n, roost in MapRules.forestRoosts(Map, layout, 2) do
+			local tree = layout.trees[roost.tree]
+			local function reach(x: number, feetY: number, z: number): boolean
+				local from = roost.fromDeck
+				return MapRules.batInReach(Map, layout, roost.tree, from, roost.y, x, feetY, z)
+			end
+			t.expect(not reach(roost.x, 0, roost.z), `bat {n}: not from the ground`)
+			if roost.fromDeck == 0 then
+				tops += 1
+				local x, z, top = tree.trunk[1], tree.trunk[2], tree.tall.ringTop
+				t.expect(reach(x + 9, top, z) and reach(x - 9, top, z))
+				t.expect(not reach(x, tree.tall.deck.top, z), "not from the fourth deck")
+				continue
+			end
+			t.expect(roost.fromDeck >= 2, `bat {n} is over deck {roost.fromDeck}`)
+			for level, deck in tree.decks do
+				for _, step in { -11, 0, 11 } do
+					local x, z = deck.x + deck.out[1] * step, deck.z + deck.out[2] * step
+					if level >= roost.fromDeck then
+						t.expect(reach(x, deck.top, z), `bat {n} from deck {level}`)
+					else
+						t.expect(not reach(x, deck.top, z), `bat {n} not from deck {level}`)
+					end
+				end
+			end
+			if tree.tall then
+				t.expect(not reach(tree.trunk[1], tree.tall.ringTop, tree.trunk[2]))
+			end
 		end
 		t.expectEqual(tops, 1)
-		for _, scale in Plants.scaleByLevel do
-			t.expect(MapRules.onTop(Map, layout, x + 9, top + Plants.rootHeight * scale, z))
-		end
-		t.expect(
-			not MapRules.onTop(Map, layout, x, tree.tall.deck.top + 3, z),
-			"not from the fourth deck"
-		)
 	end)
 end

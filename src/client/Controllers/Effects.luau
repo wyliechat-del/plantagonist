@@ -14,7 +14,6 @@ local TweenService = game:GetService("TweenService")
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
 local ControlsConfig = require(ReplicatedStorage.Shared.Config.Controls)
 local Map = require(ReplicatedStorage.Shared.Config.Map)
-local Levels = require(ReplicatedStorage.Shared.Config.Levels)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
@@ -360,7 +359,7 @@ local function fly(seconds: number)
 	player:SetAttribute("FlyingLocal", true)
 	humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
 
-	local speed = Levels.list[1].speed * Levels.studsPerSpeedUnit * PlantsConfig.flySpeedMultiplier
+	local speed = PlantsConfig.flySpeed
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { character :: Instance }

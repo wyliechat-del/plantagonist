@@ -130,7 +130,7 @@ Seedling.gait = table.freeze({
 	runReach = 0.85,
 	runPlanted = 0.36,
 	-- The most steps a second each leg takes; past this the feet slide.
-	maxSteps = 3.4,
+	maxSteps = 3.9,
 	startSeconds = 0.18,
 	airSeconds = 0.12,
 	landSeconds = 0.12,

@@ -92,4 +92,15 @@ return function(t)
 		t.expectEqual(PowerUps.slotTypeFor(Config, "bat"), "attack")
 		t.expectEqual(PowerUps.slotTypeFor(Config, "wasp"), "attack")
 	end)
+
+	t.test("a respawned Seedling's fruit is one it can attack with", function()
+		local kinds = require("../src/shared/Config/Deciduodocus").game.respawnKinds
+		local ids = PowerUps.idsOf(Config, kinds)
+		t.expectEqual(#ids, 6)
+		for _, id in ids do
+			local kind = PowerUps.kindOf(Config, id)
+			t.expect(kind == "melee" or kind == "range", `{id} is a {kind}`)
+		end
+		t.expectEqual(#PowerUps.idsOf(Config), 16)
+	end)
 end

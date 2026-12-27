@@ -21,8 +21,8 @@ export type Candidate = {
 	z: number,
 	radius: number,
 	body: { Ball }?,
-	-- Always in reach of a bite (the bat over the top platform, for a plant
-	-- standing on it).
+	-- Always in reach of a bite (a bat asleep in a forest tree, for a plant
+	-- standing on the deck under it).
 	close: boolean?,
 }
 -- Where bites reach, in the world: `front`, `side` and `behind` studs round

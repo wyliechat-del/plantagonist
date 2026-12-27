@@ -204,14 +204,25 @@ end
 
 local forestLayout = MapRules.forestLayout(Map)
 
--- The bat asleep over the forest's top platform is in reach from anywhere on it
--- (build 38, Wylie: big plants couldn't get it into their bite area).
-local function atTopBat(attacker: Plant, creature: any): boolean
-	if creature.roost == nil or not creature.roost.top then
+-- A bat asleep in a forest tree is in reach from anywhere on the deck under it
+-- (builds 38 and 49, Wylie: plants couldn't get them into their bite area).
+local function atSleepingBat(attacker: Plant, creature: any): boolean
+	local roost = creature.roost
+	if roost == nil then
 		return false
 	end
 	local at = attacker.root.Position
-	return MapRules.onTop(Map, forestLayout, at.X, at.Y, at.Z)
+	local feet = at.Y - PlantsConfig.rootHeight * Plants.scale(attacker)
+	return MapRules.batInReach(
+		Map,
+		forestLayout,
+		roost.tree,
+		roost.fromDeck,
+		roost.y,
+		at.X,
+		feet,
+		at.Z
+	)
 end
 
 -- Whether an attack can't get to a plant: "far", or "blocked" by rock or a
@@ -495,7 +506,7 @@ local function strike(attacker: Plant, target: Instance?, point: Vector3?, now: 
 	local creature = Creatures.fromInstance(target)
 	if creature then
 		if
-			not atTopBat(attacker, creature)
+			not atSleepingBat(attacker, creature)
 			and outOfReach(attacker, creature.part.Position, creature.radius)
 		then
 			return false
