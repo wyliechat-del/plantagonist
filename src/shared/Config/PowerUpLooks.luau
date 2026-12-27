@@ -167,7 +167,8 @@ PowerUpLooks.slash = table.freeze({
 	}),
 	-- Ranged: `count` crescents of `radius` over `arc` degrees, `width` wide in
 	-- the middle, one `apart` behind the other and `spread` beside it. The middle
-	-- one leans by `lean` degrees, the others `fan` more or less.
+	-- one leans by `lean` degrees, the others `fan` more or less. Each spins like
+	-- a shuriken, once every `turnStuds`, about a point `hub` of the way out.
 	blades = table.freeze({
 		count = 3,
 		radius = 2,
@@ -176,14 +177,18 @@ PowerUpLooks.slash = table.freeze({
 		width = 1.05,
 		thick = 0.2,
 		edge = 0.3,
-		apart = 0.9,
-		spread = 1.15,
+		apart = 4.2,
+		spread = 1.7,
+		turnStuds = 11,
+		hub = 0.7,
 		lean = 18,
 		fan = 16,
 		growStuds = 2.5,
 	}),
-	-- Boost: how much faster the blades fly back.
+	-- Boost: how much faster the blades fly back, and in melee how long after
+	-- the cloud comes they fly out of it.
 	backSpeed = 1.4,
+	backAfter = 0.35,
 	-- Melee: the cloud stays this long.
 	cloudSeconds = 1.6,
 	cloud = PowerUpLooks.venom.cloud,

@@ -40,7 +40,8 @@ local SCENES = if FAMILY == "Slash"
 	then {
 		{ name = "Slash Ranged", kind = "range", gap = 22, length = 2.2 },
 		{ name = "Slash Melee", kind = "melee", gap = 9, length = 3 },
-		{ name = "Slash Boost", kind = "boost", gap = 22, length = 2.4 },
+		{ name = "Slash Ranged + Boost", kind = "boost", gap = 22, length = 2.6 },
+		{ name = "Slash Melee + Boost", kind = "melee", boost = true, gap = 9, length = 3 },
 		{ name = "Slash Defense", kind = "defence", gap = 22, length = 3.6 },
 	}
 	else {
@@ -158,6 +159,14 @@ for index, scene in SCENES do
 			if scene.kind == "melee" then
 				local t0 = since - SeedlingConfig.bite.shut
 				add(Venom.cloud(S, VICTIM, head, t0, S.cloudSeconds))
+				if scene.boost and t0 > S.backAfter then
+					-- Out of the cloud and back to the arm.
+					local from = head + vector.create(0, S.cloud.up * VICTIM, 0)
+					local home = bones[`LeafR{SeedlingModel.count.leaf}`].p * MINE - from
+					local far = vector.magnitude(home)
+					local flown = (t0 - S.backAfter) * Combat.projectileStudsPerSecond * S.backSpeed
+					add(Slash.blades(S, ATTACKER, from, home / far, flown, far, true) :: any)
+				end
 			elseif mouth then
 				local way = body - mouth
 				local along = vector.normalize(way)
@@ -167,15 +176,14 @@ for index, scene in SCENES do
 				end
 				local speed = Combat.projectileStudsPerSecond
 				local late = since - S.throw.release - reach / speed
-				if late < 0 then
-					add(Slash.blades(S, ATTACKER, mouth, along, reach + late * speed) :: any)
-				else
+				add(Slash.blades(S, ATTACKER, mouth, along, reach + late * speed, reach) :: any)
+				if late >= 0 then
 					add(Venom.splash(S, ATTACKER, mouth + along * reach, along, late))
 					if scene.kind == "boost" then
 						-- And back to the arm.
 						local hit = mouth + along * reach
 						local back = late * speed * S.backSpeed
-						add(Slash.blades(S, ATTACKER, hit, -along, back, reach) :: any)
+						add(Slash.blades(S, ATTACKER, hit, -along, back, reach, true) :: any)
 					end
 				end
 				if scene.kind == "defence" then

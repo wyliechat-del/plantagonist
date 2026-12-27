@@ -27,8 +27,9 @@ end
 
 --[[
 	The blades once they are `travelled` studs from `from`, flying `along` (a unit
-	direction), their round edges first. They grow as they leave the arm. On the
-	way back they fly from the target, `home` studs, and shrink into the arm.
+	direction), one behind the other, each spinning in its own plane like a
+	shuriken. They grow as they leave. Each is gone once it has flown `reach`
+	studs; with `isHome` it flies back, and shrinks into the arm there.
 ]]
 function SlashLook.blades(
 	look: any,
@@ -36,7 +37,8 @@ function SlashLook.blades(
 	from: vector,
 	along: vector,
 	travelled: number,
-	home: number?
+	reach: number?,
+	isHome: boolean?
 ): { Piece }
 	local B = look.blades
 	local k = math.max(scale, look.leastScale)
@@ -48,8 +50,10 @@ function SlashLook.blades(
 		local place = blade - (B.count + 1) / 2
 		local gone = travelled - (blade - 1) * B.apart * k
 		local grown = smooth(gone / (B.growStuds * k))
-		if home then
-			grown *= smooth((home - gone) / (B.growStuds * k))
+		if reach and gone >= reach then
+			continue
+		elseif reach and isHome then
+			grown *= smooth((reach - gone) / (B.growStuds * k))
 		end
 		if grown <= 0 then
 			continue
@@ -60,12 +64,17 @@ function SlashLook.blades(
 		local flat = vector.cross(tall, along)
 		local middle = from + along * gone + side * (place * B.spread * k * grown)
 		local radius = B.radius * k * grown
+		-- Top edge forward, about the middle of the crescent; each a bit further
+		-- round than the last.
+		local spun = -(gone / (B.turnStuds * k) - blade / B.count) * math.pi * 2
+		local round = along * math.cos(spun) + tall * math.sin(spun)
+		local over = tall * math.cos(spun) - along * math.sin(spun)
 		local step = math.rad(B.arc) / (B.parts - 1)
 		for part = 1, B.parts do
 			local share = (part - 1) / (B.parts - 1) * 2 - 1
 			local angle = share * math.rad(B.arc) / 2
-			local out = along * math.cos(angle) + tall * math.sin(angle)
-			local lies = tall * math.cos(angle) - along * math.sin(angle)
+			local out = round * math.cos(angle) + over * math.sin(angle)
+			local lies = over * math.cos(angle) - round * math.sin(angle)
 			-- Wide in the middle, to a point at both ends.
 			local wide = B.width * k * grown * math.max(0.06, (1 - share * share) ^ 0.8)
 			-- The outer edge is one circle, so the width goes inward.
@@ -74,7 +83,7 @@ function SlashLook.blades(
 				pieces,
 				{
 					kind = "ball",
-					p = middle + out * (radius - wide / 2) - along * radius,
+					p = middle + out * (radius - wide / 2) - round * (radius * B.hub),
 					size = vector.create(wide, B.thick * k * grown, long),
 					along = lies,
 					up = flat,
@@ -87,7 +96,7 @@ function SlashLook.blades(
 				pieces,
 				{
 					kind = "ball",
-					p = middle + out * (radius - wide * B.edge / 2) - along * radius,
+					p = middle + out * (radius - wide * B.edge / 2) - round * (radius * B.hub),
 					size = vector.create(wide * B.edge, B.thick * k * grown * 1.25, long),
 					along = lies,
 					up = flat,
