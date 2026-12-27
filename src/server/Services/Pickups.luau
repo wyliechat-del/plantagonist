@@ -235,6 +235,15 @@ local function treeFruitPart(powerUp: string, base: CFrame): (BasePart?, number)
 	return root, height / 2
 end
 
+-- A fruit on the ground bounces, if it has its model (a plain ball doesn't).
+local function bounce(fruit: BasePart)
+	if fruit:FindFirstChildOfClass("Model") then
+		fruit:SetAttribute("Landed", true)
+		fruit:SetAttribute("BounceOffset", Util.random() * FruitModels.bounce.seconds)
+		CollectionService:AddTag(fruit, FruitModels.bounceTag)
+	end
+end
+
 -- A dropped power up: its family's bouncing fruit with a face (build 23),
 -- or a plain ball while the model isn't in ServerStorage.
 function Pickups.dropFruit(origin: Vector3, powerUp: string)
@@ -246,11 +255,7 @@ function Pickups.dropFruit(origin: Vector3, powerUp: string)
 		return
 	end
 	add("fruit", fruit, spot, PickupsConfig.fruitLifetime, powerUp)
-	if fruit:FindFirstChildOfClass("Model") then
-		fruit:SetAttribute("Landed", true)
-		fruit:SetAttribute("BounceOffset", Util.random() * FruitModels.bounce.seconds)
-		CollectionService:AddTag(fruit, FruitModels.bounceTag)
-	end
+	bounce(fruit)
 end
 
 -- A forest tree's fruit: pops out of the leaves at height `fromY` over
@@ -488,18 +493,48 @@ local function dropApple(spot: Vector3)
 	end)
 end
 
--- Finds the top of the grass for the Golden Apple, then puts it there.
-local function startApple()
+-- Waits for the top of the terrain grass at (x, z), which can answer late while
+-- the map is built. Nil if there is none.
+local function grassTop(x: number, z: number): number?
 	local config = PickupsConfig.goldenApple
-	local y = MapBuilder.terrainY(config.x, config.z, config.lookFrom)
+	local y = MapBuilder.terrainY(x, z, config.lookFrom)
 	for _ = 1, config.lookTries do
 		if y then
 			break
 		end
 		task.wait(config.lookSeconds)
-		y = MapBuilder.terrainY(config.x, config.z, config.lookFrom)
+		y = MapBuilder.terrainY(x, z, config.lookFrom)
 	end
-	local height = y or Map.groundY + Map.HidingGrass.clumpLift
+	return y
+end
+
+-- A fruit that stands at (x, z) facing `facing` (flat) and is back
+-- `refillSeconds` after it is eaten (the test arena's).
+function Pickups.keepFruit(
+	x: number,
+	z: number,
+	facing: Vector3,
+	powerUp: string,
+	refillSeconds: number
+)
+	local spot = Vector3.new(x, grassTop(x, z) or MapBuilder.groundY(x, z), z)
+	local function drop()
+		local fruit = treeFruitPart(powerUp, CFrame.lookAt(spot, spot + facing))
+		if fruit == nil then
+			return
+		end
+		add("fruit", fruit, spot, math.huge, powerUp, 0, nil, function()
+			task.delay(refillSeconds, drop)
+		end)
+		bounce(fruit)
+	end
+	drop()
+end
+
+-- Finds the top of the grass for the Golden Apple, then puts it there.
+local function startApple()
+	local config = PickupsConfig.goldenApple
+	local height = grassTop(config.x, config.z) or Map.groundY + Map.HidingGrass.clumpLift
 	print(string.format("[Pickups] Golden Apple at height %.1f", height))
 	dropApple(Vector3.new(config.x, height, config.z))
 end

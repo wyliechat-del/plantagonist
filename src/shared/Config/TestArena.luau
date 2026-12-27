@@ -29,6 +29,31 @@ TestArena.posts = table.freeze({
 -- No tree or cactus grows within this many studs of a spot.
 TestArena.clear = 14
 
+-- One fruit of every power up (build 42, Wylie), scattered between the plants
+-- and placed the same way: off the ways into the field and out of reach of the
+-- plants' attacks. One is back `fruitRefillSeconds` after it is eaten, and no
+-- tree or cactus grows within `fruitClear` studs.
+TestArena.fruit = table.freeze({
+	table.freeze({ powerUp = "spider", angle = 11.25, out = 9 }),
+	table.freeze({ powerUp = "wasp", angle = 33.75, out = 8 }),
+	table.freeze({ powerUp = "toad", angle = 33.75, out = 24 }),
+	table.freeze({ powerUp = "bee", angle = 78.75, out = 9 }),
+	table.freeze({ powerUp = "bullAnt", angle = 123.75, out = 8 }),
+	table.freeze({ powerUp = "snake", angle = 146.25, out = 8 }),
+	table.freeze({ powerUp = "snail", angle = 146.25, out = 24 }),
+	table.freeze({ powerUp = "mantis", angle = 168.75, out = 9 }),
+	table.freeze({ powerUp = "eel", angle = 191.25, out = 9 }),
+	table.freeze({ powerUp = "chameleon", angle = 213.75, out = 8 }),
+	table.freeze({ powerUp = "skunk", angle = 213.75, out = 24 }),
+	table.freeze({ powerUp = "bombardierBeetle", angle = 258.75, out = 9 }),
+	table.freeze({ powerUp = "bat", angle = 281.25, out = 9 }),
+	table.freeze({ powerUp = "blowfish", angle = 326.25, out = 8 }),
+	table.freeze({ powerUp = "centipede", angle = 326.25, out = 24 }),
+	table.freeze({ powerUp = "stickInsect", angle = 348.75, out = 9 }),
+})
+TestArena.fruitRefillSeconds = 3
+TestArena.fruitClear = 6
+
 -- Seconds between looks at each plant: its slots are filled again, and it
 -- attacks a player in reach.
 TestArena.checkSeconds = 0.1

@@ -1,6 +1,7 @@
 --[[
 	The power up test arena (Config/TestArena): one plant of each level round
-	the safe field that can't move, with power ups that never run out.
+	the safe field that can't move, with power ups that never run out, and one
+	fruit of every power up between them.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +17,7 @@ local Slots = require(ReplicatedStorage.Shared.Rules.Slots)
 local Combat = require(script.Parent.Combat)
 local MapBuilder = require(script.Parent.MapBuilder)
 local Npcs = require(script.Parent.Npcs)
+local Pickups = require(script.Parent.Pickups)
 local Plants = require(script.Parent.Plants)
 local Util = require(script.Parent.Util)
 
@@ -170,6 +172,11 @@ function TestArena.start()
 	rayParams.FilterDescendantsInstances = { Util.folder("NPCs") }
 	for _, config in Config.posts do
 		task.spawn(plantOne, config)
+	end
+	for _, fruit in Config.fruit do
+		local x, z, lookX, lookZ = Rules.spot(Map, fruit)
+		local facing = Vector3.new(lookX, 0, lookZ)
+		task.spawn(Pickups.keepFruit, x, z, facing, fruit.powerUp, Config.fruitRefillSeconds)
 	end
 end
 

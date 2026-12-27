@@ -7,7 +7,7 @@ local TestArena = {}
 
 export type Kit = { attack: { string }, defence: { string } }
 
--- Where a plant of the arena stands (x, z), and the way it looks: straight out
+-- Where a plant or fruit of the arena stands (x, z), and the way it looks: straight out
 -- from the middle of the map.
 function TestArena.spot(map: any, post: any): (number, number, number, number)
 	local angle = math.rad(post.angle)
@@ -16,16 +16,18 @@ function TestArena.spot(map: any, post: any): (number, number, number, number)
 	return lookX * distance, lookZ * distance, lookX, lookZ
 end
 
--- Whether (x, z) is `config.clear` studs or more from every plant's spot, with
--- `reach` more for a thing that is that far across from its middle.
+-- Whether (x, z) is clear of every plant's spot (`config.clear` studs) and
+-- every fruit's (`config.fruitClear`), with `reach` more for a thing that is that far across from its middle.
 function TestArena.isClear(map: any, config: any, x: number, z: number, reach: number): boolean
 	if not config.on then
 		return true
 	end
-	for _, post in config.posts do
-		local px, pz = TestArena.spot(map, post)
-		if math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) < config.clear + reach then
-			return false
+	for _, group in { { config.posts, config.clear }, { config.fruit, config.fruitClear } } do
+		for _, post in group[1] do
+			local px, pz = TestArena.spot(map, post)
+			if math.sqrt((x - px) ^ 2 + (z - pz) ^ 2) < group[2] + reach then
+				return false
+			end
 		end
 	end
 	return true

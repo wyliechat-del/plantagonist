@@ -1,3 +1,5 @@
+local Aim = require("../src/shared/Rules/Aim")
+local Bite = require("../src/shared/Rules/Bite")
 local Arena = require("../src/shared/Rules/TestArena")
 local Combat = require("../src/shared/Config/Combat")
 local Config = require("../src/shared/Config/TestArena")
@@ -6,6 +8,7 @@ local Levels = require("../src/shared/Config/Levels")
 local Map = require("../src/shared/Config/Map")
 local MapRules = require("../src/shared/Rules/Map")
 local Pickups = require("../src/shared/Config/Pickups")
+local Plants = require("../src/shared/Config/Plants")
 local PowerUps = require("../src/shared/Config/PowerUps")
 local PowerUpRules = require("../src/shared/Rules/PowerUps")
 local Slots = require("../src/shared/Rules/Slots")
@@ -60,11 +63,58 @@ return function(t)
 		end
 	end)
 
+	t.test("test arena: one fruit of every power up, in the open and out of reach", function()
+		local layout = MapRules.forestLayout(Map)
+		local apple = Pickups.goldenApple
+		local seen, spots = {}, { { apple.x, apple.z } }
+		for _, fruit in Config.fruit do
+			local id = fruit.powerUp
+			t.expect(PowerUps.creatures[id] ~= nil and not seen[id], `{id} once`)
+			seen[id] = true
+			local x, z = Arena.spot(Map, fruit)
+			t.expect(not MapRules.inField(Map, x, z), `{id}: outside the field`)
+			t.expect(not MapRules.inHidingGrass(Map, x, z), `{id}: hiding grass`)
+			t.expect(MapRules.cowPenAt(Map, x, z, 3) == nil, `{id}: cow pen`)
+			t.expect(MapRules.forestTreeClear(Map, layout, x, z, 4), `{id}: forest`)
+			t.expect(
+				x < 0 or z > 0 or MapRules.hillsHeight(Map, HillsShape, x, z) <= 0,
+				`{id}: hills`
+			)
+			local river = MapRules.closestOnLine(Map.River.centreLine, x, z)
+			t.expect(river > Map.River.width / 2 + 3, `{id}: river`)
+			for _, exit in MapRules.exitAngles(Map) do
+				local a = math.rad(exit)
+				local ex, ez = math.cos(a) * Map.Field.radius, math.sin(a) * Map.Field.radius
+				t.expect(math.sqrt((x - ex) ^ 2 + (z - ez) ^ 2) > 12, `{id}: way in at {exit}`)
+			end
+			for _, spot in spots do
+				t.expect(math.sqrt((x - spot[1]) ^ 2 + (z - spot[2]) ^ 2) > 12, `{id}: too near`)
+			end
+			table.insert(spots, { x, z })
+			-- A plant eating it isn't in reach of a test plant's shots or bites.
+			for _, post in Config.posts do
+				local px, pz, lookX, lookZ = Arena.spot(Map, post)
+				local scale = Plants.scaleByLevel[post.level]
+				local oval = Combat.biteAreas[post.level]
+				local range = Bite.rangeStuds(Combat, post.level)
+				local drop =
+					Aim.dropAt(Combat.teardrop, range, oval.ahead, scale, px, 0, pz, lookX, lookZ)
+				local area = Aim.areaAt(oval, scale, 20, px, 0, pz, lookX, lookZ)
+				local eater = { key = nil, x = x, y = 0, z = z, radius = 2 }
+				t.expect(not Aim.inDrop(drop, eater), `{id}: shot by level {post.level}`)
+				t.expect(not Aim.inArea(area, eater), `{id}: bitten by level {post.level}`)
+			end
+		end
+		for id in PowerUps.creatures do
+			t.expect(seen[id], `{id} is there`)
+		end
+	end)
+
 	t.test("test arena: trees keep clear of the spots only while it is on", function()
 		local x, z = Arena.spot(Map, Config.posts[1])
 		t.expect(not Arena.isClear(Map, Config, x, z, 0))
 		t.expect(Arena.isClear(Map, Config, 300, 300, 5))
-		t.expect(Arena.isClear(Map, { on = false, posts = Config.posts }, x, z, 0))
+		t.expect(Arena.isClear(Map, { on = false }, x, z, 0))
 	end)
 
 	t.test("test arena: a full kit of different attacks and defences for each level", function()
