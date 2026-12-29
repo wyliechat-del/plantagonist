@@ -14,6 +14,13 @@ local function state(more: { [string]: any }): any
 end
 
 return function(t)
+	t.test("attack panel: every sheet has its uploaded picture", function()
+		t.expectEqual(#Config.sheets, Art.sheets)
+		for index, id in Config.sheets do
+			t.expect(string.match(id, "^rbxassetid://%d+$") ~= nil, `sheet {index}: "{id}"`)
+		end
+	end)
+
 	t.test("attack panel: every power up has its pieces in every slot", function()
 		for id, creature in PowerUps.creatures do
 			for slot = 1, 3 do
