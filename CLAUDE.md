@@ -127,14 +127,18 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   flight go from any part of the attacker's body to any side. `Rules/LogFit` keeps levels 1 to 3 out
   of the hollow logs' wood by bone name, so a new small look's bones need
   adding to its lists.
-- The attack panel (bottom right) is cut from Wylie's `models/ui/AttackPanel.svg`
+- The attack panel (bottom right), the tree's panel in its place and the Roots
+  message are cut from Wylie's `AttackPanel.svg`, `RootsPanel.svg` and
+  `RootsMessage.svg` in `models/ui/`
   by `scripts/ui/build-attack-panel.mjs` into 1024 pixel sheets (bigger ones
   break `ImageRectOffset` on phones) and `Config/AttackPanelArt`. The sheets are
   uploaded by hand; their ids go in `Config/AttackPanel.sheets`. `Rules/AttackPanel`
   says what shows and which button a press is on; its green button replaces
   Roblox's jump button. Any change to the pictures or the art file
   needs all sheets uploaded again and their new ids, in the same commit. The Venom
-  splash is shaded by `scripts/ui/render_venom_splash.py`.
+  splash is shaded by `scripts/ui/render_venom_splash.py`. The slight emboss is
+  the `Raise` pieces, made by the build script (`RAISE`): grey buttons go without,
+  except jump and Drop Fruit.
 
 ## Known traps
 - Rokit's `lune` launcher run from a folder with no `rokit.toml` over it can

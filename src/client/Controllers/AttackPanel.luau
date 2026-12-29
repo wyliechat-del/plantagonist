@@ -1,7 +1,8 @@
 --[[
-	Draws the attack panel (Config/AttackPanel) and tells Controls which attack
-	button was pressed. Its green button takes the place of Roblox's own jump
-	button on phones. What shows when is in Rules/AttackPanel.
+	Draws the attack panel (Config/AttackPanel), a tree's panel in its place and
+	the Roots message, and tells Controls what was pressed. Its green button
+	takes the place of Roblox's own jump button on phones. What shows when is in
+	Rules/AttackPanel.
 ]]
 
 local GuiService = game:GetService("GuiService")
@@ -12,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage.Shared.Config.AttackPanel)
 local Art = require(ReplicatedStorage.Shared.Config.AttackPanelArt)
+local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Rules = require(ReplicatedStorage.Shared.Rules.AttackPanel)
 
@@ -20,16 +22,46 @@ local Ui = require(script.Parent.Ui)
 
 local AttackPanel = {}
 
+export type Presses = {
+	slot: (number) -> (),
+	root: () -> (),
+	dropFruit: () -> (),
+	respawn: () -> (),
+}
+export type View = {
+	-- A plant's panel, a tree's, or neither.
+	panel: "plant" | "tree" | "none",
+	-- One entry for each slot that the plant has.
+	attacks: { Rules.Attack },
+	shields: { string },
+	-- The chosen attack, waiting for a click.
+	chosen: number?,
+	-- Server times: Venom blocks the attacks until, and fruit can drop from.
+	venomUntil: number,
+	fruitAt: number,
+	-- Whether to show the Roots message.
+	roots: boolean,
+}
+
 local player = Players.LocalPlayer
 local panel: Frame
 local labels: { [string]: ImageLabel } = {}
-local attacks: { Rules.Attack } = {}
-local shields: { string } = {}
-local chosen: number? = nil
+local message: TextButton
+local presses: Presses
+local view: View = {
+	panel = "none",
+	attacks = {},
+	shields = {},
+	venomUntil = 0,
+	fruitAt = 0,
+	roots = false,
+}
 local chosenAt = 0
-local splash = false
--- Since when you can't jump: just after landing, or held by a Strangle.
-local jumpOffAt: number? = nil
+-- When you last pressed jump or Drop Fruit before it was ready, and Drop Fruit
+-- when it was.
+local jumpRefusedAt = -math.huge
+local dropRefusedAt = -math.huge
+local droppedAt = -math.huge
 -- The finger or mouse button that holds jump down, and Space.
 local jumpInput: InputObject? = nil
 local spaceDown = false
@@ -43,101 +75,161 @@ local function releaseJump()
 	end
 end
 
--- The server sets JumpHeight to 0 while a plant can't jump.
-local function watchJump()
+-- The server sets JumpHeight to 0 while a plant can't jump: just after landing,
+-- or held by a Strangle.
+local function jumpReady(): boolean
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid and humanoid.JumpHeight <= 0 then
-		jumpOffAt = jumpOffAt or os.clock()
-	elseif jumpOffAt then
-		jumpOffAt = nil
-		changed = true
+	return humanoid == nil or humanoid.JumpHeight > 0
+end
+
+local function jumpPressed()
+	if view.panel == "plant" and not jumpReady() then
+		jumpRefusedAt = os.clock()
 	end
 end
 
-local function jumpGlow(): number
-	if jumpOffAt then
-		return 0
-	end
-	if jumpInput or spaceDown then
-		return 1
-	end
-	return math.clamp(1 - (os.clock() - jumpEndedAt) / Config.jumpFadeSeconds, 0, 1)
-end
-
-local wasGlowing = false
-
-local function draw()
-	watchJump()
-	local glow = jumpGlow()
-	if not (changed or chosen or jumpOffAt or glow > 0 or wasGlowing) then
+-- Also what the F key does. Too soon only flashes the button.
+function AttackPanel.dropFruit()
+	if view.panel ~= "tree" then
 		return
 	end
-	changed = false
-	wasGlowing = glow > 0
+	if workspace:GetServerTimeNow() < view.fruitAt then
+		dropRefusedAt = os.clock()
+	else
+		droppedAt = os.clock()
+		presses.dropFruit()
+	end
+end
+
+local function plantLooks(now: number): ({ [string]: Rules.Look }, boolean)
+	local ready = jumpReady()
+	local glow = if not ready
+		then 0
+		elseif jumpInput or spaceDown then 1
+		else Rules.fade(Config.pressFadeSeconds, now - jumpEndedAt)
+	-- As the splash on the plant does (client AttackLooks).
+	local splash = Rules.splash(
+		PowerUpLooks.venom.stuck.fadeSeconds,
+		view.venomUntil - workspace:GetServerTimeNow()
+	)
+	local refused = Rules.fade(Config.refusedSeconds, now - jumpRefusedAt)
 	local looks = Rules.looks(Config, PowerUpsConfig, {
-		attacks = attacks,
-		shields = shields,
-		chosen = chosen,
-		pulse = Rules.pulse(Config.pulseSeconds, os.clock() - chosenAt),
+		attacks = view.attacks,
+		shields = view.shields,
+		chosen = view.chosen,
+		pulse = Rules.pulse(Config.pulseSeconds, now - chosenAt),
 		jump = glow,
-		jumpOff = if jumpOffAt
-			then Rules.pulse(Config.jumpFlashSeconds, os.clock() - jumpOffAt)
-			else 0,
+		jumpReady = ready,
+		jumpRefused = refused,
 		splash = splash,
 		keys = UserInputService.KeyboardEnabled,
 	})
-	for name, label in labels do
-		local look = looks[name]
-		label.Visible = look ~= nil
-		if look then
-			label.ImageColor3 = Ui.colour(look.colour)
-			label.ImageTransparency = look.transparency
-		end
+	return looks, view.chosen ~= nil or not ready or glow > 0 or splash > 0 or refused > 0
+end
+
+local function treeLooks(now: number): ({ [string]: Rules.Look }, boolean)
+	local ready = workspace:GetServerTimeNow() >= view.fruitAt
+	local glow = Rules.fade(Config.pressFadeSeconds, now - droppedAt)
+	local refused = Rules.fade(Config.refusedSeconds, now - dropRefusedAt)
+	local looks = Rules.treeLooks(Config, {
+		drop = glow,
+		dropReady = ready,
+		dropRefused = refused,
+	})
+	return looks, not ready or glow > 0 or refused > 0
+end
+
+local function paint(label: ImageLabel, look: Rules.Look?)
+	label.Visible = look ~= nil
+	if look then
+		label.ImageColor3 = Ui.colour(look.colour)
+		label.ImageTransparency = look.transparency
 	end
 end
 
--- Shows these slots: one entry for each that the plant has. `now` is the
--- chosen attack, waiting for a click; `nowSplash` is while Venom blocks them.
-function AttackPanel.show(
-	visible: boolean,
-	nowAttacks: { Rules.Attack },
-	nowShields: { string },
-	now: number?,
-	nowSplash: boolean
-)
-	if not visible then
+-- Whether something moved in the last frame, so this one must be drawn too.
+local moving = false
+
+local function draw()
+	if view.panel == "none" then
+		return
+	end
+	-- Jump can stop being ready, or be pressed, at any moment.
+	local busy = view.panel == "plant" and (jumpInput ~= nil or spaceDown or not jumpReady())
+	if not (changed or moving or busy) then
+		return
+	end
+	changed = false
+	local looks
+	if view.panel == "tree" then
+		looks, moving = treeLooks(os.clock())
+	else
+		looks, moving = plantLooks(os.clock())
+	end
+	for name, label in labels do
+		paint(label, looks[name])
+	end
+end
+
+function AttackPanel.show(now: View)
+	if now.panel ~= "plant" then
 		releaseJump()
 	end
-	panel.Visible = visible
-	if now ~= chosen then
-		chosen = now
+	if now.chosen ~= view.chosen then
 		chosenAt = os.clock()
 	end
-	attacks, shields, splash = nowAttacks, nowShields, nowSplash
+	view = now
+	panel.Visible = view.panel ~= "none"
+	message.Visible = view.roots
 	changed = true
 end
 
-local function buildPieces()
-	local width, height = Art.size[1], Art.size[2]
-	for name, piece in Art.pieces do
-		labels[name] = Ui.make("ImageLabel", {
-			Name = name,
-			BackgroundTransparency = 1,
-			Image = Config.sheets[piece[1]],
-			ImageRectOffset = Vector2.new(piece[2], piece[3]),
-			ImageRectSize = Vector2.new(piece[4], piece[5]),
-			Position = UDim2.fromScale(piece[6] / width, piece[7] / height),
-			Size = UDim2.fromScale(piece[8] / width, piece[9] / height),
-			ZIndex = Rules.layer(name),
-			Visible = false,
-			Parent = panel,
-		})
+local function buildPiece(name: string, piece: { number }, size: { number }, parent: Instance): any
+	return Ui.make("ImageLabel", {
+		Name = name,
+		BackgroundTransparency = 1,
+		Image = Config.sheets[piece[1]],
+		ImageRectOffset = Vector2.new(piece[2], piece[3]),
+		ImageRectSize = Vector2.new(piece[4], piece[5]),
+		Position = UDim2.fromScale(piece[6] / size[1], piece[7] / size[2]),
+		Size = UDim2.fromScale(piece[8] / size[1], piece[9] / size[2]),
+		ZIndex = Rules.layer(name),
+		Visible = false,
+		Parent = parent,
+	})
+end
+
+-- Bottom middle: green letters on the panel's see-through grey.
+local function buildMessage(gui: ScreenGui)
+	local art = Art.message
+	message = Ui.make("TextButton", {
+		Name = "PutDownRoots",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -Config.messageMargin),
+		Size = UDim2.fromOffset(
+			Config.messageWidth,
+			Config.messageWidth * art.size[2] / art.size[1]
+		),
+		BackgroundColor3 = Ui.colour(Config.backColour),
+		BackgroundTransparency = Config.backTransparency,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+		Visible = false,
+		Parent = gui,
+	}, { Ui.corner(UDim.new(art.corner, 0)) })
+	local looks = Rules.messageLooks(Config)
+	for name, piece in art.pieces do
+		paint(buildPiece(name, piece, art.size, message), looks[name])
 	end
+	message.Activated:Connect(function()
+		presses.root()
+	end)
 end
 
 -- Presses land on invisible strips along the curve, so they don't also bite.
-local function buildStrips(pressSlot: (number) -> ())
+local function buildStrips()
 	local width, height = Art.size[1], Art.size[2]
 	for _, strip in Rules.strips(Config, Art) do
 		local button = Ui.make("TextButton", {
@@ -162,14 +254,20 @@ local function buildStrips(pressSlot: (number) -> ())
 				/ panel.AbsoluteSize
 			-- The strip it is on is sure, whatever the top bar does to Y.
 			local y = math.clamp(at.Y * height, strip.y, strip.y + strip.height)
-			local name = Rules.buttonAt(Config, Art, at.X * width, y)
+			local buttons = if view.panel == "tree" then Rules.treeButtons else Rules.buttons
+			local name = Rules.buttonAt(Config, Art, buttons, at.X * width, y)
 			if name == "Jump" then
 				if jumpInput == nil then
 					jumpInput = input
+					jumpPressed()
 					DeckHop.jump()
 				end
+			elseif name == "Drop" then
+				AttackPanel.dropFruit()
+			elseif name == "Respawn" then
+				presses.respawn()
 			elseif name then
-				pressSlot(tonumber(string.sub(name, -1)) :: number)
+				presses.slot(tonumber(string.sub(name, -1)) :: number)
 			end
 		end)
 	end
@@ -189,7 +287,8 @@ local function hideRobloxJump(item: Instance)
 	end)
 end
 
-function AttackPanel.start(gui: ScreenGui, pressSlot: (number) -> ())
+function AttackPanel.start(gui: ScreenGui, onPress: Presses)
+	presses = onPress
 	panel = Ui.make("Frame", {
 		Name = "AttackPanel",
 		AnchorPoint = Vector2.new(1, 1),
@@ -198,8 +297,11 @@ function AttackPanel.start(gui: ScreenGui, pressSlot: (number) -> ())
 		BackgroundTransparency = 1,
 		Parent = gui,
 	})
-	buildPieces()
-	buildStrips(pressSlot)
+	for name, piece in Art.pieces do
+		labels[name] = buildPiece(name, piece, Art.size, panel)
+	end
+	buildStrips()
+	buildMessage(gui)
 
 	if table.find(Config.sheets, "") then
 		warn("[AttackPanel] the pictures' ids are missing in Config/AttackPanel")
@@ -215,6 +317,7 @@ function AttackPanel.start(gui: ScreenGui, pressSlot: (number) -> ())
 		-- Roblox's own jump takes Space first, so it always counts as used.
 		if input.KeyCode == Enum.KeyCode.Space and UserInputService:GetFocusedTextBox() == nil then
 			spaceDown = true
+			jumpPressed()
 		end
 	end)
 	UserInputService.InputEnded:Connect(function(input)

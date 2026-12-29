@@ -32,7 +32,7 @@ Tick each one, and note anything that looks wrong.
 - [ ] A rain cloud: a cloud comes together over one of 2 spots in a territory, then rains for 10 seconds while puddles grow. Standing in it gives rings.
 - [ ] The swamp slows big plants, lily pads don't slow small ones, the river slows everyone off the bridges.
 - [ ] Small plants fit through hollow logs (forest) and caves (hills); level 4 and up don't.
-- [ ] At 80 rings a **TAKE ROOT** button appears. Rooting films your plant turning into the Deciduodocus (13 s), adds 1 to Trees in the player list, then shows DROP FRUIT (or F; 3 fruit, every 5 s) and RESPAWN, and you can move the camera. After RESPAWN you start again as a Seedling with a fruit nearby; the tree stands 2 more minutes, then turns to white light under a dark cloud.
+- [ ] At 80 rings the **PUT DOWN ROOTS** message appears (press it, or R). Rooting films your plant turning into the Deciduodocus (13 s), adds 1 to Trees in the player list, then the corner panel shows DROP FRUIT (or F; 3 fruit, every 5 s, grey while it waits) and RESPAWN, and you can move the camera. After RESPAWN you start again as a Seedling with a fruit nearby; the tree stands 2 more minutes, then turns to white light under a dark cloud.
 
 To test rooting quickly, change `Levels.respawnRings` in
 `src/shared/Config/Levels.luau` from 1 to 90, play, then change it back.

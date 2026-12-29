@@ -3,22 +3,24 @@
 	models/ui/AttackPanel.svg): three attack buttons, two shield arcs and
 	jump on a see-through grey quarter circle. Where each piece is comes from
 	Config/AttackPanelArt, which scripts/ui/build-attack-panel.mjs writes.
+	While you are a tree, Respawn and Drop Fruit take their place
+	(RootsPanel.svg). The Roots message (RootsMessage.svg) is the button that
+	turns you into one.
 ]]
 
 local AttackPanel = {}
 
 -- The uploaded pictures models/ui/attack-panel-1.png and so on, in that
 -- order. Upload them again (and change these) when the drawing changes.
-AttackPanel.sheets = table.freeze({
-	"rbxassetid://135212593304329",
-	"rbxassetid://90189691463011",
-	"rbxassetid://128289929812558",
-})
+AttackPanel.sheets = table.freeze({ "", "", "", "" })
 
 -- Width and height at 1x (a phone; bigger screens scale it), and the gap to
 -- the edges of the screen.
 AttackPanel.size = 230
 AttackPanel.margin = 10
+-- The Roots message: its width, and its gap to the bottom of the screen.
+AttackPanel.messageWidth = 220
+AttackPanel.messageMargin = 24
 
 -- The grey "multiply" behind it all. Multiplying by the grey 132 is the same
 -- as laying black over the game at this transparency (132 / 255).
@@ -33,6 +35,9 @@ AttackPanel.familyColours = table.freeze({
 	BiteAndSlash = table.freeze({ 202, 33, 40 }),
 })
 AttackPanel.jumpColour = table.freeze({ 92, 164, 70 })
+AttackPanel.dropColour = table.freeze({ 92, 164, 70 })
+AttackPanel.respawnColour = table.freeze({ 213, 108, 42 })
+AttackPanel.rootsColour = table.freeze({ 92, 164, 70 })
 -- A slot your plant has, with nothing in it yet.
 AttackPanel.freeColour = table.freeze({ 132, 132, 132 })
 AttackPanel.lineColour = table.freeze({ 255, 255, 255 })
@@ -49,13 +54,13 @@ AttackPanel.glowTransparency = table.freeze({ least = 0.1, most = 0.45 })
 AttackPanel.brighten = 0.24
 AttackPanel.dim = 0.42
 
--- Jump glows while it is pressed and fades out over this long.
-AttackPanel.jumpFadeSeconds = 0.25
+-- Jump and Drop Fruit glow when pressed, and it fades out over this long.
+AttackPanel.pressFadeSeconds = 0.25
 
--- While you can't jump, the button goes to this red and back once every
--- `jumpFlashSeconds`, starting red.
-AttackPanel.jumpOffColour = table.freeze({ 202, 33, 40 })
-AttackPanel.jumpFlashSeconds = 0.4
+-- They are grey while they get ready again. A press then turns them this red,
+-- which goes over this long.
+AttackPanel.refusedColour = table.freeze({ 202, 33, 40 })
+AttackPanel.refusedSeconds = 0.4
 
 -- A press this close to a button counts as on it (drawing units; the panel is
 -- 838 across).

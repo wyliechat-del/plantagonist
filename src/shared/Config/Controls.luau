@@ -33,8 +33,4 @@ Controls.rootKey = "R"
 -- Shakes fruit out of the tree you have become.
 Controls.fruitKey = "F"
 
--- The Drop Fruit button, ready and waiting.
-Controls.fruitColour = table.freeze({ 214, 70, 60 })
-Controls.waitColour = table.freeze({ 110, 110, 110 })
-
 return table.freeze(Controls)

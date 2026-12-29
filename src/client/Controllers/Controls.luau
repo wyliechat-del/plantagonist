@@ -6,8 +6,9 @@
 	The attack panel (Controllers/AttackPanel) shows the attack slots, the
 	shields and jump. Pressing a melee or ranged slot (or 1 to 3) primes it for
 	the next click; pressing it again cancels. Moves (Fly, Puff, Dash, Hide) go
-	off straight away. A Take Root button too. After
-	rooting, the camera circles the new tree until you press Respawn.
+	off straight away. The Roots message shows once you can take root. After
+	rooting, the camera circles the new tree and the panel has Drop Fruit and
+	Respawn instead.
 
 	Movement uses Roblox's own thumbstick on phones and WASD on desktop.
 	Keys: E bites where the mouse points, 1 to 3 prime slots, R takes root.
@@ -43,9 +44,6 @@ local Controls = {}
 
 local player = Players.LocalPlayer
 local highlight: Highlight
-local rootButton: TextButton
-local respawnButton: TextButton
-local fruitButton: TextButton
 -- The attack slot that the next click uses, if any.
 local primedSlot: number? = nil
 
@@ -320,8 +318,6 @@ local function refreshSlots()
 	-- A tree has no use for them, and its own buttons go there.
 	local attackSlots = if watching then 0 else player:GetAttribute("AttackSlots") or 1
 	local defenceSlots = if watching then 0 else player:GetAttribute("DefenceSlots") or 0
-	local lockedUntil = player:GetAttribute("LockoutUntil")
-	local locked = type(lockedUntil) == "number" and now < lockedUntil
 	if primedSlot and (slotPowerUp(primedSlot) == nil or primedSlot > attackSlots) then
 		clearPrimed()
 	end
@@ -333,7 +329,7 @@ local function refreshSlots()
 			PowerUpsConfig,
 			player:GetAttribute(`Attack{index}`),
 			player:GetAttribute(`Attack{index}Boost`),
-			locked or waiting
+			waiting
 		)
 	end
 	local shields = {}
@@ -341,76 +337,40 @@ local function refreshSlots()
 		local creature = PowerUpsConfig.creatures[player:GetAttribute(`Defence{index}`) or ""]
 		shields[index] = if creature then creature.family else ""
 	end
-	AttackPanel.show(not watching, attacks, shields, primedSlot, locked)
-	local rings = player:GetAttribute("Rings") or 0
-	local readyAt = player:GetAttribute("RespawnReadyAt")
-	rootButton.Visible = rings >= Levels.rootRings and not watching
-	local ready = watching and type(readyAt) == "number" and now >= readyAt
-	respawnButton.Visible = ready
-	fruitButton.Visible = ready
-	local fruitAt = player:GetAttribute("FruitReadyAt")
-	local wait = if type(fruitAt) == "number" then math.ceil(fruitAt - now) else 0
-	fruitButton.Text = if wait > 0 then `DROP FRUIT ({wait})` else "DROP FRUIT"
-	fruitButton.BackgroundColor3 =
-		Ui.colour(if wait > 0 then ControlsConfig.waitColour else ControlsConfig.fruitColour)
+	local function timeOf(name: string): number
+		local at = player:GetAttribute(name)
+		return if type(at) == "number" then at else 0
+	end
+	-- A tree's buttons come once its change is over.
+	local respawnAt = timeOf("RespawnReadyAt")
+	local grown = respawnAt > 0 and now >= respawnAt
+	AttackPanel.show({
+		panel = if not watching then "plant" elseif grown then "tree" else "none",
+		attacks = attacks,
+		shields = shields,
+		chosen = primedSlot,
+		venomUntil = timeOf("LockoutUntil"),
+		fruitAt = timeOf("FruitReadyAt"),
+		roots = (player:GetAttribute("Rings") or 0) >= Levels.rootRings and not watching,
+	})
 end
 
 local function buildButtons()
-	AttackPanel.start(Hud.gui(), function(index)
-		pressSlot(index)
-		refreshSlots()
-	end)
-
-	rootButton = Ui.make("TextButton", {
-		Name = "TakeRoot",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -24),
-		Size = UDim2.fromOffset(200, 54),
-		BackgroundColor3 = Color3.fromRGB(230, 160, 40),
-		Text = "TAKE ROOT",
-		TextScaled = true,
-		Font = Enum.Font.GothamBlack,
-		TextColor3 = Color3.new(1, 1, 1),
-		Visible = false,
-		Parent = Hud.gui(),
-	}, { Ui.corner(UDim.new(0, 14)), Ui.stroke(Color3.new(0, 0, 0), 2) })
-	rootButton.Activated:Connect(function()
-		Remotes.event("Root"):FireServer()
-	end)
-
-	respawnButton = Ui.make("TextButton", {
-		Name = "Respawn",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 112, 1, -24),
-		Size = UDim2.fromOffset(200, 54),
-		BackgroundColor3 = Color3.fromRGB(70, 160, 70),
-		Text = "RESPAWN",
-		TextScaled = true,
-		Font = Enum.Font.GothamBlack,
-		TextColor3 = Color3.new(1, 1, 1),
-		Visible = false,
-		Parent = Hud.gui(),
-	}, { Ui.corner(UDim.new(0, 14)), Ui.stroke(Color3.new(0, 0, 0), 2) })
-	respawnButton.Activated:Connect(function()
-		Remotes.event("Respawn"):FireServer()
-	end)
-
-	fruitButton = Ui.make("TextButton", {
-		Name = "DropFruit",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, -112, 1, -24),
-		Size = UDim2.fromOffset(200, 54),
-		BackgroundColor3 = Ui.colour(ControlsConfig.fruitColour),
-		Text = "DROP FRUIT",
-		TextScaled = true,
-		Font = Enum.Font.GothamBlack,
-		TextColor3 = Color3.new(1, 1, 1),
-		Visible = false,
-		Parent = Hud.gui(),
-	}, { Ui.corner(UDim.new(0, 14)), Ui.stroke(Color3.new(0, 0, 0), 2) })
-	fruitButton.Activated:Connect(function()
-		Remotes.event("DropFruit"):FireServer()
-	end)
+	AttackPanel.start(Hud.gui(), {
+		slot = function(index)
+			pressSlot(index)
+			refreshSlots()
+		end,
+		root = function()
+			Remotes.event("Root"):FireServer()
+		end,
+		dropFruit = function()
+			Remotes.event("DropFruit"):FireServer()
+		end,
+		respawn = function()
+			Remotes.event("Respawn"):FireServer()
+		end,
+	})
 end
 
 -- Outlines what a click would bite: under the mouse on desktop, the nearest
@@ -493,8 +453,8 @@ function Controls.start()
 				clickAt(ray, false)
 				refreshSlots()
 			end
-		elseif input.KeyCode == fruitKey and fruitButton.Visible then
-			Remotes.event("DropFruit"):FireServer()
+		elseif input.KeyCode == fruitKey then
+			AttackPanel.dropFruit()
 		elseif input.KeyCode == rootKey then
 			Remotes.event("Root"):FireServer()
 		elseif slotKeys[input.KeyCode] then

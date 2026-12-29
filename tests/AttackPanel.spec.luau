@@ -10,8 +10,9 @@ local function state(more: { [string]: any }): any
 		shields = {},
 		pulse = 0,
 		jump = 0,
-		jumpOff = 0,
-		splash = false,
+		jumpReady = true,
+		jumpRefused = 0,
+		splash = 0,
 		keys = false,
 	}
 	for key, value in more do
@@ -94,16 +95,18 @@ return function(t)
 	end)
 
 	t.test("attack panel: Venom's splash lies over darkened attacks", function()
-		local wasp = Rules.attack(PowerUps, "wasp", nil, true)
+		local wasp = Rules.attack(PowerUps, "wasp", nil, false)
 		local looks = Rules.looks(
 			Config,
 			PowerUps,
-			state({ attacks = { wasp, {} }, shields = { "Venom" }, chosen = 1, splash = true })
+			state({ attacks = { wasp, {} }, shields = { "Venom" }, chosen = 1, splash = 1 })
 		)
 		t.expect(looks.Splash ~= nil, "the splash shows")
 		t.expect(looks.Slot1Glow == nil, "a blocked attack doesn't glow")
 		t.expect(looks.Slot1Fill.colour[1] < Config.familyColours.Venom[1], "it is dark")
 		t.expectEqual(looks.Shield1Fill.colour[1], Config.familyColours.Venom[1])
+		looks = Rules.looks(Config, PowerUps, state({ attacks = { wasp }, splash = 0.5 }))
+		t.expectEqual(looks.Splash.transparency, 0.5)
 		for piece in Art.pieces do
 			if piece ~= "Splash" then
 				t.expect(Rules.layer("Splash") > Rules.layer(piece), `the splash is over {piece}`)
@@ -111,11 +114,54 @@ return function(t)
 		end
 	end)
 
-	t.test("attack panel: jump is red while you can't jump", function()
-		local red = Rules.looks(Config, PowerUps, state({ jumpOff = 1 })).JumpFill.colour
-		t.expectEqual(red[1], Config.jumpOffColour[1])
-		local green = Rules.looks(Config, PowerUps, state({})).JumpFill.colour
-		t.expectEqual(green[2], Config.jumpColour[2])
+	t.test("attack panel: Venom's splash fades away at the end", function()
+		t.expectEqual(Rules.splash(0.6, 4), 1)
+		t.expectEqual(Rules.splash(0.6, 0.6), 1)
+		t.expect(math.abs(Rules.splash(0.6, 0.3) - 0.5) < 1e-6, "half gone half way")
+		t.expectEqual(Rules.splash(0.6, 0), 0)
+		t.expectEqual(Rules.splash(0.6, -100), 0)
+	end)
+
+	t.test("attack panel: jump and Drop Fruit are green, grey, and red when refused", function()
+		local function jump(more: any): any
+			return Rules.looks(Config, PowerUps, state(more))
+		end
+		local function drop(ready: boolean, refused: number): any
+			return Rules.treeLooks(Config, { drop = 0, dropReady = ready, dropRefused = refused })
+		end
+		t.expectEqual(jump({}).JumpFill.colour[2], Config.jumpColour[2])
+		t.expectEqual(jump({ jumpReady = false }).JumpFill.colour[1], Config.freeColour[1])
+		local red = jump({ jumpReady = false, jumpRefused = 1 }).JumpFill.colour
+		t.expectEqual(red[1], Config.refusedColour[1])
+		t.expect(jump({ jumpReady = false }).JumpRaise ~= nil, "raised when grey too")
+		t.expectEqual(drop(true, 0).DropFill.colour[2], Config.dropColour[2])
+		t.expectEqual(drop(false, 0).DropFill.colour[1], Config.freeColour[1])
+		t.expectEqual(drop(false, 1).DropFill.colour[1], Config.refusedColour[1])
+		t.expect(drop(false, 0).DropRaise ~= nil, "raised when grey too")
+	end)
+
+	t.test("attack panel: coloured buttons are raised, grey ones are flat", function()
+		local wasp = Rules.attack(PowerUps, "wasp", nil, false)
+		local looks = Rules.looks(
+			Config,
+			PowerUps,
+			state({ attacks = { wasp, {} }, shields = { "Venom", "" } })
+		)
+		t.expect(looks.Slot1Raise ~= nil and looks.Shield1Raise ~= nil, "coloured")
+		t.expect(looks.Slot2Raise == nil and looks.Shield2Raise == nil, "grey")
+	end)
+
+	t.test("attack panel: the tree's panel and the Roots message have their pieces", function()
+		local tree = Rules.treeLooks(Config, { drop = 1, dropReady = true, dropRefused = 0 })
+		for piece in tree do
+			t.expect(Art.pieces[piece] ~= nil, `no piece "{piece}"`)
+		end
+		t.expectEqual(tree.RespawnFill.colour[1], Config.respawnColour[1])
+		for piece in Rules.messageLooks(Config) do
+			t.expect(Art.message.pieces[piece] ~= nil, `no piece "{piece}"`)
+		end
+		t.expect(Rules.layer("RootsLine") < Rules.layer("RootsFill"), "keyline under letters")
+		t.expect(Rules.layer("DropWord") > Rules.layer("DropLine"), "words on top")
 	end)
 
 	t.test("attack panel: presses find the right button", function()
@@ -127,13 +173,17 @@ return function(t)
 			end
 			return x, y
 		end
-		for _, name in { "Jump", "Slot1", "Slot2", "Slot3" } do
+		for _, name in Rules.buttons do
 			local x, y = centre(name)
-			t.expectEqual(Rules.buttonAt(Config, Art, x, y), name)
+			t.expectEqual(Rules.buttonAt(Config, Art, Rules.buttons, x, y), name)
 		end
+		local dropX, dropY = centre("Drop")
+		t.expectEqual(Rules.buttonAt(Config, Art, Rules.treeButtons, dropX, dropY), "Drop")
+		-- On the arc, half way along.
+		t.expectEqual(Rules.buttonAt(Config, Art, Rules.treeButtons, 330, 330), "Respawn")
 		for _, name in { "Shield1", "Shield2" } do
 			local x, y = centre(name)
-			t.expectEqual(Rules.buttonAt(Config, Art, x, y), nil)
+			t.expectEqual(Rules.buttonAt(Config, Art, Rules.buttons, x, y), nil)
 		end
 	end)
 

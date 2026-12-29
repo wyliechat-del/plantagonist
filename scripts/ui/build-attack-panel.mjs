@@ -1,13 +1,16 @@
-// Cuts Wylie's attack panel drawing (models/ui/AttackPanel.svg) into the
-// pictures the game shows, and writes where each piece is.
+// Cuts Wylie's attack panel drawings (models/ui/AttackPanel.svg, the tree's
+// RootsPanel.svg and RootsMessage.svg) into the pictures the game shows, and
+// writes where each piece is.
 //
 //   node scripts/ui/build-attack-panel.mjs
 //
 // Out: models/ui/attack-panel-1.png and so on (uploaded to Roblox by hand;
 // their ids go in Config/AttackPanel) and src/shared/Config/AttackPanelArt.luau.
 // Every piece is white with a see-through background; the game colours it.
-// Only the Venom splash has its own colours: scripts/ui/render_venom_splash.py
-// makes it (run that first when the splash changes).
+// Only two kinds have their own colours: the Venom splash, which
+// scripts/ui/render_venom_splash.py makes (run that first when the splash
+// changes), and the "Raise" pieces, the light and shade that lie over a button
+// to make it stand out a little.
 // Sheets stay 1024 across: Roblox may shrink bigger ones, and the pieces are
 // then cut from the wrong place.
 import fs from 'node:fs';
@@ -20,24 +23,35 @@ const { chromium } = require('playwright');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SHEET = 1024;
 const SCALE = 0.94; // picture pixels per drawing unit
-const SOFT_SCALE = 0.47; // for the grey panel and the glows, which are soft
+// Less for soft pieces, and for the tree's big arc, so all fit on few sheets.
+const PANEL_SCALE = 0.47;
+const FILL_SCALE = 0.36; // enough: the edge of a fill is under its line
+const RAISE_SCALE = 0.4;
+const GLOW_SCALE = 0.3;
+const ARC_LINE_SCALE = 0.75;
 const PAD = 4;
 const LINE = 7; // the white line round the shapes, in drawing units
 const SMALL_LINE = 5; // round the boost strips and the number dots
+const WORD_LINE = 5; // round the letters of the Roots message, on the outside
+// How raised the buttons and the Roots letters are: light from the top left on
+// edges `edge` wide (drawing units) and over a wider slope, and a shadow.
+const RAISE = {
+	button: { edge: 9, slope: 34, light: 0.62, dark: 0.5, shadow: 0.45, drop: 6 },
+	word: { edge: 3.2, slope: 8, light: 0.6, dark: 0.5, shadow: 0, drop: 0 },
+};
 const SPLASH_BOX = [276, 238, 710, 720]; // where the splash and its shadow are
 const SPLASH_SCALE = 0.8;
 const SPLASH_PIXELS = 2; // venom-splash.png has this many pixels per unit
 
-const svg = fs
-	.readFileSync(path.join(root, 'models/ui/AttackPanel.svg'), 'utf8')
-	.replace(/<\?xml.*?\?>/, '');
+const drawing = (name) =>
+	fs.readFileSync(path.join(root, `models/ui/${name}.svg`), 'utf8').replace(/<\?xml.*?\?>/, '');
 const browser = await chromium.launch();
 const page = await browser.newPage();
-await page.setContent(`<body>${svg}</body>`);
+await page.setContent(`<body>${['AttackPanel', 'RootsPanel', 'RootsMessage'].map(drawing).join('')}</body>`);
 
-// Reads the pieces: { name: { d, box, soft?, glow? } } and the outlines.
+// Reads the pieces: { name: { d, box, kind?, glow?, raise?, line? } } and the outlines.
 const found = await page.evaluate(() => {
-	const svg = document.querySelector('svg');
+	const [svg, treeSvg, messageSvg] = document.querySelectorAll('svg');
 	const layer = (id) => {
 		const g = [...svg.children].find((c) => c.id === id);
 		if (!g) throw new Error(`no layer ${id} in the drawing`);
@@ -77,14 +91,13 @@ const found = await page.evaluate(() => {
 		pieces[name] = { d, box: boxOf(d), ...more };
 	};
 	const outlines = {};
-	for (const el of layer('Base_Shape')) {
-		const d = pathOf(el);
-		const out = outside(d);
-		const box = boxOf(out);
-		const name = box[2] > 800 ? 'Panel' : place(box);
-		add(name === 'Panel' ? 'Panel' : `${name}Fill`, out, { soft: name === 'Panel' });
-		if (name !== 'Panel') add(`${name}Line`, out, { line: 'big' });
-		if (name.startsWith('Slot') || name === 'Jump') add(`${name}Glow`, out, { soft: true, glow: true });
+	const addShape = (name, out) => {
+		add(name === 'Panel' ? 'Panel' : `${name}Fill`, out, { kind: name === 'Panel' ? 'panel' : 'fill' });
+		if (name !== 'Panel') {
+			add(`${name}Line`, out, { line: 'big', kind: name === 'Respawn' ? 'arcLine' : 'sharp' });
+			add(`${name}Raise`, out, { kind: 'raise', raise: 'button' });
+		}
+		if (/^(Slot|Jump|Drop)/.test(name)) add(`${name}Glow`, out, { kind: 'glow', glow: true });
 		scratch.setAttribute('d', out);
 		const n = name === 'Panel' ? 72 : 36;
 		const length = scratch.getTotalLength();
@@ -92,7 +105,36 @@ const found = await page.evaluate(() => {
 			const p = scratch.getPointAtLength((length * i) / n);
 			return [p.x, p.y];
 		});
+	};
+	for (const el of layer('Base_Shape')) {
+		const out = outside(pathOf(el));
+		const box = boxOf(out);
+		addShape(box[2] > 800 ? 'Panel' : place(box), out);
 	}
+	// The tree's panel: the same grey panel, an arc and a corner button, then
+	// their words (one group for Respawn, two for Drop Fruit).
+	const tree = [...treeSvg.children];
+	const shapes = tree.filter((c) => c.tagName === 'path').map((c) => outside(pathOf(c)));
+	const words = tree.filter((c) => c.tagName === 'g').map(pathOf);
+	if (shapes.length !== 3 || words.length !== 3) throw new Error('the tree panel changed');
+	const [treePanel, respawn, drop] = shapes.sort((a, b) => boxOf(b)[2] - boxOf(a)[2]);
+	if (boxOf(treePanel).some((v, i) => Math.abs(v - pieces.Panel.box[i]) > 1))
+		throw new Error("the tree's panel isn't where the attack panel is");
+	addShape('Respawn', respawn);
+	addShape('Drop', drop);
+	words.sort((a, b) => boxOf(a)[0] - boxOf(b)[0]);
+	add('RespawnWord', words[0]);
+	add('DropWord', `${words[1]} ${words[2]}`);
+	// The Roots message: letters on a rounded grey box, which the game draws.
+	const letters = pathOf([...messageSvg.children].find((c) => c.tagName === 'g'));
+	const back = messageSvg.querySelector('rect');
+	const [x, y, width, height, rx] = ['x', 'y', 'width', 'height', 'rx'].map((k) =>
+		Number(back.getAttribute(k)),
+	);
+	add('RootsFill', letters, { message: true });
+	add('RootsLine', letters, { message: true, line: 'word' });
+	add('RootsRaise', letters, { message: true, raise: 'word' });
+	const message = { box: [x, y, width, height], corner: rx / height };
 	for (const el of layer('Jump')) add('JumpIcon', outside(pathOf(el)));
 	for (const id of ['Strangle', 'Venom', 'Slash'])
 		for (const el of layer(id)) add(place(boxOf(pathOf(el))) + id, pathOf(el));
@@ -130,20 +172,29 @@ const found = await page.evaluate(() => {
 		add(`Slot${i + 1}KeyLine`, outside(k[0]), { line: 'small' });
 		add(`Slot${i + 1}KeyDigit`, digits[i][0]);
 	});
-	return { pieces, outlines };
+	return { pieces, outlines, message };
 });
 
+const SCALES = {
+	panel: PANEL_SCALE,
+	fill: FILL_SCALE,
+	raise: RAISE_SCALE,
+	glow: GLOW_SCALE,
+	arcLine: ARC_LINE_SCALE,
+};
 const panel = found.pieces.Panel.box;
 const names = Object.keys(found.pieces);
 const sprites = names.map((name) => {
 	const p = found.pieces[name];
-	const scale = p.soft ? SOFT_SCALE : SCALE;
-	const line = p.line === 'big' ? LINE : p.line === 'small' ? SMALL_LINE : 0;
-	const grow = p.glow ? 40 : 1 + line / 2; // room for the glow, or for soft edges
+	const scale = SCALES[p.kind] ?? SCALE;
+	const line = { big: LINE, small: SMALL_LINE, word: WORD_LINE * 2 }[p.line] ?? 0;
+	// Room for the glow, the shadow, or for soft edges.
+	const grow = p.glow ? 40 : p.raise === 'button' ? 18 : 1 + line / 2;
 	const box = [p.box[0] - grow, p.box[1] - grow, p.box[2] + 2 * grow, p.box[3] + 2 * grow];
 	const w = Math.ceil(box[2] * scale);
 	const h = Math.ceil(box[3] * scale);
-	return { name, d: p.d, glow: p.glow, line, scale, x0: box[0], y0: box[1], w, h };
+	const raise = p.raise && RAISE[p.raise];
+	return { name, d: p.d, glow: p.glow, message: p.message, raise, line, scale, x0: box[0], y0: box[1], w, h };
 });
 
 {
@@ -188,7 +239,7 @@ for (let index = 1; index <= sheets.length; index++) {
 			const c = document.createElement('canvas');
 			c.width = c.height = size;
 			const g = c.getContext('2d');
-			for (const s of list.filter((s) => s.d)) {
+			for (const s of list.filter((s) => s.d && !s.raise)) {
 				g.save();
 				g.beginPath();
 				g.rect(s.x - 1, s.y - 1, s.w + 2, s.h + 2);
@@ -218,6 +269,48 @@ for (let index = 1; index <= sheets.length; index++) {
 			for (let i = 0; i < image.data.length; i += 4)
 				image.data[i] = image.data[i + 1] = image.data[i + 2] = 255;
 			g.putImageData(image, 0, 0);
+			// Light and shade: how steep the blurred shape is toward the light.
+			for (const s of list.filter((s) => s.raise)) {
+				const R = s.raise;
+				const shape = (blur, shift) => {
+					const m = document.createElement('canvas');
+					m.width = s.w;
+					m.height = s.h;
+					const mg = m.getContext('2d', { willReadFrequently: true });
+					if (blur) mg.filter = `blur(${blur * s.scale}px)`;
+					mg.scale(s.scale, s.scale);
+					mg.translate(shift - s.x0, shift - s.y0);
+					mg.fill(new Path2D(s.d));
+					const data = mg.getImageData(0, 0, s.w, s.h).data;
+					return (x, y) =>
+						x < 0 || y < 0 || x >= s.w || y >= s.h ? 0 : data[(y * s.w + x) * 4 + 3] / 255;
+				};
+				const slope = (blur) => {
+					const h = shape(blur, 0);
+					// 1 on a straight edge that faces the light.
+					const full = 1 / (Math.sqrt(2 * Math.PI) * blur * s.scale);
+					return (x, y) =>
+						(h(x + 1, y) - h(x - 1, y) + h(x, y + 1) - h(x, y - 1)) / 2 / Math.SQRT2 / full;
+				};
+				const mask = shape(0, 0);
+				const edge = slope(R.edge);
+				const wide = slope(R.slope);
+				const under = R.shadow ? shape(4, R.drop) : () => 0;
+				const out = g.createImageData(s.w, s.h);
+				for (let y = 0; y < s.h; y++)
+					for (let x = 0; x < s.w; x++) {
+						const lit = Math.max(-1, Math.min(1, 0.7 * edge(x, y) + 0.4 * wide(x, y)));
+						const on = mask(x, y);
+						const light = lit > 0;
+						const alpha =
+							on * (light ? lit * R.light : -lit * R.dark) +
+							(1 - on) * under(x, y) * R.shadow;
+						const i = (y * s.w + x) * 4;
+						out.data[i] = out.data[i + 1] = out.data[i + 2] = light && on > 0.5 ? 255 : 0;
+						out.data[i + 3] = Math.round(alpha * 255);
+					}
+				g.putImageData(out, s.x, s.y);
+			}
 			for (const s of list.filter((s) => !s.d)) {
 				const picture = new Image();
 				picture.src = splash;
@@ -245,12 +338,14 @@ const n = (v) => String(Math.round(v * 10) / 10);
 const list = (v) => `{ ${v.map(n).join(', ')} }`;
 let out = `--[[
 	Where each piece of the attack panel is. Written by
-	scripts/ui/build-attack-panel.mjs from models/ui/AttackPanel.svg: don't
-	change it by hand.
+	scripts/ui/build-attack-panel.mjs from models/ui/AttackPanel.svg,
+	RootsPanel.svg and RootsMessage.svg: don't change it by hand.
 
 	pieces: { sheet, x, y, width, height in the sheet, then x, y, width, height
 	on the panel }. Panel places are in drawing units from its top left.
 	outlines: points round the panel and round each button.
+	message: the size of the Roots message's grey box, how round its corners are
+	(a share of its height) and its pieces, placed from the box's top left.
 ]]
 
 local Art = {}
@@ -261,11 +356,15 @@ Art.sheets = ${sheets.length}
 Art.pieces = table.freeze({
 `;
 sprites.sort((a, b) => (a.name < b.name ? -1 : 1));
-for (const s of sprites)
-	out += `\t${s.name} = ${list([s.sheet, s.x, s.y, s.w, s.h, s.x0 - panel[0], s.y0 - panel[1], s.w / s.scale, s.h / s.scale])},\n`;
+const lineOf = (s, from) =>
+	`\t${s.name} = ${list([s.sheet, s.x, s.y, s.w, s.h, s.x0 - from[0], s.y0 - from[1], s.w / s.scale, s.h / s.scale])},\n`;
+for (const s of sprites.filter((s) => !s.message)) out += lineOf(s, panel);
 out += '})\n\nArt.outlines = table.freeze({\n';
 for (const name of Object.keys(found.outlines).sort())
 	out += `\t${name} = { ${found.outlines[name].map((p) => list([p[0] - panel[0], p[1] - panel[1]])).join(', ')} },\n`;
-out += '})\n\nreturn table.freeze(Art)\n';
+const { box, corner } = found.message;
+out += `})\n\nArt.message = table.freeze({\n\tsize = ${list([box[2], box[3]])},\n\tcorner = ${Math.round(corner * 1000) / 1000},\n\tpieces = table.freeze({\n`;
+for (const s of sprites.filter((s) => s.message)) out += '\t' + lineOf(s, box);
+out += '\t}),\n})\n\nreturn table.freeze(Art)\n';
 fs.writeFileSync(path.join(root, 'src/shared/Config/AttackPanelArt.luau'), out);
 console.log(`${sprites.length} pieces on ${sheets.length} sheets`);
