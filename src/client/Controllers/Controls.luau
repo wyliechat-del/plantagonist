@@ -3,11 +3,10 @@
 	(phone); clicking empty ground snaps at the air. Whatever is in bite reach
 	under the mouse is outlined (on phones, the nearest thing in reach).
 
-	Up to 3 attack slot buttons (family colours, named by attack type: a
-	triangle for ranged, a square button for melee, a dot when a boost is
-	loaded). Tapping a melee or ranged slot (or pressing 1 to 3) primes it for
-	the next click; tapping it again cancels. Moves (Fly, Puff, Dash, Hide) go
-	off straight away. Defence slot badges and a Take Root button too. After
+	The attack panel (Controllers/AttackPanel) shows the attack slots, the
+	shields and jump. Pressing a melee or ranged slot (or 1 to 3) primes it for
+	the next click; pressing it again cancels. Moves (Fly, Puff, Dash, Hide) go
+	off straight away. A Take Root button too. After
 	rooting, the camera circles the new tree until you press Respawn.
 
 	Movement uses Roblox's own thumbstick on phones and WASD on desktop.
@@ -29,11 +28,12 @@ local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Sounds = require(ReplicatedStorage.Shared.Config.Sounds)
 local Aim = require(ReplicatedStorage.Shared.Rules.Aim)
+local PanelRules = require(ReplicatedStorage.Shared.Rules.AttackPanel)
 local Bite = require(ReplicatedStorage.Shared.Rules.Bite)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
-local PowerUps = require(ReplicatedStorage.Shared.Rules.PowerUps)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
+local AttackPanel = require(script.Parent.AttackPanel)
 local Effects = require(script.Parent.Effects)
 local Hud = require(script.Parent.Hud)
 local Seedlings = require(script.Parent.Seedlings)
@@ -43,16 +43,12 @@ local Controls = {}
 
 local player = Players.LocalPlayer
 local highlight: Highlight
-local attackButtons: { TextButton } = {}
-local boostDots: { Frame } = {}
-local defenceBadges: { TextLabel } = {}
 local rootButton: TextButton
 local respawnButton: TextButton
 local fruitButton: TextButton
 -- The attack slot that the next click uses, if any.
 local primedSlot: number? = nil
 
-local EMPTY_COLOUR = Color3.fromRGB(90, 90, 90)
 local HUGE_REACH = math.huge
 
 local function myRoot(): BasePart?
@@ -318,31 +314,6 @@ local function pressSlot(index: number)
 	end
 end
 
-local function slotButton(name: string, size: number, position: UDim2): TextButton
-	return Ui.make("TextButton", {
-		Name = name,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = position,
-		Size = UDim2.fromOffset(size, size),
-		BackgroundColor3 = EMPTY_COLOUR,
-		Text = "Empty",
-		TextScaled = true,
-		TextWrapped = true,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = Color3.new(1, 1, 1),
-		TextStrokeTransparency = 0.5,
-		AutoButtonColor = true,
-		Parent = Hud.gui(),
-	}, {
-		Ui.corner(),
-		Ui.make("UIStroke", {
-			Color = Color3.new(0, 0, 0),
-			Thickness = 2,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		}),
-	})
-end
-
 local function refreshSlots()
 	local now = workspace:GetServerTimeNow()
 	local watching = typeof(player:GetAttribute("WatchTree")) == "Vector3"
@@ -354,60 +325,23 @@ local function refreshSlots()
 	if primedSlot and (slotPowerUp(primedSlot) == nil or primedSlot > attackSlots) then
 		clearPrimed()
 	end
-	for index, button in attackButtons do
-		button.Visible = index <= attackSlots
-		local id = player:GetAttribute(`Attack{index}`)
-		local creature = if type(id) == "string" then PowerUpsConfig.creatures[id] else nil
+	local attacks = {}
+	for index = 1, attackSlots do
 		local readyAt = player:GetAttribute(`Attack{index}ReadyAt`)
 		local waiting = type(readyAt) == "number" and now < readyAt
-		local corner = button:FindFirstChildOfClass("UICorner")
-		local square = creature ~= nil and creature.kind == "melee"
-		if corner then
-			corner.CornerRadius =
-				UDim.new(if square then ControlsConfig.squareCornerScale else 0.5, 0)
-		end
-		if creature then
-			local mark = ControlsConfig.kindMarks[creature.kind]
-			local label = PowerUps.buttonLabel(PowerUpsConfig, id :: string)
-			button.BackgroundColor3 = Ui.colour(PowerUpsConfig.families[creature.family].colour)
-			button.Text = if locked then "Venom!" elseif mark then `{mark}\n{label}` else label
-			button.BackgroundTransparency = if locked or waiting then 0.6 else 0
-		else
-			button.BackgroundColor3 = EMPTY_COLOUR
-			button.Text = "Empty"
-			button.BackgroundTransparency = 0.4
-		end
-		local stroke = button:FindFirstChildOfClass("UIStroke")
-		if stroke then
-			local primed = primedSlot == index
-			stroke.Color = if primed
-				then Ui.colour(ControlsConfig.primedColour)
-				else Color3.new(0, 0, 0)
-			stroke.Thickness = if primed then ControlsConfig.primedStroke else 2
-		end
-		local boost = player:GetAttribute(`Attack{index}Boost`)
-		local boosted = creature ~= nil and type(boost) == "string" and boost ~= ""
-		local dot = boostDots[index]
-		dot.Visible = boosted
-		if boosted then
-			local boostCreature = PowerUpsConfig.creatures[boost :: string]
-			if boostCreature then
-				dot.BackgroundColor3 =
-					Ui.colour(PowerUpsConfig.families[boostCreature.family].colour)
-			end
-		end
+		attacks[index] = PanelRules.attack(
+			PowerUpsConfig,
+			player:GetAttribute(`Attack{index}`),
+			player:GetAttribute(`Attack{index}Boost`),
+			locked or waiting
+		)
 	end
-	for index, badge in defenceBadges do
-		badge.Visible = index <= defenceSlots
-		local id = player:GetAttribute(`Defence{index}`)
-		local creature = if type(id) == "string" then PowerUpsConfig.creatures[id] else nil
-		badge.BackgroundColor3 = if creature
-			then Ui.colour(PowerUpsConfig.families[creature.family].colour)
-			else EMPTY_COLOUR
-		badge.Text = if creature
-			then `Shield: {PowerUpsConfig.families[creature.family].name}`
-			else "Shield: empty"
+	local shields = {}
+	for index = 1, defenceSlots do
+		local creature = PowerUpsConfig.creatures[player:GetAttribute(`Defence{index}`) or ""]
+		shields[index] = if creature then creature.family else ""
 	end
+	AttackPanel.show(not watching, attacks, shields, primedSlot)
 	local rings = player:GetAttribute("Rings") or 0
 	local readyAt = player:GetAttribute("RespawnReadyAt")
 	rootButton.Visible = rings >= Levels.rootRings and not watching
@@ -422,48 +356,10 @@ local function refreshSlots()
 end
 
 local function buildButtons()
-	local slotSize = ControlsConfig.slotButtonSize
-	local gap = ControlsConfig.buttonGap
-
-	-- Attack slots in a row, right to left, left of Roblox's jump button.
-	for index = 1, 3 do
-		local x = ControlsConfig.slotRowRightOffset + slotSize / 2 + (index - 1) * (slotSize + gap)
-		local position = UDim2.new(1, -x, 1, -(slotSize / 2 + ControlsConfig.slotRowBottomOffset))
-		local button = slotButton(`Slot{index}`, slotSize, position)
-		button.Activated:Connect(function()
-			pressSlot(index)
-			refreshSlots()
-		end)
-		attackButtons[index] = button
-		local dotSize = ControlsConfig.boostDotSize
-		boostDots[index] = Ui.make("Frame", {
-			Name = "BoostDot",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, -dotSize / 4, 0, dotSize / 4),
-			Size = UDim2.fromOffset(dotSize, dotSize),
-			BackgroundColor3 = Color3.new(1, 1, 1),
-			Visible = false,
-			ZIndex = 2,
-			Parent = button,
-		}, { Ui.corner(), Ui.stroke(Color3.new(1, 1, 1), 2) })
-	end
-
-	local above = slotSize + ControlsConfig.slotRowBottomOffset + gap
-	for index = 1, 2 do
-		defenceBadges[index] = Ui.make("TextLabel", {
-			Name = `Defence{index}`,
-			AnchorPoint = Vector2.new(1, 1),
-			Position = UDim2.new(1, -12, 1, -(above + (index - 1) * 30)),
-			Size = UDim2.fromOffset(150, 26),
-			BackgroundColor3 = EMPTY_COLOUR,
-			Text = "",
-			TextScaled = true,
-			Font = Enum.Font.GothamBold,
-			TextColor3 = Color3.new(1, 1, 1),
-			Visible = false,
-			Parent = Hud.gui(),
-		}, { Ui.corner(UDim.new(0, 8)) })
-	end
+	AttackPanel.start(Hud.gui(), function(index)
+		pressSlot(index)
+		refreshSlots()
+	end)
 
 	rootButton = Ui.make("TextButton", {
 		Name = "TakeRoot",

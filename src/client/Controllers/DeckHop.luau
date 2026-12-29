@@ -78,7 +78,8 @@ local function carry(character: Model, root: BasePart, humanoid: Humanoid, landi
 	end)
 end
 
-local function jump()
+-- Also called by the attack panel's jump button.
+function DeckHop.jump()
 	if hopping or os.clock() < readyAt then
 		return
 	end
@@ -126,7 +127,7 @@ local function jump()
 end
 
 function DeckHop.start()
-	UserInputService.JumpRequest:Connect(jump)
+	UserInputService.JumpRequest:Connect(DeckHop.jump)
 end
 
 return DeckHop
