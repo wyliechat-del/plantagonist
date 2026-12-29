@@ -11,8 +11,8 @@
 local TestArena = {}
 
 -- Off from build 50, for playtests with real players; on for build 53, to see
--- the attack panel's Venom splash (Wylie).
-TestArena.on = true
+-- the attack panel's Venom splash (Wylie); off again in build 54.
+TestArena.on = false
 
 -- One plant each: its level, where it stands round the safe field (degrees,
 -- 0 = +X, towards +Z) and how many studs outside the field's edge. It looks
