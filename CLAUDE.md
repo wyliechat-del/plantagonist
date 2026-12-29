@@ -132,7 +132,9 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   break `ImageRectOffset` on phones) and `Config/AttackPanelArt`. The sheets are
   uploaded by hand; their ids go in `Config/AttackPanel.sheets`. `Rules/AttackPanel`
   says what shows and which button a press is on; its green button replaces
-  Roblox's jump button.
+  Roblox's jump button. Any change to the pictures or the art file
+  needs all sheets uploaded again and their new ids, in the same commit. The Venom
+  splash is shaded by `scripts/ui/render_venom_splash.py`.
 
 ## Known traps
 - Rokit's `lune` launcher run from a folder with no `rokit.toml` over it can

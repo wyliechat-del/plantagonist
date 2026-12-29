@@ -6,6 +6,8 @@
 // Out: models/ui/attack-panel-1.png and so on (uploaded to Roblox by hand;
 // their ids go in Config/AttackPanel) and src/shared/Config/AttackPanelArt.luau.
 // Every piece is white with a see-through background; the game colours it.
+// Only the Venom splash has its own colours: scripts/ui/render_venom_splash.py
+// makes it (run that first when the splash changes).
 // Sheets stay 1024 across: Roblox may shrink bigger ones, and the pieces are
 // then cut from the wrong place.
 import fs from 'node:fs';
@@ -20,6 +22,11 @@ const SHEET = 1024;
 const SCALE = 0.94; // picture pixels per drawing unit
 const SOFT_SCALE = 0.47; // for the grey panel and the glows, which are soft
 const PAD = 4;
+const LINE = 7; // the white line round the shapes, in drawing units
+const SMALL_LINE = 5; // round the boost strips and the number dots
+const SPLASH_BOX = [276, 238, 710, 720]; // where the splash and its shadow are
+const SPLASH_SCALE = 0.8;
+const SPLASH_PIXELS = 2; // venom-splash.png has this many pixels per unit
 
 const svg = fs
 	.readFileSync(path.join(root, 'models/ui/AttackPanel.svg'), 'utf8')
@@ -76,7 +83,7 @@ const found = await page.evaluate(() => {
 		const box = boxOf(out);
 		const name = box[2] > 800 ? 'Panel' : place(box);
 		add(name === 'Panel' ? 'Panel' : `${name}Fill`, out, { soft: name === 'Panel' });
-		if (name !== 'Panel') add(`${name}Line`, d);
+		if (name !== 'Panel') add(`${name}Line`, out, { line: 'big' });
 		if (name.startsWith('Slot') || name === 'Jump') add(`${name}Glow`, out, { soft: true, glow: true });
 		scratch.setAttribute('d', out);
 		const n = name === 'Panel' ? 72 : 36;
@@ -112,7 +119,7 @@ const found = await page.evaluate(() => {
 		if (el.tagName === 'g') add(`${at}BoostWord`, d);
 		else {
 			add(`${at}BoostFill`, outside(d));
-			add(`${at}BoostLine`, d);
+			add(`${at}BoostLine`, outside(d), { line: 'small' });
 		}
 	}
 	const keys = layer('Hotkeys').map((el) => [pathOf(el), boxOf(pathOf(el))]);
@@ -120,7 +127,8 @@ const found = await page.evaluate(() => {
 	const digits = keys.filter((k) => k[1][2] <= 45).sort((a, b) => a[1][0] - b[1][0]);
 	rings.forEach((k, i) => {
 		add(`Slot${i + 1}KeyFill`, outside(k[0]));
-		add(`Slot${i + 1}KeyLine`, `${k[0]} ${digits[i][0]}`);
+		add(`Slot${i + 1}KeyLine`, outside(k[0]), { line: 'small' });
+		add(`Slot${i + 1}KeyDigit`, digits[i][0]);
 	});
 	return { pieces, outlines };
 });
@@ -130,12 +138,22 @@ const names = Object.keys(found.pieces);
 const sprites = names.map((name) => {
 	const p = found.pieces[name];
 	const scale = p.soft ? SOFT_SCALE : SCALE;
-	const grow = p.glow ? 40 : 1; // room for the glow, or for soft edges
+	const line = p.line === 'big' ? LINE : p.line === 'small' ? SMALL_LINE : 0;
+	const grow = p.glow ? 40 : 1 + line / 2; // room for the glow, or for soft edges
 	const box = [p.box[0] - grow, p.box[1] - grow, p.box[2] + 2 * grow, p.box[3] + 2 * grow];
 	const w = Math.ceil(box[2] * scale);
 	const h = Math.ceil(box[3] * scale);
-	return { name, d: p.d, glow: p.glow, scale, x0: box[0], y0: box[1], w, h };
+	return { name, d: p.d, glow: p.glow, line, scale, x0: box[0], y0: box[1], w, h };
 });
+
+{
+	const [x0, y0, w, h] = SPLASH_BOX;
+	const scale = SPLASH_SCALE;
+	sprites.push({ name: 'Splash', scale, x0, y0, w: w * scale, h: h * scale });
+}
+const splash = `data:image/png;base64,${fs
+	.readFileSync(path.join(root, 'models/ui/venom-splash.png'))
+	.toString('base64')}`;
 
 // Packs the biggest first, each in the first free spot (a simple skyline).
 const sheets = [];
@@ -166,11 +184,11 @@ for (const s of sprites) {
 
 for (let index = 1; index <= sheets.length; index++) {
 	const url = await page.evaluate(
-		([list, size]) => {
+		async ([list, size, splash, splashPixels]) => {
 			const c = document.createElement('canvas');
 			c.width = c.height = size;
 			const g = c.getContext('2d');
-			for (const s of list) {
+			for (const s of list.filter((s) => s.d)) {
 				g.save();
 				g.beginPath();
 				g.rect(s.x - 1, s.y - 1, s.w + 2, s.h + 2);
@@ -186,10 +204,13 @@ for (let index = 1; index <= sheets.length; index++) {
 					g.lineWidth = 34;
 					g.stroke(p);
 					g.filter = 'none';
-					g.lineWidth = 9;
+					g.lineWidth = 14;
 					g.stroke(p);
 				}
-				g.fill(p);
+				if (s.line) {
+					g.lineWidth = s.line;
+					g.stroke(p);
+				} else g.fill(p);
 				g.restore();
 			}
 			// White everywhere, so no dark edge can show.
@@ -197,9 +218,21 @@ for (let index = 1; index <= sheets.length; index++) {
 			for (let i = 0; i < image.data.length; i += 4)
 				image.data[i] = image.data[i + 1] = image.data[i + 2] = 255;
 			g.putImageData(image, 0, 0);
+			for (const s of list.filter((s) => !s.d)) {
+				const picture = new Image();
+				picture.src = splash;
+				await picture.decode();
+				const n = splashPixels;
+				g.imageSmoothingQuality = 'high';
+				g.drawImage(
+					picture,
+					...[s.x0 * n, s.y0 * n, (s.w / s.scale) * n, (s.h / s.scale) * n],
+					...[s.x, s.y, s.w, s.h],
+				);
+			}
 			return c.toDataURL('image/png');
 		},
-		[sprites.filter((s) => s.sheet === index), SHEET],
+		[sprites.filter((s) => s.sheet === index), SHEET, splash, SPLASH_PIXELS],
 	);
 	fs.writeFileSync(
 		path.join(root, `models/ui/attack-panel-${index}.png`),

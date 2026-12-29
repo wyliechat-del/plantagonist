@@ -341,7 +341,7 @@ local function refreshSlots()
 		local creature = PowerUpsConfig.creatures[player:GetAttribute(`Defence{index}`) or ""]
 		shields[index] = if creature then creature.family else ""
 	end
-	AttackPanel.show(not watching, attacks, shields, primedSlot)
+	AttackPanel.show(not watching, attacks, shields, primedSlot, locked)
 	local rings = player:GetAttribute("Rings") or 0
 	local readyAt = player:GetAttribute("RespawnReadyAt")
 	rootButton.Visible = rings >= Levels.rootRings and not watching

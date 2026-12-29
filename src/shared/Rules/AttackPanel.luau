@@ -24,6 +24,10 @@ export type State = {
 	-- 0 to 1: how far the chosen button's pulse is, and jump's glow.
 	pulse: number,
 	jump: number,
+	-- 0 to 1: how red the jump button is, while you can't jump.
+	jumpOff: number,
+	-- Whether Venom blocks the attacks, which puts the splash over them.
+	splash: boolean,
 	-- Whether to show the 1, 2, 3 dots.
 	keys: boolean,
 }
@@ -72,12 +76,12 @@ function AttackPanel.looks(config: any, powerUps: any, state: State): { [string]
 
 	for index, attack in state.attacks do
 		local at = `Slot{index}`
-		local chosen = state.chosen == index
-		local dim = if state.chosen ~= nil and not chosen then config.dim else 1
-		local base = if attack.blocked then config.blockedTransparency else 0
+		local chosen = state.chosen == index and not attack.blocked
+		local dark = attack.blocked or (state.chosen ~= nil and not chosen)
+		local dim = if dark then config.dim else 1
 		local function show(piece: string, colour: Colour, transparency: number?)
-			local see = 1 - (1 - base) * (1 - (transparency or 0))
-			looks[at .. piece] = { colour = mix({ 0, 0, 0 }, colour, dim), transparency = see }
+			looks[at .. piece] =
+				{ colour = mix({ 0, 0, 0 }, colour, dim), transparency = transparency or 0 }
 		end
 		local family = attack.family
 		local colour = if family then config.familyColours[family] else config.freeColour
@@ -98,6 +102,7 @@ function AttackPanel.looks(config: any, powerUps: any, state: State): { [string]
 			if state.keys then
 				show("KeyFill", config.keyColour)
 				show("KeyLine", config.lineColour)
+				show("KeyDigit", config.wordColour)
 			end
 		end
 	end
@@ -121,11 +126,19 @@ function AttackPanel.looks(config: any, powerUps: any, state: State): { [string]
 		looks.JumpGlow = { colour = white, transparency = faint }
 	end
 	looks.JumpFill = {
-		colour = mix(config.jumpColour, white, config.brighten * state.jump),
+		colour = mix(
+			mix(config.jumpColour, white, config.brighten * state.jump),
+			config.jumpOffColour,
+			state.jumpOff
+		),
 		transparency = 0,
 	}
 	looks.JumpLine = { colour = config.lineColour, transparency = 0 }
 	looks.JumpIcon = { colour = config.wordColour, transparency = config.iconTransparency }
+	if state.splash then
+		-- It has its own colours.
+		looks.Splash = { colour = white, transparency = 0 }
+	end
 	return looks
 end
 
@@ -145,6 +158,8 @@ function AttackPanel.layer(piece: string): number
 		BoostWord = 8,
 		KeyFill = 9,
 		KeyLine = 10,
+		KeyDigit = 10,
+		Splash = 11,
 	}
 	return layers[rest] or 5
 end

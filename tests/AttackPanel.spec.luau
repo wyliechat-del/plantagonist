@@ -5,8 +5,15 @@ local PowerUps = require("../src/shared/Config/PowerUps")
 local Rules = require("../src/shared/Rules/AttackPanel")
 
 local function state(more: { [string]: any }): any
-	local base: { [string]: any } =
-		{ attacks = {}, shields = {}, pulse = 0, jump = 0, keys = false }
+	local base: { [string]: any } = {
+		attacks = {},
+		shields = {},
+		pulse = 0,
+		jump = 0,
+		jumpOff = 0,
+		splash = false,
+		keys = false,
+	}
 	for key, value in more do
 		base[key] = value
 	end
@@ -84,6 +91,31 @@ return function(t)
 		t.expect(looks.Slot2Fill.colour[1] < Config.familyColours.BiteAndSlash[1], "others dim")
 		t.expectEqual(looks.Shield1Fill.colour[1], Config.familyColours.Venom[1])
 		t.expect(looks.JumpGlow == nil, "jump only glows when pressed")
+	end)
+
+	t.test("attack panel: Venom's splash lies over darkened attacks", function()
+		local wasp = Rules.attack(PowerUps, "wasp", nil, true)
+		local looks = Rules.looks(
+			Config,
+			PowerUps,
+			state({ attacks = { wasp, {} }, shields = { "Venom" }, chosen = 1, splash = true })
+		)
+		t.expect(looks.Splash ~= nil, "the splash shows")
+		t.expect(looks.Slot1Glow == nil, "a blocked attack doesn't glow")
+		t.expect(looks.Slot1Fill.colour[1] < Config.familyColours.Venom[1], "it is dark")
+		t.expectEqual(looks.Shield1Fill.colour[1], Config.familyColours.Venom[1])
+		for piece in Art.pieces do
+			if piece ~= "Splash" then
+				t.expect(Rules.layer("Splash") > Rules.layer(piece), `the splash is over {piece}`)
+			end
+		end
+	end)
+
+	t.test("attack panel: jump is red while you can't jump", function()
+		local red = Rules.looks(Config, PowerUps, state({ jumpOff = 1 })).JumpFill.colour
+		t.expectEqual(red[1], Config.jumpOffColour[1])
+		local green = Rules.looks(Config, PowerUps, state({})).JumpFill.colour
+		t.expectEqual(green[2], Config.jumpColour[2])
 	end)
 
 	t.test("attack panel: presses find the right button", function()

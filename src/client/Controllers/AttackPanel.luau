@@ -27,6 +27,9 @@ local attacks: { Rules.Attack } = {}
 local shields: { string } = {}
 local chosen: number? = nil
 local chosenAt = 0
+local splash = false
+-- Since when you can't jump: just after landing, or held by a Strangle.
+local jumpOffAt: number? = nil
 -- The finger or mouse button that holds jump down, and Space.
 local jumpInput: InputObject? = nil
 local spaceDown = false
@@ -40,7 +43,22 @@ local function releaseJump()
 	end
 end
 
+-- The server sets JumpHeight to 0 while a plant can't jump.
+local function watchJump()
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid.JumpHeight <= 0 then
+		jumpOffAt = jumpOffAt or os.clock()
+	elseif jumpOffAt then
+		jumpOffAt = nil
+		changed = true
+	end
+end
+
 local function jumpGlow(): number
+	if jumpOffAt then
+		return 0
+	end
 	if jumpInput or spaceDown then
 		return 1
 	end
@@ -50,8 +68,9 @@ end
 local wasGlowing = false
 
 local function draw()
+	watchJump()
 	local glow = jumpGlow()
-	if not (changed or chosen or glow > 0 or wasGlowing) then
+	if not (changed or chosen or jumpOffAt or glow > 0 or wasGlowing) then
 		return
 	end
 	changed = false
@@ -62,6 +81,10 @@ local function draw()
 		chosen = chosen,
 		pulse = Rules.pulse(Config.pulseSeconds, os.clock() - chosenAt),
 		jump = glow,
+		jumpOff = if jumpOffAt
+			then Rules.pulse(Config.jumpFlashSeconds, os.clock() - jumpOffAt)
+			else 0,
+		splash = splash,
 		keys = UserInputService.KeyboardEnabled,
 	})
 	for name, label in labels do
@@ -75,12 +98,13 @@ local function draw()
 end
 
 -- Shows these slots: one entry for each that the plant has. `now` is the
--- chosen attack, waiting for a click.
+-- chosen attack, waiting for a click; `nowSplash` is while Venom blocks them.
 function AttackPanel.show(
 	visible: boolean,
 	nowAttacks: { Rules.Attack },
 	nowShields: { string },
-	now: number?
+	now: number?,
+	nowSplash: boolean
 )
 	if not visible then
 		releaseJump()
@@ -90,7 +114,7 @@ function AttackPanel.show(
 		chosen = now
 		chosenAt = os.clock()
 	end
-	attacks, shields = nowAttacks, nowShields
+	attacks, shields, splash = nowAttacks, nowShields, nowSplash
 	changed = true
 end
 

@@ -7,7 +7,7 @@
 
 local AttackPanel = {}
 
--- The uploaded pictures models/ui/attack-panel-1.png, -2 and -3, in that
+-- The uploaded pictures models/ui/attack-panel-1.png and so on, in that
 -- order. Upload them again (and change these) when the drawing changes.
 AttackPanel.sheets = table.freeze({
 	"rbxassetid://139577415229688",
@@ -42,7 +42,8 @@ AttackPanel.iconTransparency = 0.4
 
 -- The chosen attack: a glow that comes and goes once every `pulseSeconds`,
 -- the button turning this share of the way to white with it, and the other
--- attacks at this share of their brightness.
+-- attacks at this share of their brightness. Attacks are as dark while Venom
+-- blocks them (under the splash), or while a boosted Slash gets ready again.
 AttackPanel.pulseSeconds = 1
 AttackPanel.glowTransparency = table.freeze({ least = 0.1, most = 0.45 })
 AttackPanel.brighten = 0.24
@@ -51,8 +52,10 @@ AttackPanel.dim = 0.42
 -- Jump glows while it is pressed and fades out over this long.
 AttackPanel.jumpFadeSeconds = 0.25
 
--- While Venom blocks your attacks, or a boosted Slash gets ready again.
-AttackPanel.blockedTransparency = 0.6
+-- While you can't jump, the button goes to this red and back once every
+-- `jumpFlashSeconds`, starting red.
+AttackPanel.jumpOffColour = table.freeze({ 202, 33, 40 })
+AttackPanel.jumpFlashSeconds = 0.4
 
 -- A press this close to a button counts as on it (drawing units; the panel is
 -- 838 across).
