@@ -12,6 +12,7 @@
 
 	Movement uses Roblox's own thumbstick on phones and WASD on desktop.
 	Keys: E bites where the mouse points, 1 to 3 prime slots, R takes root.
+	As a tree, Space (or F) drops fruit and 1 respawns.
 	The server checks every bite again.
 ]]
 
@@ -441,6 +442,7 @@ function Controls.start()
 	end
 	local biteKey = (Enum.KeyCode :: any)[ControlsConfig.biteKey]
 	local rootKey = (Enum.KeyCode :: any)[ControlsConfig.rootKey]
+	local respawnKey = (Enum.KeyCode :: any)[ControlsConfig.respawnKey]
 	local fruitKey = (Enum.KeyCode :: any)[ControlsConfig.fruitKey]
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed then
@@ -457,6 +459,8 @@ function Controls.start()
 			AttackPanel.dropFruit()
 		elseif input.KeyCode == rootKey then
 			Remotes.event("Root"):FireServer()
+		elseif input.KeyCode == respawnKey and AttackPanel.respawn() then
+			return
 		elseif slotKeys[input.KeyCode] then
 			pressSlot(slotKeys[input.KeyCode])
 			refreshSlots()

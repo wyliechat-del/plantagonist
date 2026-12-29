@@ -30,7 +30,8 @@ Controls.missSize = 2.5
 Controls.biteKey = "E"
 Controls.slotKeys = table.freeze({ "One", "Two", "Three" })
 Controls.rootKey = "R"
--- Shakes fruit out of the tree you have become.
+-- As a tree: respawn, and shake fruit out of it (Space does that too).
+Controls.respawnKey = "One"
 Controls.fruitKey = "F"
 
 return table.freeze(Controls)

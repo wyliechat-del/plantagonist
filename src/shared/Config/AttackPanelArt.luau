@@ -4,7 +4,8 @@
 	RootsPanel.svg and RootsMessage.svg: don't change it by hand.
 
 	pieces: { sheet, x, y, width, height in the sheet, then x, y, width, height
-	on the panel }. Panel places are in drawing units from its top left.
+	on the panel, and degrees to turn it by, if any }. Panel places are in
+	drawing units from its top left.
 	outlines: points round the panel and round each button.
 	message: the size of the Roots message's grey box, how round its corners are
 	(a share of its height) and its pieces, placed from the box's top left.
@@ -28,6 +29,9 @@ Art.pieces = table.freeze({
 	JumpRaise = { 3, 186, 779, 138, 138, 484.9, 484.9, 345, 345 },
 	Panel = { 1, 602, 515, 395, 395, -1, -1, 840.4, 840.4 },
 	RespawnFill = { 2, 580, 639, 281, 281, 30.7, 29.6, 780.6, 780.6 },
+	RespawnKeyDigit = { 1, 320, 998, 35, 17, 149.4, 798.9, 37.2, 18.1, 78.5 },
+	RespawnKeyFill = { 4, 948, 753, 63, 63, 134.5, 774.4, 67, 67 },
+	RespawnKeyLine = { 4, 756, 677, 68, 68, 132, 771.9, 72.3, 72.3 },
 	RespawnLine = { 1, 4, 4, 590, 590, 27.2, 26.1, 786.7, 786.7 },
 	RespawnRaise = { 1, 4, 602, 326, 326, 13.7, 12.6, 815, 815 },
 	RespawnWord = { 2, 580, 328, 304, 303, 207.6, 204.3, 323.4, 322.3 },

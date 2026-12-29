@@ -39,6 +39,9 @@ const RAISE = {
 	button: { edge: 9, slope: 34, light: 0.62, dark: 0.5, shadow: 0.45, drop: 6 },
 	word: { edge: 3.2, slope: 8, light: 0.6, dark: 0.5, shadow: 0, drop: 0 },
 };
+// Respawn's 1 is the dot of attack button 1 again, its digit turned upright by
+// this many degrees (clockwise).
+const RESPAWN_DIGIT_TURN = 78.5;
 const SPLASH_BOX = [276, 238, 710, 720]; // where the splash and its shadow are
 const SPLASH_SCALE = 0.8;
 const SPLASH_PIXELS = 2; // venom-splash.png has this many pixels per unit
@@ -121,6 +124,12 @@ const found = await page.evaluate(() => {
 	if (boxOf(treePanel).some((v, i) => Math.abs(v - pieces.Panel.box[i]) > 1))
 		throw new Error("the tree's panel isn't where the attack panel is");
 	addShape('Respawn', respawn);
+	// Its dot goes half way along its bottom edge.
+	const far2 = scratch.getTotalLength();
+	const points = Array.from({ length: 2000 }, (_, i) => scratch.getPointAtLength((far2 * i) / 2000));
+	const low = Math.max(...points.map((p) => p.y));
+	const edge = points.filter((p) => p.y > low - 0.5).map((p) => p.x);
+	const respawnKey = [(Math.min(...edge) + Math.max(...edge)) / 2, low];
 	addShape('Drop', drop);
 	words.sort((a, b) => boxOf(a)[0] - boxOf(b)[0]);
 	add('RespawnWord', words[0]);
@@ -172,7 +181,7 @@ const found = await page.evaluate(() => {
 		add(`Slot${i + 1}KeyLine`, outside(k[0]), { line: 'small' });
 		add(`Slot${i + 1}KeyDigit`, digits[i][0]);
 	});
-	return { pieces, outlines, message };
+	return { pieces, outlines, message, respawnKey };
 });
 
 const SCALES = {
@@ -342,7 +351,8 @@ let out = `--[[
 	RootsPanel.svg and RootsMessage.svg: don't change it by hand.
 
 	pieces: { sheet, x, y, width, height in the sheet, then x, y, width, height
-	on the panel }. Panel places are in drawing units from its top left.
+	on the panel, and degrees to turn it by, if any }. Panel places are in
+	drawing units from its top left.
 	outlines: points round the panel and round each button.
 	message: the size of the Roots message's grey box, how round its corners are
 	(a share of its height) and its pieces, placed from the box's top left.
@@ -355,9 +365,23 @@ Art.sheets = ${sheets.length}
 
 Art.pieces = table.freeze({
 `;
+const dot = sprites.find((s) => s.name === 'Slot1KeyFill');
+for (const part of ['KeyFill', 'KeyLine', 'KeyDigit']) {
+	const s = sprites.find((s) => s.name === `Slot1${part}`);
+	const middle = (at) => [at.x0 + at.w / at.scale / 2, at.y0 + at.h / at.scale / 2];
+	// The digit isn't quite in the middle of its dot; upright it goes there.
+	const off = part === 'KeyDigit' ? [0, 0] : [0, 1].map((i) => middle(s)[i] - middle(dot)[i]);
+	sprites.push({
+		...s,
+		name: `Respawn${part}`,
+		x0: found.respawnKey[0] + off[0] - s.w / s.scale / 2,
+		y0: found.respawnKey[1] + off[1] - s.h / s.scale / 2,
+		turn: part === 'KeyDigit' ? RESPAWN_DIGIT_TURN : undefined,
+	});
+}
 sprites.sort((a, b) => (a.name < b.name ? -1 : 1));
 const lineOf = (s, from) =>
-	`\t${s.name} = ${list([s.sheet, s.x, s.y, s.w, s.h, s.x0 - from[0], s.y0 - from[1], s.w / s.scale, s.h / s.scale])},\n`;
+	`\t${s.name} = ${list([s.sheet, s.x, s.y, s.w, s.h, s.x0 - from[0], s.y0 - from[1], s.w / s.scale, s.h / s.scale, ...(s.turn ? [s.turn] : [])])},\n`;
 for (const s of sprites.filter((s) => !s.message)) out += lineOf(s, panel);
 out += '})\n\nArt.outlines = table.freeze({\n';
 for (const name of Object.keys(found.outlines).sort())

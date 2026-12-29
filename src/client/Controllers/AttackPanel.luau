@@ -89,7 +89,7 @@ local function jumpPressed()
 	end
 end
 
--- Also what the F key does. Too soon only flashes the button.
+-- Also what Space and the F key do. Too soon only flashes the button.
 function AttackPanel.dropFruit()
 	if view.panel ~= "tree" then
 		return
@@ -100,6 +100,15 @@ function AttackPanel.dropFruit()
 		droppedAt = os.clock()
 		presses.dropFruit()
 	end
+end
+
+-- Also what the 1 key does. Returns false when there is no tree's panel.
+function AttackPanel.respawn(): boolean
+	if view.panel ~= "tree" then
+		return false
+	end
+	presses.respawn()
+	return true
 end
 
 local function plantLooks(now: number): ({ [string]: Rules.Look }, boolean)
@@ -136,6 +145,7 @@ local function treeLooks(now: number): ({ [string]: Rules.Look }, boolean)
 		drop = glow,
 		dropReady = ready,
 		dropRefused = refused,
+		keys = UserInputService.KeyboardEnabled,
 	})
 	return looks, not ready or glow > 0 or refused > 0
 end
@@ -194,6 +204,7 @@ local function buildPiece(name: string, piece: { number }, size: { number }, par
 		ImageRectSize = Vector2.new(piece[4], piece[5]),
 		Position = UDim2.fromScale(piece[6] / size[1], piece[7] / size[2]),
 		Size = UDim2.fromScale(piece[8] / size[1], piece[9] / size[2]),
+		Rotation = piece[10] or 0,
 		ZIndex = Rules.layer(name),
 		Visible = false,
 		Parent = parent,
@@ -265,7 +276,7 @@ local function buildStrips()
 			elseif name == "Drop" then
 				AttackPanel.dropFruit()
 			elseif name == "Respawn" then
-				presses.respawn()
+				AttackPanel.respawn()
 			elseif name then
 				presses.slot(tonumber(string.sub(name, -1)) :: number)
 			end
@@ -316,6 +327,10 @@ function AttackPanel.start(gui: ScreenGui, onPress: Presses)
 	UserInputService.InputBegan:Connect(function(input)
 		-- Roblox's own jump takes Space first, so it always counts as used.
 		if input.KeyCode == Enum.KeyCode.Space and UserInputService:GetFocusedTextBox() == nil then
+			if view.panel == "tree" then
+				AttackPanel.dropFruit()
+				return
+			end
 			spaceDown = true
 			jumpPressed()
 		end

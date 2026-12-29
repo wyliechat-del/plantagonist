@@ -38,7 +38,7 @@ export type State = {
 	keys: boolean,
 }
 -- While you are a tree: the Drop Fruit button, as jump above.
-export type Tree = { drop: number, dropReady: boolean, dropRefused: number }
+export type Tree = { drop: number, dropReady: boolean, dropRefused: number, keys: boolean }
 export type Look = { colour: Colour, transparency: number }
 export type Strip = { x: number, y: number, width: number, height: number }
 
@@ -193,6 +193,11 @@ function AttackPanel.treeLooks(config: any, state: Tree): { [string]: Look }
 	looks.RespawnRaise = { colour = { 255, 255, 255 }, transparency = 0 }
 	looks.RespawnLine = { colour = config.lineColour, transparency = 0 }
 	looks.RespawnWord = { colour = config.wordColour, transparency = 0 }
+	if state.keys then
+		looks.RespawnKeyFill = { colour = config.keyColour, transparency = 0 }
+		looks.RespawnKeyLine = { colour = config.lineColour, transparency = 0 }
+		looks.RespawnKeyDigit = { colour = config.wordColour, transparency = 0 }
+	end
 	readyButton(
 		looks,
 		config,

@@ -127,7 +127,10 @@ return function(t)
 			return Rules.looks(Config, PowerUps, state(more))
 		end
 		local function drop(ready: boolean, refused: number): any
-			return Rules.treeLooks(Config, { drop = 0, dropReady = ready, dropRefused = refused })
+			return Rules.treeLooks(
+				Config,
+				{ drop = 0, dropReady = ready, dropRefused = refused, keys = false }
+			)
 		end
 		t.expectEqual(jump({}).JumpFill.colour[2], Config.jumpColour[2])
 		t.expectEqual(jump({ jumpReady = false }).JumpFill.colour[1], Config.freeColour[1])
@@ -152,10 +155,12 @@ return function(t)
 	end)
 
 	t.test("attack panel: the tree's panel and the Roots message have their pieces", function()
-		local tree = Rules.treeLooks(Config, { drop = 1, dropReady = true, dropRefused = 0 })
+		local tree =
+			Rules.treeLooks(Config, { drop = 1, dropReady = true, dropRefused = 0, keys = true })
 		for piece in tree do
 			t.expect(Art.pieces[piece] ~= nil, `no piece "{piece}"`)
 		end
+		t.expect(tree.RespawnKeyDigit ~= nil, "Respawn has its 1 with a keyboard")
 		t.expectEqual(tree.RespawnFill.colour[1], Config.respawnColour[1])
 		for piece in Rules.messageLooks(Config) do
 			t.expect(Art.message.pieces[piece] ~= nil, `no piece "{piece}"`)
