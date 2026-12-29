@@ -10,9 +10,9 @@ local AttackPanel = {}
 -- The uploaded pictures models/ui/attack-panel-1.png and so on, in that
 -- order. Upload them again (and change these) when the drawing changes.
 AttackPanel.sheets = table.freeze({
-	"rbxassetid://139577415229688",
-	"rbxassetid://86110799229138",
-	"rbxassetid://103131917017359",
+	"rbxassetid://135212593304329",
+	"rbxassetid://90189691463011",
+	"rbxassetid://128289929812558",
 })
 
 -- Width and height at 1x (a phone; bigger screens scale it), and the gap to
