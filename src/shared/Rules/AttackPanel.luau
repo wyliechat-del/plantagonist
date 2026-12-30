@@ -211,12 +211,11 @@ function AttackPanel.treeLooks(config: any, state: Tree): { [string]: Look }
 	return looks
 end
 
--- The letters of the Roots message.
+-- The letters of the Roots sign. Its drawing's keyline and shading pieces are
+-- still on the uploaded sheets, but don't show since build 57.
 function AttackPanel.messageLooks(config: any): { [string]: Look }
 	return {
-		RootsLine = { colour = config.lineColour, transparency = 0 },
-		RootsFill = { colour = config.rootsColour, transparency = 0 },
-		RootsRaise = { colour = { 255, 255, 255 }, transparency = 0 },
+		RootsFill = { colour = config.rootsWordColour, transparency = 0 },
 	}
 end
 
@@ -224,9 +223,6 @@ end
 function AttackPanel.layer(piece: string): number
 	if piece == "Panel" then
 		return 1
-	elseif piece == "RootsLine" then
-		-- Round the outside of the letters, which lie over it.
-		return 2
 	end
 	local rest = string.gsub(piece, "^%a+%d", "")
 	for _, name in { "Jump", "Drop", "Respawn", "Roots" } do

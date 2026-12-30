@@ -23,8 +23,12 @@ AttackPanel.sheets = table.freeze({
 -- the edges of the screen.
 AttackPanel.size = 230
 AttackPanel.margin = 10
--- The Roots message: its width, and its gap to the bottom of the screen.
-AttackPanel.messageWidth = 220
+-- The PUT DOWN ROOTS sign (a raised box, Config/Boxes): how wide it is inside
+-- its grey border, the border, how round it is, and its gap to the bottom of
+-- the screen.
+AttackPanel.messageWidth = 210
+AttackPanel.messageBorder = 6
+AttackPanel.messageCorner = 10
 AttackPanel.messageMargin = 24
 
 -- The grey "multiply" behind it all. Multiplying by the grey 132 is the same
@@ -42,7 +46,8 @@ AttackPanel.familyColours = table.freeze({
 AttackPanel.jumpColour = table.freeze({ 92, 164, 70 })
 AttackPanel.dropColour = table.freeze({ 92, 164, 70 })
 AttackPanel.respawnColour = table.freeze({ 213, 108, 42 })
-AttackPanel.rootsColour = table.freeze({ 92, 164, 70 })
+AttackPanel.rootsColour = table.freeze({ 213, 108, 42 })
+AttackPanel.rootsWordColour = table.freeze({ 255, 255, 255 })
 -- A slot your plant has, with nothing in it yet.
 AttackPanel.freeColour = table.freeze({ 132, 132, 132 })
 AttackPanel.lineColour = table.freeze({ 255, 255, 255 })

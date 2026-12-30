@@ -139,6 +139,9 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
   splash is shaded by `scripts/ui/render_venom_splash.py`. The slight emboss is
   the `Raise` pieces, made by the build script (`RAISE`): grey buttons go without,
   except jump and Drop Fruit.
+- The PUT DOWN ROOTS sign and all pop-up messages are raised boxes with a
+  see-through grey border, drawn without pictures by `Ui.box` (`Config/Boxes`,
+  `Rules/Boxes`); only the sign's letters come from the sheets.
 
 ## Known traps
 - Rokit's `lune` launcher run from a folder with no `rokit.toml` over it can

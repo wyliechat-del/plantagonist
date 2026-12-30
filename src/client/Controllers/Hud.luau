@@ -6,8 +6,10 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local TweenService = game:GetService("TweenService")
 
+local Boxes = require(ReplicatedStorage.Shared.Config.Boxes)
 local Controls = require(ReplicatedStorage.Shared.Config.Controls)
 local Deciduodocus = require(ReplicatedStorage.Shared.Config.Deciduodocus)
 local Levels = require(ReplicatedStorage.Shared.Config.Levels)
@@ -17,6 +19,8 @@ local Ui = require(script.Parent.Ui)
 
 local Hud = {}
 
+local MESSAGE = Boxes.message
+
 local player = Players.LocalPlayer
 local gui: ScreenGui
 local ringHolder: Frame
@@ -25,14 +29,6 @@ local fill: Frame
 local fertiliserBadge: TextLabel
 local messages: Frame
 local nextOrder = 0
-
-local MESSAGE_COLOURS = {
-	good = Color3.fromRGB(150, 255, 140),
-	bad = Color3.fromRGB(255, 140, 140),
-	award = Color3.fromRGB(255, 220, 90),
-	event = Color3.fromRGB(150, 200, 255),
-	info = Color3.fromRGB(255, 255, 255),
-}
 
 function Hud.gui(): ScreenGui
 	return gui
@@ -75,43 +71,77 @@ local function refresh()
 	fertiliserBadge.Visible = player:GetAttribute("Fertilised") == true
 end
 
--- Shows a short message near the top of the screen.
-function Hud.message(text: string, kind: string?)
-	nextOrder += 1
-	local label = Ui.make("TextLabel", {
-		Size = UDim2.new(1, 0, 0, 26),
-		BackgroundTransparency = 1,
-		Text = text,
-		TextScaled = true,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = MESSAGE_COLOURS[kind or "info"] or MESSAGE_COLOURS.info,
-		TextStrokeTransparency = 0.3,
-		LayoutOrder = nextOrder,
+-- How big `text` is written in a message, and how wide it then is.
+local function measure(text: string, font: Font): (number, number)
+	local params = Instance.new("GetTextBoundsParams")
+	params.Text = text
+	params.Font = font
+	params.Size = MESSAGE.textSize
+	-- Never so long that it wraps.
+	params.Width = MESSAGE.maxText * 10
+	local ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+	-- It only fails when the font can't load; then leave enough room.
+	local width = if ok then bounds.X else MESSAGE.maxText
+	local share = math.min(1, MESSAGE.maxText / math.max(width, 1))
+	return math.floor(MESSAGE.textSize * share), math.ceil(width * share)
+end
+
+local function showMessage(text: string, order: number)
+	local font = Font.new(MESSAGE.font, Enum.FontWeight.Bold)
+	local textSize, textWidth = measure(text, font)
+	local box = Ui.make("Frame", {
+		Name = "Message",
+		Size = UDim2.fromOffset(
+			textWidth + 2 * (MESSAGE.pad + MESSAGE.border),
+			MESSAGE.height + 2 * MESSAGE.border
+		),
+		LayoutOrder = order,
 		Parent = messages,
 	})
+	local content = Ui.box(box, MESSAGE.colour, MESSAGE.border, MESSAGE.corner)
+	Ui.make("TextLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Text = text,
+		TextSize = textSize,
+		FontFace = font,
+		TextColor3 = Ui.colour(MESSAGE.textColour),
+		Parent = content,
+	})
 	task.delay(Controls.messageSeconds, function()
-		local fade = TweenService:Create(
-			label,
-			TweenInfo.new(0.5),
-			{ TextTransparency = 1, TextStrokeTransparency = 1 }
-		)
-		fade:Play()
-		fade.Completed:Wait()
-		label:Destroy()
+		local info = TweenInfo.new(MESSAGE.fadeSeconds)
+		local parts = box:GetDescendants()
+		table.insert(parts, box)
+		for _, part in parts do
+			if part:IsA("TextLabel") then
+				TweenService:Create(part, info, { TextTransparency = 1 }):Play()
+			elseif part:IsA("Frame") then
+				TweenService:Create(part, info, { BackgroundTransparency = 1 }):Play()
+			end
+		end
+		task.wait(MESSAGE.fadeSeconds)
+		box:Destroy()
 	end)
-	-- Keep at most 4 messages.
-	local labels = {}
+	local shown = {}
 	for _, child in messages:GetChildren() do
-		if child:IsA("TextLabel") then
-			table.insert(labels, child)
+		if child:IsA("Frame") then
+			table.insert(shown, child)
 		end
 	end
-	table.sort(labels, function(a, b)
+	table.sort(shown, function(a, b)
 		return a.LayoutOrder < b.LayoutOrder
 	end)
-	for index = 1, #labels - 4 do
-		labels[index]:Destroy()
+	for index = 1, #shown - MESSAGE.most do
+		shown[index]:Destroy()
 	end
+end
+
+-- Shows a short message near the top of the screen, in capitals like the
+-- panel's words.
+function Hud.message(text: string)
+	nextOrder += 1
+	-- Measuring the text can wait for the font.
+	task.spawn(showMessage, string.upper(text), nextOrder)
 end
 
 local function updateScale(scale: UIScale)
@@ -204,10 +234,11 @@ function Hud.start()
 		BackgroundTransparency = 1,
 		Parent = gui,
 	}, {
-		Ui.make(
-			"UIListLayout",
-			{ SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }
-		),
+		Ui.make("UIListLayout", {
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			Padding = UDim.new(0, MESSAGE.gap),
+		}),
 	})
 
 	for _, name in { "Rings", "Level", "LevelName", "Fertilised", "WatchTree" } do
@@ -215,9 +246,9 @@ function Hud.start()
 	end
 	refresh()
 
-	Remotes.event("Notify").OnClientEvent:Connect(function(text, kind)
+	Remotes.event("Notify").OnClientEvent:Connect(function(text)
 		if type(text) == "string" then
-			Hud.message(text, if type(kind) == "string" then kind else nil)
+			Hud.message(text)
 		end
 	end)
 end

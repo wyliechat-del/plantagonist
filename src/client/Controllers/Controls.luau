@@ -290,10 +290,10 @@ local function clickAt(ray: Ray, isTouch: boolean)
 			biteAt(target, worldPoint)
 		end
 	elseif swoop then
-		Hud.message("Fly closer to swoop at that.", "info")
+		Hud.message("Fly closer to swoop at that.")
 	elseif outOfReach:IsA("Model") then
 		-- A plant too far away: say so, or it looks like it can't be bitten.
-		Hud.message("Turn to it or get closer to bite that plant.", "info")
+		Hud.message("Turn to it or get closer to bite that plant.")
 	end
 end
 

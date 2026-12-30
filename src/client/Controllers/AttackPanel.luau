@@ -211,7 +211,7 @@ local function buildPiece(name: string, piece: { number }, size: { number }, par
 	})
 end
 
--- Bottom middle: green letters on the panel's see-through grey.
+-- Bottom middle: white letters on a raised orange box.
 local function buildMessage(gui: ScreenGui)
 	local art = Art.message
 	message = Ui.make("TextButton", {
@@ -219,20 +219,18 @@ local function buildMessage(gui: ScreenGui)
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -Config.messageMargin),
 		Size = UDim2.fromOffset(
-			Config.messageWidth,
-			Config.messageWidth * art.size[2] / art.size[1]
+			Config.messageWidth + 2 * Config.messageBorder,
+			Config.messageWidth * art.size[2] / art.size[1] + 2 * Config.messageBorder
 		),
-		BackgroundColor3 = Ui.colour(Config.backColour),
-		BackgroundTransparency = Config.backTransparency,
-		BorderSizePixel = 0,
 		Text = "",
 		AutoButtonColor = false,
 		Visible = false,
 		Parent = gui,
-	}, { Ui.corner(UDim.new(art.corner, 0)) })
+	})
+	local content = Ui.box(message, Config.rootsColour, Config.messageBorder, Config.messageCorner)
 	local looks = Rules.messageLooks(Config)
-	for name, piece in art.pieces do
-		paint(buildPiece(name, piece, art.size, message), looks[name])
+	for name, look in looks do
+		paint(buildPiece(name, art.pieces[name], art.size, content), look)
 	end
 	message.Activated:Connect(function()
 		presses.root()

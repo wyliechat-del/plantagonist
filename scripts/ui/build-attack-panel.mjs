@@ -42,6 +42,8 @@ const RAISE = {
 // Respawn's 1 is the dot of attack button 1 again, its digit turned by this
 // many degrees (clockwise) to follow the curve there.
 const RESPAWN_DIGIT_TURN = 33.5;
+// And it sits this far into Respawn from the edge, clear of Drop Fruit (Wylie).
+const RESPAWN_DOT_IN = 26;
 const SPLASH_BOX = [276, 238, 710, 720]; // where the splash and its shadow are
 const SPLASH_SCALE = 0.8;
 const SPLASH_PIXELS = 2; // venom-splash.png has this many pixels per unit
@@ -124,7 +126,7 @@ const found = await page.evaluate(() => {
 	if (boxOf(treePanel).some((v, i) => Math.abs(v - pieces.Panel.box[i]) > 1))
 		throw new Error("the tree's panel isn't where the attack panel is");
 	addShape('Respawn', respawn);
-	// Its dot goes on its inner edge, half way round (Wylie's picture).
+	// Its dot goes by its inner edge, half way round (Wylie's picture).
 	const around = scratch.getTotalLength();
 	const [respawnKey] = Array.from({ length: 4000 }, (_, i) => {
 		const p = scratch.getPointAtLength((around * i) / 4000);
@@ -376,8 +378,8 @@ for (const part of ['KeyFill', 'KeyLine', 'KeyDigit']) {
 	sprites.push({
 		...s,
 		name: `Respawn${part}`,
-		x0: found.respawnKey[0] + off[0] - s.w / s.scale / 2,
-		y0: found.respawnKey[1] + off[1] - s.h / s.scale / 2,
+		x0: found.respawnKey[0] - RESPAWN_DOT_IN / Math.SQRT2 + off[0] - s.w / s.scale / 2,
+		y0: found.respawnKey[1] - RESPAWN_DOT_IN / Math.SQRT2 + off[1] - s.h / s.scale / 2,
 		turn: part === 'KeyDigit' ? RESPAWN_DIGIT_TURN : undefined,
 	});
 }

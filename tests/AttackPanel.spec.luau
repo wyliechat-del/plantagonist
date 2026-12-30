@@ -165,7 +165,6 @@ return function(t)
 		for piece in Rules.messageLooks(Config) do
 			t.expect(Art.message.pieces[piece] ~= nil, `no piece "{piece}"`)
 		end
-		t.expect(Rules.layer("RootsLine") < Rules.layer("RootsFill"), "keyline under letters")
 		t.expect(Rules.layer("DropWord") > Rules.layer("DropLine"), "words on top")
 	end)
 
