@@ -17,6 +17,8 @@ local PowerUpLooks = require(ReplicatedStorage.Shared.Config.PowerUpLooks)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
 local Rules = require(ReplicatedStorage.Shared.Rules.AttackPanel)
 
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+
 local DeckHop = require(script.Parent.DeckHop)
 local Ui = require(script.Parent.Ui)
 
@@ -62,6 +64,8 @@ local chosenAt = 0
 local jumpRefusedAt = -math.huge
 local dropRefusedAt = -math.huge
 local droppedAt = -math.huge
+-- When each button last got a power up.
+local gotAt: { [string]: number } = {}
 -- The finger or mouse button that holds jump down, and Space.
 local jumpInput: InputObject? = nil
 local spaceDown = false
@@ -123,6 +127,11 @@ local function plantLooks(now: number): ({ [string]: Rules.Look }, boolean)
 		view.venomUntil - workspace:GetServerTimeNow()
 	)
 	local refused = Rules.fade(Config.refusedSeconds, now - jumpRefusedAt)
+	local flash: { [string]: number } = {}
+	for button, at in gotAt do
+		local share = Rules.fade(Config.flashSeconds, now - at)
+		flash[button] = if share > 0 then share else nil
+	end
 	local looks = Rules.looks(Config, PowerUpsConfig, {
 		attacks = view.attacks,
 		shields = view.shields,
@@ -132,9 +141,11 @@ local function plantLooks(now: number): ({ [string]: Rules.Look }, boolean)
 		jumpReady = ready,
 		jumpRefused = refused,
 		splash = splash,
+		flash = flash,
 		keys = UserInputService.KeyboardEnabled,
 	})
-	return looks, view.chosen ~= nil or not ready or glow > 0 or splash > 0 or refused > 0
+	local busy = view.chosen ~= nil or not ready or glow > 0 or splash > 0 or refused > 0
+	return looks, busy or next(flash) ~= nil
 end
 
 local function treeLooks(now: number): ({ [string]: Rules.Look }, boolean)
@@ -370,6 +381,12 @@ function AttackPanel.start(gui: ScreenGui, onPress: Presses)
 			if humanoid then
 				humanoid.Jump = true
 			end
+		end
+	end)
+	Remotes.event("Effect").OnClientEvent:Connect(function(kind, data)
+		if kind == "gotPowerUp" and type(data) == "table" and type(data.button) == "string" then
+			gotAt[data.button] = os.clock()
+			changed = true
 		end
 	end)
 	RunService.RenderStepped:Connect(draw)

@@ -15,6 +15,16 @@ Sounds.ids = table.freeze({
 	levelUp = "rbxasset://sounds/electronicpingshort.wav",
 	levelDown = "rbxasset://sounds/snap.mp3",
 	powerUp = "rbxasset://sounds/electronicpingshort.wav",
+	-- The five below stand in for messages (Wylie, build 58): hitting a
+	-- Blowfish ball; a shield stopping an attack; too heavy to lift, or held
+	-- by a Strangle; hit by Venom; and pressing an attack while Venom blocks it.
+	boing = "rbxassetid://119490144266950",
+	shield = "rbxassetid://9119072660",
+	ugh = "rbxassetid://73932088274400",
+	venomSplash = "rbxassetid://9125703168",
+	fail = "rbxassetid://128827503277042",
+	-- A boosted Slash is ready again: the start of the mantis's angels.
+	attackBack = "rbxassetid://121538758381608",
 	choir = "rbxasset://sounds/electronicpingshort.wav",
 	button = "rbxasset://sounds/button.wav",
 	-- A bite that lands, and one that misses (build 29, Wylie's picks).
@@ -142,11 +152,20 @@ Sounds.volumeBy = table.freeze({
 	buzz = 1.2,
 	snailHide = 0.5,
 	mantis = 0.5,
+	attackBack = 0.5,
+	-- The bing of a new power up, to be heard over the munch (my pick).
+	powerUp = 1.5,
 	-- Wylie: "not this loud" (build 26P; 0.4 is my guess).
 	flameThrower = 0.4,
 })
 
 Sounds.volume = 0.6
+
+-- Sounds that play only their first `seconds`, then fade out over `fade`.
+Sounds.clip = table.freeze({
+	-- Wylie: 0.75 seconds, then fade out.
+	attackBack = table.freeze({ seconds = 0.75, fade = 0.5 }),
+})
 
 -- How far away a sound from the server (Effects.sound) is heard, by name;
 -- the rest are heard up to 120 studs.

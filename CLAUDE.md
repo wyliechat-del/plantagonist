@@ -142,6 +142,9 @@ Roblox game. Code syncs into Studio with Rojo (`default.project.json`).
 - The PUT DOWN ROOTS sign and all pop-up messages are raised boxes with a
   see-through grey border, drawn without pictures by `Ui.box` (`Config/Boxes`,
   `Rules/Boxes`); only the sign's letters come from the sheets.
+  Bad news (`Effects.notify` kind "bad") is orange, the rest green.
+- Text that players see is in US spelling (Wylie, build 58); code and comments
+  keep theirs.
 
 ## Known traps
 - Rokit's `lune` launcher run from a folder with no `rokit.toml` over it can

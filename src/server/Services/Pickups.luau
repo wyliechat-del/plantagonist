@@ -28,7 +28,6 @@ local PickupsConfig = require(ReplicatedStorage.Shared.Config.Pickups)
 local PlantsConfig = require(ReplicatedStorage.Shared.Config.Plants)
 local PowerUps = require(ReplicatedStorage.Shared.Rules.PowerUps)
 local PowerUpsConfig = require(ReplicatedStorage.Shared.Config.PowerUps)
-local Rings = require(ReplicatedStorage.Shared.Config.Rings)
 local MapRules = require(ReplicatedStorage.Shared.Rules.Map)
 local Rooting = require(ReplicatedStorage.Shared.Rules.Rooting)
 
@@ -554,11 +553,7 @@ local function eat(plant: Plants.Plant, pickup: Pickup)
 	elseif pickup.kind == "poo" then
 		plant.fertilised = true
 		Plants.sync(plant)
-		Effects.notify(
-			player,
-			`Fertilised! Your next creature gives {Rings.fertilisedMin} to {Rings.fertilisedMax} rings.`,
-			"good"
-		)
+		Effects.notify(player, "Fertilized!", "good")
 		-- The squelch plays from Controllers/CowPoo with the splat (build
 		-- 26R, Wylie: the placeholder fart that played first is gone); a
 		-- plain disc poo (no CowPoo model) has no splat, so it plays here.

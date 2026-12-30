@@ -92,6 +92,14 @@ local function playSound(name: string, position: Vector3?)
 		sound:Destroy()
 	end)
 	sound:Play()
+	local clip = Sounds.clip[name]
+	if clip then
+		task.delay(clip.seconds, function()
+			TweenService:Create(sound, TweenInfo.new(clip.fade), { Volume = 0 }):Play()
+			task.wait(clip.fade)
+			sound:Destroy()
+		end)
+	end
 	task.delay(10, function()
 		if sound.Parent then
 			sound:Destroy()
@@ -536,15 +544,15 @@ end
 local bitAt = -math.huge
 local bitHeard = false
 
--- Your plant's bite, heard at the click: a munch, or a miss.
-function Effects.biteSound(landed: boolean, position: Vector3)
+-- Your plant's bite, heard at the click: a munch, a miss, or an ugh at a cow.
+function Effects.biteSound(name: "munch" | "miss" | "ugh", position: Vector3)
 	local now = os.clock()
 	if now - bitAt < CombatConfig.biteCooldown then
 		-- Too soon after the last bite: the server won't count it.
 		return
 	end
 	bitAt, bitHeard = now, true
-	playSound(if landed then "munch" else "miss", position)
+	playSound(name, position)
 end
 
 function Effects.start()

@@ -86,7 +86,7 @@ local function measure(text: string, font: Font): (number, number)
 	return math.floor(MESSAGE.textSize * share), math.ceil(width * share)
 end
 
-local function showMessage(text: string, order: number)
+local function showMessage(text: string, colour: { number }, order: number)
 	local font = Font.new(MESSAGE.font, Enum.FontWeight.Bold)
 	local textSize, textWidth = measure(text, font)
 	local box = Ui.make("Frame", {
@@ -98,7 +98,7 @@ local function showMessage(text: string, order: number)
 		LayoutOrder = order,
 		Parent = messages,
 	})
-	local content = Ui.box(box, MESSAGE.colour, MESSAGE.border, MESSAGE.corner)
+	local content = Ui.box(box, colour, MESSAGE.border, MESSAGE.corner)
 	Ui.make("TextLabel", {
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
@@ -138,10 +138,11 @@ end
 
 -- Shows a short message near the top of the screen, in capitals like the
 -- panel's words.
-function Hud.message(text: string)
+function Hud.message(text: string, kind: string?)
 	nextOrder += 1
 	-- Measuring the text can wait for the font.
-	task.spawn(showMessage, string.upper(text), nextOrder)
+	local colour = MESSAGE.colourBy[kind or ""] or MESSAGE.colour
+	task.spawn(showMessage, string.upper(text), colour, nextOrder)
 end
 
 local function updateScale(scale: UIScale)
@@ -219,7 +220,7 @@ function Hud.start()
 		Position = UDim2.new(1, 6, 0.5, 0),
 		Size = UDim2.fromOffset(90, 22),
 		BackgroundColor3 = Color3.fromRGB(110, 75, 40),
-		Text = "Fertilised",
+		Text = "Fertilized",
 		TextScaled = true,
 		Font = Enum.Font.GothamBold,
 		TextColor3 = Color3.fromRGB(255, 230, 150),
@@ -246,9 +247,9 @@ function Hud.start()
 	end
 	refresh()
 
-	Remotes.event("Notify").OnClientEvent:Connect(function(text)
+	Remotes.event("Notify").OnClientEvent:Connect(function(text, kind)
 		if type(text) == "string" then
-			Hud.message(text)
+			Hud.message(text, if type(kind) == "string" then kind else nil)
 		end
 	end)
 end

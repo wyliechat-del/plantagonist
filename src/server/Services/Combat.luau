@@ -293,7 +293,7 @@ local function ballBounce(victim: Plant, attacker: Plant, now: number): boolean
 		victim,
 		direction * PlantsConfig.ballBounceSpeed + Vector3.new(0, PlantsConfig.ballBounceLift, 0)
 	)
-	Effects.notify(attacker.player, `{victim.name} bounced it off!`, "info")
+	Effects.send(attacker.player, "sound", { name = "boing" })
 	return true
 end
 
@@ -375,12 +375,12 @@ function Combat.bitePlant(
 	if result.eaten then
 		local startLevel = victim.fightStartLevels[attacker.id] or victimLevel
 		Plants.addRings(attacker, Bite.eatBonus(CombatConfig, startLevel), "eatPlant")
-		Effects.notify(attacker.player, `You ate {victim.name}!`, "good")
+		Effects.notify(attacker.player, `Yum, you ate {victim.name}!`, "good")
 		Effects.sound("burp", attacker.root.Position)
 		if startLevel >= attacker.level + AwardsConfig.giantLevelGap then
 			Data.count(attacker.player, "giantsEaten")
 		end
-		Effects.notify(victim.player, `{attacker.name} ate you. Back to the conservatory!`, "bad")
+		Effects.notify(victim.player, `You've been eaten by {attacker.name}!`, "bad")
 		Log.event(victim.player, "Eaten", startLevel, `by {attacker.name}`)
 		Plants.respawn(victim, "eaten")
 	end
@@ -394,7 +394,7 @@ local function eatCreature(plant: Plant, creature: Creatures.Creature)
 	if creature.id == "fly" then
 		local rings = Growth.flyRings(Rings, plant.rings)
 		if rings == 0 then
-			Effects.notify(player, "Flies are too small to fill you up now. Go hunting!", "info")
+			Effects.notify(player, "Flies are too small for you now. Go hunting!", "info")
 		end
 		Plants.addRings(plant, rings, "fly")
 		return
@@ -403,7 +403,7 @@ local function eatCreature(plant: Plant, creature: Creatures.Creature)
 	local rings = Growth.creatureRings(Rings, info.size, plant.fertilised, Util.roll)
 	if plant.fertilised then
 		plant.fertilised = false
-		Effects.notify(player, `Fertilised {info.name}: +{rings} rings!`, "good")
+		Effects.notify(player, "Fertilized ring bonus", "good")
 	end
 	Plants.givePowerUp(plant, creature.id)
 	Plants.addRings(plant, rings, "creature")
@@ -414,7 +414,7 @@ end
 
 -- A snap at the air: the usual wait before the next bite, and a miss effect
 -- in front of the plant, toward where the player clicked.
-local function miss(attacker: Plant, point: Vector3?, now: number)
+local function miss(attacker: Plant, point: Vector3?, now: number, sound: string?)
 	attacker.lastBiteAt = now
 	local from = attacker.root.Position
 	local towards = point or (from + facing(attacker) * MISS_AHEAD)
@@ -424,7 +424,7 @@ local function miss(attacker: Plant, point: Vector3?, now: number)
 	)
 	local position = Vector3.new(spot.x, spot.y, spot.z)
 	Effects.sendAll("miss", { position = position, scale = Plants.scale(attacker) })
-	biteSound("miss", attacker, position)
+	biteSound(sound or "miss", attacker, position)
 end
 
 -- Big plants roar first: everyone sees the head flash and hears it, then
@@ -488,12 +488,7 @@ local function strike(attacker: Plant, target: Instance?, point: Vector3?, now: 
 		reveal(attacker, now)
 		showBite(attacker, part, part.Position)
 		if attacker.level < CreaturesConfig.cows.pickUpLevel then
-			Effects.notify(
-				attacker.player,
-				`Cows are too big to pick up until level {CreaturesConfig.cows.pickUpLevel}.`,
-				"info"
-			)
-			miss(attacker, part.Position, now)
+			miss(attacker, part.Position, now, "ugh")
 			return false
 		end
 		if Creatures.pickUpCow(part, attacker.root, Plants.scale(attacker)) then
@@ -523,15 +518,8 @@ local function strike(attacker: Plant, target: Instance?, point: Vector3?, now: 
 		if victim.model:GetAttribute("Invisible") == true then
 			return false
 		end
-		local stopped = plantOutOfReach(attacker, victim)
-		if stopped then
-			Effects.notify(
-				attacker.player,
-				if stopped == "far"
-					then "Turn to it or get closer to bite that plant."
-					else "Something is in the way.",
-				"info"
-			)
+		if plantOutOfReach(attacker, victim) then
+			Effects.send(attacker.player, "sound", { name = "miss" })
 			return false
 		end
 		attacker.lastBiteAt = now
@@ -541,7 +529,7 @@ local function strike(attacker: Plant, target: Instance?, point: Vector3?, now: 
 			return false
 		end
 		if Plants.isProtected(victim, now) then
-			Effects.notify(attacker.player, `{victim.name} is safe right now.`, "info")
+			Effects.send(attacker.player, "sound", { name = "miss" })
 			return false
 		end
 		if Bite.roars(CombatConfig, attacker.level) then
@@ -667,7 +655,6 @@ function Combat.powerUpHit(
 		return false
 	end
 	local effect = PowerUps.attackEffect(PowerUpsConfig, id, attacker.level, boost)
-	local name = PowerUpsConfig.creatures[id].name
 	local family = PowerUps.familyOf(PowerUpsConfig, id)
 	local shielded = now < victim.shieldUntil and victim.shieldFamily == family
 	if not shielded then
@@ -680,18 +667,17 @@ function Combat.powerUpHit(
 			victim.shieldFamily = family
 			victim.shieldUntil = now + PowerUpsConfig.shieldSeconds
 			PlantModel.startLook(victim.model, "Shield", now, PowerUpsConfig.shieldSeconds, family)
-			local defenceName = PowerUpsConfig.creatures[defenceId].name
-			Effects.notify(victim.player, `Your {defenceName} blocked a {name}!`, "good")
 			Plants.sync(victim)
 		end
 	end
 	if shielded then
-		Effects.notify(attacker.player, `{victim.name}'s shield blocked your {name}.`, "info")
+		Effects.send(victim.player, "sound", { name = "shield" })
+		Effects.send(attacker.player, "sound", { name = "shield" })
 		return true
 	end
 	if effect.lockoutSeconds > 0 then
 		victim.lockoutUntil = math.max(victim.lockoutUntil, now + effect.lockoutSeconds)
-		Effects.notify(victim.player, `Venom! No power ups for {effect.lockoutSeconds} s.`, "bad")
+		Effects.send(victim.player, "sound", { name = "venomSplash" })
 		if effect.sticky then
 			victim.stickyUntil = now + effect.stingSeconds
 		end
@@ -707,17 +693,12 @@ function Combat.powerUpHit(
 		local boosted = effect.keepOnlyNewestPowerUp == true
 		PlantModel.startLook(victim.model, "Vines", start, effect.holdSeconds, boosted)
 		victim.holdUntil = math.max(victim.holdUntil, now + effect.holdSeconds)
-		Effects.notify(
-			victim.player,
-			`Strangled! You can't move for {effect.holdSeconds} s.`,
-			"bad"
-		)
+		Effects.send(victim.player, "sound", { name = "ugh" })
 	end
 	if effect.keepOnlyNewestPowerUp then
 		local removed = Slots.keepNewest(victim.slots)
 		if #removed > 0 then
 			Effects.sound("plantDrop", victim.root.Position)
-			Effects.notify(victim.player, "You dropped all but your newest power up!", "bad")
 		end
 		for _, lost in removed do
 			Pickups.dropFruit(victim.root.Position, lost)
@@ -887,7 +868,6 @@ end
 
 local function useSpecial(plant: Plant, id: string, now: number)
 	local effect = PowerUps.selfEffect(PowerUpsConfig, id, plant.level)
-	local name = PowerUpsConfig.creatures[id].name
 	if effect.flySeconds > 0 then
 		-- Shots stay guided while gliding down too.
 		plant.flyUntil = now + effect.flySeconds + PlantsConfig.flyGlideMaxSeconds
@@ -911,7 +891,6 @@ local function useSpecial(plant: Plant, id: string, now: number)
 		plant.invisibleUntil = now + effect.invisibleSeconds
 		PlantModel.setInvisible(plant.model, true)
 	end
-	Effects.notify(plant.player, `{name}!`, "good")
 	Data.record(plant.player, function(progress)
 		AwardRules.recordUsed(progress, id)
 	end)
@@ -930,7 +909,7 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 		return false
 	end
 	if now < plant.lockoutUntil then
-		Effects.notify(plant.player, "Venom! You can't use power ups yet.", "bad")
+		Effects.send(plant.player, "sound", { name = "fail" })
 		return false
 	end
 	if now < (plant.slotReadyAt[index] or 0) then
@@ -957,7 +936,7 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 			return true
 		end
 		if victim == nil or plantOutOfReach(plant, victim, "melee") ~= nil then
-			Effects.notify(plant.player, "Get closer to a plant to use that.", "info")
+			Effects.send(plant.player, "sound", { name = "miss" })
 			return false
 		end
 		reveal(plant, now)
@@ -965,7 +944,7 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 			return false
 		end
 		if Plants.isProtected(victim, now) then
-			Effects.notify(plant.player, `{victim.name} is safe right now.`, "info")
+			Effects.send(plant.player, "sound", { name = "miss" })
 			return false
 		end
 		local struck = victim :: Plant
@@ -1020,7 +999,6 @@ function Combat.useSlot(plant: Plant, index: number, target: Instance?, point: V
 	local usedUp, reuse = PowerUps.isUsedUp(PowerUpsConfig, id, boost)
 	if not usedUp then
 		plant.slotReadyAt[index] = now + reuse
-		Effects.notify(plant.player, "Mantis kept it! Ready again in a moment.", "good")
 	end
 	if usedUp then
 		Slots.take(plant.slots, "attack", index)

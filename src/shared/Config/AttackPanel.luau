@@ -72,6 +72,11 @@ AttackPanel.pressFadeSeconds = 0.25
 AttackPanel.refusedColour = table.freeze({ 202, 33, 40 })
 AttackPanel.refusedSeconds = 0.4
 
+-- A button that gets a power up or a boost flashes this far to white, and the
+-- flash goes over this long.
+AttackPanel.flashWhite = 0.7
+AttackPanel.flashSeconds = 0.7
+
 -- A press this close to a button counts as on it (drawing units; the panel is
 -- 838 across).
 AttackPanel.pressSlack = 12

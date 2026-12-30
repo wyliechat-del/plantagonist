@@ -267,16 +267,12 @@ local function root(player: Player)
 		return
 	end
 	local position = plant.root.Position
-	if MapRules.inField(Map, position.X, position.Z) then
-		Effects.notify(player, "You can't take root in the safe field.", "info")
-		return
-	end
-	if tooClose(position) then
-		Effects.notify(player, "Too close to another tree. Find some space!", "info")
-		return
-	end
-	if not hasRoom(position) then
-		Effects.notify(player, "No room for a tree here", "info")
+	if
+		MapRules.inField(Map, position.X, position.Z)
+		or tooClose(position)
+		or not hasRoom(position)
+	then
+		Effects.notify(player, "You can't take root here, find a clear space", "bad")
 		return
 	end
 	local now = Plants.now()
@@ -299,7 +295,7 @@ local function root(player: Player)
 	end
 	Data.count(player, "rooted")
 	Log.event(player, "Rooted", math.floor(now - plant.spawnedAt))
-	Effects.notifyAll(`{plant.name} took root as a {Config.name}!`, "event")
+	Effects.notifyAll(`{plant.name} has become a mighty {Config.name} Tree!`, "event")
 
 	-- The plant is hidden, held still and safe while its player is the tree.
 	plant.watchingTree = true

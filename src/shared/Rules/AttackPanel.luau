@@ -34,6 +34,9 @@ export type State = {
 	jumpRefused: number,
 	-- 0 to 1: how much of Venom's splash is over the attacks it blocks.
 	splash: number,
+	-- 0 to 1 by button ("Slot1", "Shield2"): how bright each still flashes for a
+	-- power up it got.
+	flash: { [string]: number },
 	-- Whether to show the 1, 2, 3 dots.
 	keys: boolean,
 }
@@ -131,7 +134,18 @@ function AttackPanel.looks(config: any, powerUps: any, state: State): { [string]
 		if chosen then
 			looks[`{at}Glow`] = { colour = white, transparency = glow(config, state.pulse) }
 		end
+		-- A new power up flashes, also while the button is dark.
+		local flash = state.flash[at] or 0
+		if flash > 0 then
+			looks[`{at}Glow`] =
+				{ colour = white, transparency = 1 - (1 - config.glowTransparency.least) * flash }
+		end
+		local function lightUp(piece: string)
+			local look = looks[at .. piece]
+			look.colour = mix(look.colour, white, config.flashWhite * flash)
+		end
 		show("Fill", if chosen then mix(colour, white, config.brighten * state.pulse) else colour)
+		lightUp("Fill")
 		show("Line", config.lineColour)
 		if family then
 			show("Raise", white)
@@ -142,6 +156,7 @@ function AttackPanel.looks(config: any, powerUps: any, state: State): { [string]
 			show(`{icon}Icon`, config.wordColour, config.iconTransparency)
 			if attack.boosted then
 				show("BoostFill", colour)
+				lightUp("BoostFill")
 				show("BoostLine", config.lineColour)
 				show("BoostWord", config.wordColour)
 			end
@@ -157,7 +172,11 @@ function AttackPanel.looks(config: any, powerUps: any, state: State): { [string]
 		local at = `Shield{index}`
 		local held = family ~= ""
 		looks[`{at}Fill`] = {
-			colour = if held then config.familyColours[family] else config.freeColour,
+			colour = mix(
+				if held then config.familyColours[family] else config.freeColour,
+				white,
+				config.flashWhite * (state.flash[at] or 0)
+			),
 			transparency = 0,
 		}
 		looks[`{at}Line`] = { colour = config.lineColour, transparency = 0 }

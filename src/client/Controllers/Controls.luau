@@ -235,14 +235,14 @@ end
 local function biteAt(target: Instance?, worldPoint: Vector3)
 	-- The neck goes out at once; the server checks the bite itself.
 	if Seedlings.bite(player.Character, target, worldPoint) then
-		-- And is heard at once. A cow too big to pick up is a miss.
+		-- And is heard at once, also a cow too big to pick up.
 		local tooBig = target ~= nil
 			and target.Name == Sounds.cowPartName
 			and myLevel() < CreaturesConfig.cows.pickUpLevel
 		local at = if target and target:IsA("PVInstance")
 			then target:GetPivot().Position
 			else worldPoint
-		Effects.biteSound(target ~= nil and not tooBig, at)
+		Effects.biteSound(if tooBig then "ugh" elseif target then "munch" else "miss", at)
 	end
 	Remotes.event("Bite"):FireServer(target, worldPoint)
 end
@@ -289,17 +289,22 @@ local function clickAt(ray: Ray, isTouch: boolean)
 		if not dives then
 			biteAt(target, worldPoint)
 		end
-	elseif swoop then
-		Hud.message("Fly closer to swoop at that.")
-	elseif outOfReach:IsA("Model") then
-		-- A plant too far away: say so, or it looks like it can't be bitten.
-		Hud.message("Turn to it or get closer to bite that plant.")
+	elseif swoop or outOfReach:IsA("Model") then
+		-- Too far to swoop at, or a plant too far away: a miss is heard, or it
+		-- looks like it can't be bitten.
+		Effects.playSound("miss", worldPoint)
 	end
 end
 
 local function pressSlot(index: number)
 	local id, kind = slotPowerUp(index)
 	if id == nil then
+		return
+	end
+	local lockedUntil = player:GetAttribute("LockoutUntil")
+	if type(lockedUntil) == "number" and workspace:GetServerTimeNow() < lockedUntil then
+		-- Venom blocks it.
+		Effects.playSound("fail")
 		return
 	end
 	if kind == "special" then
@@ -311,6 +316,22 @@ local function pressSlot(index: number)
 	else
 		primedSlot = index
 	end
+end
+
+-- A boosted Slash that isn't used up is heard when it is ready again.
+local function hearAttackBack(index: number)
+	local name = `Attack{index}ReadyAt`
+	local readyAt = player:GetAttribute(name)
+	local left = if type(readyAt) == "number" then readyAt - workspace:GetServerTimeNow() else 0
+	if left <= 0 then
+		return
+	end
+	task.delay(left, function()
+		-- Unless it was lost, or the slot got something else, on the way.
+		if player:GetAttribute(name) == readyAt and slotPowerUp(index) then
+			Effects.playSound("attackBack")
+		end
+	end)
 end
 
 local function refreshSlots()
@@ -430,6 +451,9 @@ function Controls.start()
 		player:GetAttributeChangedSignal(`Attack{index}`):Connect(refreshSlots)
 		player:GetAttributeChangedSignal(`Attack{index}ReadyAt`):Connect(refreshSlots)
 		player:GetAttributeChangedSignal(`Attack{index}Boost`):Connect(refreshSlots)
+		player:GetAttributeChangedSignal(`Attack{index}ReadyAt`):Connect(function()
+			hearAttackBack(index)
+		end)
 	end
 	for index = 1, 2 do
 		player:GetAttributeChangedSignal(`Defence{index}`):Connect(refreshSlots)

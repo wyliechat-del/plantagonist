@@ -13,6 +13,7 @@ local function state(more: { [string]: any }): any
 		jumpReady = true,
 		jumpRefused = 0,
 		splash = 0,
+		flash = {},
 		keys = false,
 	}
 	for key, value in more do
@@ -141,6 +142,23 @@ return function(t)
 		t.expectEqual(drop(false, 0).DropFill.colour[1], Config.freeColour[1])
 		t.expectEqual(drop(false, 1).DropFill.colour[1], Config.refusedColour[1])
 		t.expect(drop(false, 0).DropRaise ~= nil, "raised when grey too")
+	end)
+
+	t.test("attack panel: a button flashes when it gets a power up", function()
+		local wasp = Rules.attack(PowerUps, "wasp", "bee", false)
+		local function looks(flash: any): any
+			return Rules.looks(
+				Config,
+				PowerUps,
+				state({ attacks = { wasp, wasp }, shields = { "Venom" }, flash = flash })
+			)
+		end
+		local calm, lit = looks({}), looks({ Slot1 = 1, Shield1 = 1 })
+		for _, piece in { "Slot1Fill", "Slot1BoostFill", "Shield1Fill" } do
+			t.expect(lit[piece].colour[2] > calm[piece].colour[2], `{piece} lights up`)
+		end
+		t.expect(lit.Slot1Glow ~= nil and calm.Slot1Glow == nil, "it glows")
+		t.expectEqual(lit.Slot2Fill.colour[2], calm.Slot2Fill.colour[2])
 	end)
 
 	t.test("attack panel: coloured buttons are raised, grey ones are flat", function()

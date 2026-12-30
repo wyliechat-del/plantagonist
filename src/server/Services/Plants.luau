@@ -371,12 +371,19 @@ function Plants.addRings(plant: Plant, amount: number, cause: string)
 		else amount
 	if allowed < amount and not toldPlantRingsOnly[plant] then
 		toldPlantRingsOnly[plant] = true
-		Effects.notify(plant.player, "Only rings from other plants grow you now.", "info")
+		Effects.notify(plant.player, "Only grow now with rings from other plants", "info")
 	end
 	if allowed == 0 then
 		return
 	end
 	Plants.setRings(plant, plant.rings + allowed, cause)
+end
+
+-- A power up or boost went into this slot of the player's panel (its name in
+-- Config/AttackPanelArt): the button flashes, with a bing.
+local function gotPowerUp(plant: Plant, button: string)
+	Effects.send(plant.player, "sound", { name = "powerUp" })
+	Effects.send(plant.player, "gotPowerUp", { button = button })
 end
 
 -- Puts a power up into a slot of the right type. Returns true if it was kept.
@@ -390,32 +397,24 @@ function Plants.givePowerUp(plant: Plant, id: string): boolean
 		end)
 		local familyName = PowerUpsConfig.families[PowerUpsConfig.creatures[id].family].name
 		if boosted == nil then
-			Effects.notify(plant.player, `{name} needs a {familyName} attack.`, "info")
+			Effects.notify(plant.player, `{name} needs a {familyName} attack.`, "bad")
 			return false
 		end
-		Effects.notify(plant.player, `{name} boosted your {familyName} attack!`, "good")
-		Effects.send(plant.player, "sound", { name = "powerUp" })
 		Plants.sync(plant)
+		gotPowerUp(plant, `Slot{boosted}`)
 		return true
 	end
-	local index, replaced = Slots.add(plant.slots, slotType, id)
+	local index = Slots.add(plant.slots, slotType, id)
 	if index == nil then
-		Effects.notify(
-			plant.player,
-			`No {slotType} slot yet, so the {name} just gave rings.`,
-			"info"
-		)
+		-- Every plant has an attack slot, so it is a shield.
+		Effects.notify(plant.player, "No shield slot. Grow bigger!", "bad")
 		return false
 	end
 	if slotType == "attack" then
 		plant.slotReadyAt[index] = 0
 	end
-	local text = if replaced
-		then `{name} replaced your {PowerUpsConfig.creatures[replaced].name}.`
-		else `{name} power up loaded.`
-	Effects.notify(plant.player, text, "info")
-	Effects.send(plant.player, "sound", { name = "powerUp" })
 	Plants.sync(plant)
+	gotPowerUp(plant, if slotType == "attack" then `Slot{index}` else `Shield{index}`)
 	return true
 end
 

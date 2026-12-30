@@ -317,7 +317,7 @@ local function oneCloud()
 				paid[plant] = true
 				local rings = Growth.rainRings(Rings, plant.level)
 				Plants.addRings(plant, rings, "rain")
-				Effects.notify(plant.player, `Rain! +{rings} rings.`, "good")
+				Effects.notify(plant.player, "Rain ring bonus", "good")
 				Data.count(plant.player, "rainCaught")
 			end
 		end

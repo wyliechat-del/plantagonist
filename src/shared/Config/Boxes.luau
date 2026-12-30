@@ -19,9 +19,11 @@ Boxes.raise = table.freeze({
 	dark = table.freeze({ 0.4, 0.29, 0.18, 0.1, 0.05 }),
 })
 
--- The pop-up messages. The font is Roblox's nearest to the panel's letters.
+-- The pop-up messages: green, or the colour for their kind (bad news is
+-- orange, Wylie, build 58). The font is Roblox's nearest to the panel's letters.
 Boxes.message = table.freeze({
 	colour = table.freeze({ 92, 164, 70 }),
+	colourBy = table.freeze({ bad = table.freeze({ 213, 108, 42 }) }),
 	textColour = table.freeze({ 255, 255, 255 }),
 	font = "rbxasset://fonts/families/Oswald.json",
 	textSize = 18,
