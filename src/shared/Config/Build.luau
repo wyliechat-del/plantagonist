@@ -5,7 +5,7 @@
 
 local Build = {}
 
-Build.number = "58"
+Build.number = "59"
 Build.date = "2026-12-30"
 
 -- Flag size in studs (plain numbers so this file loads in Lune too). Where

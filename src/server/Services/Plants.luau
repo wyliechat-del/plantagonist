@@ -79,6 +79,8 @@ export type Plant = {
 	inField: boolean,
 	droppedSinceSpawn: boolean,
 	fightStartLevels: { [number]: number },
+	-- Most levels it was above each attacker at any of their bites.
+	fightGaps: { [number]: number },
 	-- A plant of the test arena (Services/TestArena): where its feet stay,
 	-- and what is written under its name.
 	home: CFrame?,
@@ -606,6 +608,7 @@ local function resetTimers(plant: Plant, now: number)
 	plant.fertilised = false
 	plant.droppedSinceSpawn = false
 	plant.fightStartLevels = {}
+	plant.fightGaps = {}
 	plant.slotReadyAt = {}
 end
 
@@ -684,6 +687,7 @@ function Plants.register(model: Model, player: Player?, name: string): Plant?
 		inField = false,
 		droppedSinceSpawn = false,
 		fightStartLevels = {},
+		fightGaps = {},
 		home = nil,
 		note = nil,
 	}

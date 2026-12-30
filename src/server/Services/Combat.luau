@@ -313,6 +313,9 @@ function Combat.bitePlant(
 	end
 	local victimLevel = victim.level
 	victim.fightStartLevels[attacker.id] = victim.fightStartLevels[attacker.id] or victimLevel
+	-- Before any rings move, since they can change both levels.
+	victim.fightGaps[attacker.id] =
+		AwardRules.biggestGap(victim.fightGaps[attacker.id], attacker.level, victimLevel)
 	local floor = Growth.dropFloor(Levels.list, victimLevel)
 	local result =
 		Bite.resolve(CombatConfig, attacker.level, victim.rings, floor, multiplier, fixedDamage)
@@ -377,7 +380,7 @@ function Combat.bitePlant(
 		Plants.addRings(attacker, Bite.eatBonus(CombatConfig, startLevel), "eatPlant")
 		Effects.notify(attacker.player, `Yum, you ate {victim.name}!`, "good")
 		Effects.sound("burp", attacker.root.Position)
-		if startLevel >= attacker.level + AwardsConfig.giantLevelGap then
+		if AwardRules.isGiant(AwardsConfig, victim.fightGaps[attacker.id]) then
 			Data.count(attacker.player, "giantsEaten")
 		end
 		Effects.notify(victim.player, `You've been eaten by {attacker.name}!`, "bad")

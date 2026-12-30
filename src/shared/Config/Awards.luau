@@ -130,7 +130,8 @@ Awards.list = table.freeze({
 	}),
 })
 
--- An attack is a "giant" kill when the victim started this many levels higher.
+-- Eating a plant is a "giant" kill when it was this many levels above the
+-- eater at any of the eater's bites.
 Awards.giantLevelGap = 2
 
 return table.freeze(Awards)

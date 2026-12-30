@@ -48,6 +48,17 @@ function AwardRules.recordUsed(progress: Progress, creatureId: string)
 	progress.used[creatureId] = (progress.used[creatureId] or 0) + 1
 end
 
+-- The most levels a victim was above its attacker so far. Ask at every bite,
+-- before the bite's rings move: they shrink the victim and grow the attacker.
+function AwardRules.biggestGap(soFar: number?, attackerLevel: number, victimLevel: number): number
+	local gap = victimLevel - attackerLevel
+	return if soFar then math.max(soFar, gap) else gap
+end
+
+function AwardRules.isGiant(awards: any, gap: number?): boolean
+	return gap ~= nil and gap >= awards.giantLevelGap
+end
+
 local function allInFamily(powerUps: any, family: string?, counts: { [string]: number }): boolean
 	for id, creature in powerUps.creatures do
 		if (family == nil or creature.family == family) and (counts[id] or 0) < 1 then
